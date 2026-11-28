@@ -31,6 +31,9 @@ enum class Id : uint8_t {
     SoundSet, // the argument is the setting
     Updates,
     UpdatesSet, // the argument is the setting
+    Shutter,
+    AllowShutter,
+    DenyShutter,
     LinkOn,
     LinkOff,
     BatteryLogOn,

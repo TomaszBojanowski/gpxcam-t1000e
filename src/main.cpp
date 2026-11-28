@@ -151,6 +151,7 @@ void logStatus()
     state.sound = settings_store::sound();
     state.updates = settings_store::updates();
     state.updatesNow = link_control::updatesNow();
+    state.shutter = settings_store::shutter();
     status_text::format(state, [](const char *line) { logger::transient("%s", line); });
 }
 
@@ -354,6 +355,28 @@ void setUpdates(const char *name)
     logUpdates();
 }
 
+void logShutter()
+{
+    settings_store::logShutter();
+}
+
+// "shutter on|off": saved at once; a double click means it from then on.
+void setShutter(bool on)
+{
+    switch (settings_store::setShutter(on)) {
+    case settings_store::SetResult::Saved:
+        logger::line("shutter: %s saved", on ? "on" : "off");
+        break;
+    case settings_store::SetResult::Unchanged:
+        logger::line("shutter: already %s", on ? "on" : "off");
+        break;
+    case settings_store::SetResult::NotSaved:
+        logger::line("shutter: could not write the settings file");
+        return;
+    }
+    logShutter();
+}
+
 void handleButton()
 {
     const button::Event event = button::poll();
@@ -480,6 +503,15 @@ void runCommand(char *line)
         break;
     case Id::UpdatesSet:
         setUpdates(found.argument);
+        break;
+    case Id::Shutter:
+        logShutter();
+        break;
+    case Id::AllowShutter:
+        setShutter(true);
+        break;
+    case Id::DenyShutter:
+        setShutter(false);
         break;
     case Id::LinkOn:
         link_control::start();

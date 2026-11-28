@@ -11,6 +11,7 @@
 //   status: clock=on tz=Europe/Warsaw
 //   status: sound=loud
 //   status: updates=normal updates_now=normal
+//   status: shutter=off
 //   status: watchdog_restart=0
 //   status: storage=ok
 //   status: end
@@ -56,6 +57,7 @@ struct State {
     sound_rules::Setting sound;
     link_policy::Updates updates;    // as chosen
     link_policy::Updates updatesNow; // in effect: normal while the guard slows a connection down
+    bool shutter;                    // whether a double click of the button takes a photo
 };
 
 // Calls emit for every line, 'status: end' last.

@@ -172,6 +172,7 @@ pio device monitor
 | `clock` / `clock on` / `clock off` | show / set whether the card sets the camera's clock, see [Leave the camera's clock alone](#leave-the-cameras-clock-alone) |
 | `sound` / `sound loud` / `sound quiet` / `sound off` | show / set how loud the card is, see [Sounds and LED](#sounds-and-led); a new Loud or Quiet plays two short beeps |
 | `updates` / `updates normal` / `updates frequent` | show / set how often the card sends the position, see [Normal use](#normal-use) |
+| `shutter` / `shutter on` / `shutter off` | show / set whether a double click of the button takes a photo; off by default |
 | `link on` / `link off` | work with the paired camera; on by itself after start when a camera is paired |
 | `bat log on` / `bat log off` | battery log in flash: an entry every 10 min on the battery, written six at a time, up to 1024 |
 | `bat log` / `bat log clear` | show / delete the battery log |
