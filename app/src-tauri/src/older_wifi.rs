@@ -137,6 +137,38 @@ fn encode(text: &str, token: u32) -> String {
     out
 }
 
+/// A value in the clear as the older app puts it into the URL: every byte but letters, digits, '-',
+/// '.' and '_' as %XX.
+fn url_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' => (byte as char).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+/// The X_CamCapability of the camera's UPnP description (any namespace prefix, any case), trimmed.
+fn cam_capability(description: &str) -> Option<&str> {
+    const TAG: &str = "x_camcapability>";
+    let lower = description.to_ascii_lowercase(); // ASCII only: the same byte offsets as `description`
+    let name = lower.find(TAG)?;
+    let opening = lower[..name].trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == ':');
+    if !opening.ends_with('<') {
+        return None; // the first one is a closing tag
+    }
+    let start = name + TAG.len();
+    let end = start + lower[start..].find('<')?;
+    Some(description[start..end].trim())
+}
+
+/// As the older app: the encrypted registration (req_acc_e) where the camera's description has an
+/// X_CamCapability ending in 1 (the S5II), else the one in the clear (req_acc). Without a
+/// description to go by, the encrypted one, which the S5II takes.
+fn encrypted_registration(description: Option<&str>) -> bool {
+    description.is_none_or(|description| cam_capability(description).is_some_and(|value| value.ends_with('1')))
+}
+
 /// The Host header: the bare IP for port 80 (as the camera uses), else "ip:port".
 fn host_header(addr: &SocketAddr) -> String {
     if addr.port() == 80 {
@@ -224,32 +256,41 @@ fn parse_token(reply: &str) -> Option<u32> {
     u32::from_str_radix(parts.next()?.trim(), 16).ok()
 }
 
-/// req_acc_g then req_acc_e until the camera decides. A reply of "ok_under_research" or
-/// "err_user_refused" means it is still waiting for the user; any other reply is final.
+/// req_acc_g then req_acc_e (encrypted), or req_acc alone (in the clear), until the camera decides.
+/// A reply of "ok_under_research" or "err_user_refused" means it is still waiting for the user; any
+/// other reply is final.
 fn request_access(
     target: &Target,
     identity: &str,
     name: &str,
+    encrypted: bool,
     timing: &Timing,
     cancel: &AtomicBool,
 ) -> io::Result<Outcome> {
     let mut stream = TcpStream::connect_timeout(&target.camera, timing.connect_timeout)?;
     let host = host_header(&target.camera);
-    let reply = http_get(
-        &mut stream,
-        &host,
-        "/cam.cgi?mode=accctrl&type=req_acc_g",
-        timing.io_timeout,
-    )?;
-    let Some(token) = parse_token(&reply) else {
-        eprintln!("older camera Wi-Fi step: req_acc_g answered {reply:?}");
-        return Ok(Outcome::Failed);
+    let path = if encrypted {
+        let reply = http_get(
+            &mut stream,
+            &host,
+            "/cam.cgi?mode=accctrl&type=req_acc_g",
+            timing.io_timeout,
+        )?;
+        let Some(token) = parse_token(&reply) else {
+            eprintln!("older camera Wi-Fi step: req_acc_g answered {reply:?}");
+            return Ok(Outcome::Failed);
+        };
+        format!(
+            "/cam.cgi?mode=accctrl&type=req_acc_e&value={}&value2={}",
+            encode(identity, token),
+            encode(name, token)
+        )
+    } else {
+        format!(
+            "/cam.cgi?mode=accctrl&type=req_acc&value={identity}&value2={}",
+            url_encode(name)
+        )
     };
-    let path = format!(
-        "/cam.cgi?mode=accctrl&type=req_acc_e&value={}&value2={}",
-        encode(identity, token),
-        encode(name, token)
-    );
     for attempt in 0..timing.tries {
         if cancel.load(Ordering::SeqCst) {
             return Ok(Outcome::Cancelled);
@@ -264,7 +305,7 @@ fn request_access(
         if reply.starts_with("ok") {
             return Ok(Outcome::Accepted);
         }
-        eprintln!("older camera Wi-Fi step: req_acc_e answered {reply:?}");
+        eprintln!("older camera Wi-Fi step: the registration answered {reply:?}");
         return Ok(Outcome::Failed);
     }
     Ok(Outcome::NotConfirmed) // the camera kept saying "wait" for every attempt
@@ -299,22 +340,25 @@ fn camera_network_address(local: IpAddr, camera: IpAddr) -> Option<Ipv4Addr> {
 }
 
 /// Best-effort replay of the UPnP description read and an SSDP search, with the older app's gaps
-/// (`Timing`), before the registration. Every error is ignored; it only nudges the camera. The
-/// search goes out only through `local`, this computer's address on the camera's network.
-fn warm_up(target: &Target, local: Option<Ipv4Addr>, timing: &Timing) {
+/// (`Timing`), before the registration. Every error is ignored; it nudges the camera, and the
+/// description (the first one read) says which registration it takes. The search goes out only
+/// through `local`, this computer's address on the camera's network.
+fn warm_up(target: &Target, local: Option<Ipv4Addr>, timing: &Timing) -> Option<String> {
     let upnp = SocketAddr::new(target.camera.ip(), target.upnp_port);
     let ddd = || {
-        if let Ok(mut stream) = TcpStream::connect_timeout(&upnp, timing.upnp_timeout) {
-            let _ = http_get(&mut stream, &host_header(&upnp), UPNP_PATH, timing.upnp_timeout);
-        }
+        let description = TcpStream::connect_timeout(&upnp, timing.upnp_timeout)
+            .and_then(|mut stream| http_get(&mut stream, &host_header(&upnp), UPNP_PATH, timing.upnp_timeout))
+            .ok();
         std::thread::sleep(timing.after_read);
+        description
     };
-    ddd();
+    let first = ddd();
     if let Some(local) = local {
         let _ = ssdp_search(local, target.ssdp, timing.search_open);
     }
     std::thread::sleep(timing.before_second_read);
-    ddd();
+    let second = ddd();
+    first.or(second)
 }
 
 const SSDP_SEARCH: &str = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n\
@@ -364,9 +408,10 @@ pub fn register(
         .and_then(|address| camera_network_address(address.ip(), target.camera.ip()));
     drop(reached);
     progress(Progress::OnNetwork);
-    warm_up(target, local, timing);
+    let description = warm_up(target, local, timing);
     progress(Progress::Registering);
-    request_access(target, identity, name, timing, cancel).unwrap_or_else(|error| {
+    let encrypted = encrypted_registration(description.as_deref());
+    request_access(target, identity, name, encrypted, timing, cancel).unwrap_or_else(|error| {
         eprintln!("older camera Wi-Fi step: {error}");
         Outcome::Failed
     })
@@ -478,22 +523,38 @@ mod tests {
         }
     }
 
-    // A camera on 127.0.0.1 that answers req_acc_g with `g_reply`, req_acc_e with the scripted
-    // replies in order (the last one repeats) and the UPnP read with "ok". It keeps the first line of
-    // each request in `requests` and the SSDP search in `ssdp`; it ends when the process does.
+    // UPnP descriptions, made up but for the field that counts: the S5II takes the encrypted
+    // registration, its X_CamCapability ends in 1.
+    const DESCRIPTION_ENCRYPTED: &str = "<root><device><modelName>DC-S5M2</modelName>\
+        <X_CamCapability>0001</X_CamCapability></device></root>";
+    const DESCRIPTION_IN_THE_CLEAR: &str = "<root><device><modelName>DC-S5</modelName>\
+        <X_CamCapability>0010</X_CamCapability></device></root>";
+
+    // A camera on 127.0.0.1 that answers req_acc_g with `g_reply`, req_acc_e and req_acc with the
+    // scripted replies in order (the last one repeats) and the UPnP read with `description` (None:
+    // it closes that connection). It keeps the first line of each request in `requests` and the SSDP
+    // search in `ssdp`; it ends when the process does.
     struct FakeCamera {
         target: Target,
         requests: Arc<Mutex<Vec<String>>>,
         ssdp: UdpSocket,
     }
 
-    fn fake_camera(g_reply: &'static str, acc_e: &[&'static str]) -> FakeCamera {
+    fn fake_camera(g_reply: &'static str, acc: &[&'static str]) -> FakeCamera {
+        fake_camera_described(Some(DESCRIPTION_ENCRYPTED), g_reply, acc)
+    }
+
+    fn fake_camera_described(
+        description: Option<&'static str>,
+        g_reply: &'static str,
+        acc: &[&'static str],
+    ) -> FakeCamera {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let ssdp = UdpSocket::bind("127.0.0.1:0").unwrap();
         let target = target_at(listener.local_addr().unwrap(), &ssdp);
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&requests);
-        let mut replies: VecDeque<String> = acc_e.iter().map(|reply| reply.to_string()).collect();
+        let mut replies: VecDeque<String> = acc.iter().map(|reply| reply.to_string()).collect();
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { break };
@@ -502,9 +563,14 @@ mod tests {
                     seen.lock()
                         .unwrap()
                         .push(request.lines().next().unwrap_or_default().to_string());
-                    if request.contains("type=req_acc_g") {
+                    if request.contains(UPNP_PATH) {
+                        match description {
+                            Some(description) => respond(&mut stream, description),
+                            None => break,
+                        }
+                    } else if request.contains("type=req_acc_g") {
                         respond(&mut stream, g_reply);
-                    } else if request.contains("type=req_acc_e") {
+                    } else if request.contains("type=req_acc_e") || request.contains("type=req_acc&") {
                         let reply = if replies.len() > 1 {
                             replies.pop_front().unwrap()
                         } else {
@@ -532,18 +598,93 @@ mod tests {
     }
 
     fn run(target: &Target, cancelled: bool) -> (Outcome, Vec<Progress>) {
-        let vectors = vectors();
+        run_named(target, &vectors()["name"], cancelled)
+    }
+
+    fn run_named(target: &Target, name: &str, cancelled: bool) -> (Outcome, Vec<Progress>) {
         let cancel = AtomicBool::new(cancelled);
         let mut events = Vec::new();
         let outcome = register(
             target,
-            &vectors["identity_text"],
-            &vectors["name"],
+            &vectors()["identity_text"],
+            name,
             &test_timing(),
             &cancel,
             &mut |event| events.push(event),
         );
         (outcome, events)
+    }
+
+    // What the camera was asked after the two UPnP reads.
+    fn registration(camera: &FakeCamera) -> Vec<String> {
+        let requests = camera.requests.lock().unwrap();
+        assert_eq!(
+            requests[..2],
+            [format!("GET {UPNP_PATH} HTTP/1.1"), format!("GET {UPNP_PATH} HTTP/1.1")]
+        );
+        requests[2..].to_vec()
+    }
+
+    const REQ_ACC_G: &str = "GET /cam.cgi?mode=accctrl&type=req_acc_g HTTP/1.1";
+
+    #[test]
+    fn keeps_the_encrypted_registration_where_x_camcapability_ends_in_1() {
+        let camera = fake_camera("ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        let asked = registration(&camera);
+        assert_eq!(asked[0], REQ_ACC_G);
+        assert!(
+            asked[1].starts_with("GET /cam.cgi?mode=accctrl&type=req_acc_e&value="),
+            "{asked:?}"
+        );
+    }
+
+    // As the older app: without the 1, the identity and the name in the clear, no token.
+    #[test]
+    fn registers_in_the_clear_where_x_camcapability_does_not_end_in_1() {
+        let camera = fake_camera_described(Some(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        assert_eq!(
+            registration(&camera),
+            [
+                "GET /cam.cgi?mode=accctrl&type=req_acc&value=4D454930-0100-1000-8001-A1B2C3D4E5F6\
+              &value2=T1000-E HTTP/1.1"
+            ]
+        );
+    }
+
+    #[test]
+    fn registers_in_the_clear_where_the_description_has_no_x_camcapability() {
+        let description = "<root><device><modelName>DC-S5</modelName></device></root>";
+        let camera = fake_camera_described(Some(description), "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        assert!(registration(&camera)[0].contains("type=req_acc&"));
+    }
+
+    // Any namespace prefix and case, and spaces around the value.
+    #[test]
+    fn reads_x_camcapability_with_a_prefix_in_any_case() {
+        let description = "<root><device><pana:X_CAMCAPABILITY> 0101 </pana:X_CAMCAPABILITY></device></root>";
+        let camera = fake_camera_described(Some(description), "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        assert_eq!(registration(&camera)[0], REQ_ACC_G);
+    }
+
+    // Without a description to go by, the registration the S5II takes.
+    #[test]
+    fn keeps_the_encrypted_registration_where_the_description_cannot_be_read() {
+        let camera = fake_camera_described(None, "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        let requests = camera.requests.lock().unwrap();
+        assert!(requests.iter().any(|request| request == REQ_ACC_G), "{requests:?}");
+    }
+
+    // Every byte but letters, digits, '-', '.' and '_' as %XX, as the older app encodes the name.
+    #[test]
+    fn the_name_in_the_clear_is_encoded_as_a_url_value() {
+        let camera = fake_camera_described(Some(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run_named(&camera.target, "T1000/E~x+1", false).0, Outcome::Accepted);
+        assert!(registration(&camera)[0].ends_with("&value2=T1000%2FE%7Ex%2B1 HTTP/1.1"));
     }
 
     #[test]

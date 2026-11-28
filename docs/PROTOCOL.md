@@ -227,10 +227,16 @@ acceptance (up to 300 s).
 - Before the registration the app, like the phone app of the LUMIX Sync generation, only nudges the camera awake: it
   reads the UPnP description (TCP to port 60606, `GET /Lumix/Server0/ddd`) twice, 2 s apart, with one SSDP search (a
   UDP multicast `M-SEARCH` for `urn:schemas-upnp-org:device:MediaServer:1` to 239.255.255.250:1900) in between, and
-  ignores the answers and any error. The app sends the search only through the computer's own address on the
-  camera's network (192.168.54.x, from the connection that reached the camera), never through another network.
+  ignores any error; the description says which registration follows (below). The app sends the search only
+  through the computer's own address on the camera's network (192.168.54.x, from the connection that reached the
+  camera), never through another network.
 - On one keep-alive connection: `GET /cam.cgi?mode=accctrl&type=req_acc_g` returns `ok,<token>` with a 4-byte
   session token (hex); then `GET /cam.cgi?mode=accctrl&type=req_acc_e&value=<identity>&value2=<name>`.
+- **Which registration:** the encrypted one above where the UPnP description's `X_CamCapability` ends in `1`
+  (the S5II); otherwise, as the older app,
+  `GET /cam.cgi?mode=accctrl&type=req_acc&value=<identity text>&value2=<name>` in the clear and without a token,
+  the name encoded as a URL value (every byte but letters, digits, `-`, `.` and `_` as `%XX`). Without a
+  description the app registers encrypted.
 - **Wi-Fi encoding** of a text: pad its ASCII bytes with `0xFF` to a multiple of four, then for each 4-byte word
   emit `byteSwap(word XOR token)` as eight lower-case hex digits — the same XOR-and-byte-swap as the Bluetooth
   identity above, over the text form, keyed by the session token.
