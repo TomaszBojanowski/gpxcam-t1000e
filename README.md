@@ -29,6 +29,7 @@ affiliated with either.*
   25 s, sooner after 20 m (Normal), or every 5 s, sooner after 5 m (Frequent). The camera writes it into the
   EXIF data of every photo.
 - Each time it connects, the card sets the camera's clock and time zone from the GPS; this can be switched off.
+- A double click of the card's button can take a photo (off by default, experimental).
 - While the camera is off, the card saves power: after 20 minutes its GPS sleeps and it looks for the camera
   less often.
 - The card page and the desktop app pair the card, show its state and change its settings over USB. Neither
@@ -160,6 +161,17 @@ position is sent until the fix is back.
 When the camera is switched off, the card notices it (two falling beeps) and waits; after a while it saves
 power. It never wakes a camera that is switched off. How long it waits, and how to charge the card:
 [docs/GUIDE.md](docs/GUIDE.md#normal-use).
+
+### The shutter on the card's button
+
+Off by default and **experimental** (gpxcam 1.8.0 or newer). Switch it on under **Shutter on the card's button** on
+the card page, or send `shutter on`. Then a double click of the button – two quick presses – takes a photo
+while the camera is connected. It uses the remote control of the older LUMIX app, which the camera has to have
+(the S5II has it).
+
+The card answers with a high note (as loud as the sound setting) and a long LED flash when the camera took the
+release; the card cannot tell whether a photo was made. Three short flashes and two clicks: refused. More in
+[docs/GUIDE.md](docs/GUIDE.md#the-shutter-on-the-cards-button).
 
 ### Set the time zone
 

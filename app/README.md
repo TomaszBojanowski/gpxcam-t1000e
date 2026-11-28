@@ -2,7 +2,7 @@
 
 The [card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) in its own window, for computers without Chrome or Edge
 (Firefox, Safari, Linux without Chromium). It shows the card's state and sets it up the same way:
-pairing, the camera's clock and time zone, location updates and sound.
+pairing, the camera's clock and time zone, location updates, sound and the shutter on the card's button.
 
 - It talks to the card over USB at 115200 baud, and only to a T1000-E running gpxcam
   (USB 2886:8057).
@@ -43,9 +43,9 @@ phone.*
 
 *No camera found: why, what to check, and the only place that offers pairing as with an older camera.*
 
-![The settings: the camera's clock switched on with the time zone list (Europe/Warsaw selected), location updates set to Frequent, and the sound set to Quiet](../docs/images/app-settings.png)
+![The settings: the camera's clock switched on with the time zone list (Europe/Warsaw selected), location updates set to Frequent, the sound set to Quiet, and the shutter on the card's button switched on](../docs/images/app-settings.png)
 
-*The camera's clock and time zone, the location updates and the sound.*
+*The camera's clock and time zone, the location updates, the sound and the shutter on the card's button.*
 
 ![Diagnostics after Scan for cameras: the scan's lines with the camera's serial number and the Bluetooth addresses hidden, and the Copy and Copy unmasked controls](../docs/images/app-diagnostics.png)
 

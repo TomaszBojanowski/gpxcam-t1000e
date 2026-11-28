@@ -280,6 +280,29 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
   (it refused a write, or sent no `01` in time) counts, and the third in a row stops the card as a refusal does; a
   location the camera takes starts the count again.
 
+## Remote shutter
+
+From a recording of the older LUMIX app with an S5II (the app's connection in the older dialect). The camera has the
+service of the remote control next to its others: service `7BE5FAAE-475B-11E7-A919-92EBCB67FE33`, command
+`7BE5FD56-475B-11E7-A919-92EBCB67FE33` (write with response), answer `7BE5FE6E-475B-11E7-A919-92EBCB67FE33`
+(notifications). One connection in the older dialect carried it with the locations going on.
+
+| Step | Write to the command | Answer on 7BE5FE6E |
+|---|---|---|
+| enter | `01` | `00`, 56 ms later |
+| enter on | `02`, after that `00` | `00`, 89 ms later |
+| shutter down, up | `04`, then `05` after 84 ms to 1.8 s | none (the write's response only) |
+| film button down, up (each down starts or stops a recording) | `06`, `07` | none |
+| leave | `03` | none |
+
+- In the recording the answers came with the CCCD of 7BE5FE6E never written; the card writes it where there is one.
+- Locations went on: 99 location writes in the 110 s of the remote control, and every photo it took has its
+  position in the EXIF.
+- **A refusal:** any answer other than `00` to an enter; the card then leaves (`03`) and says so in its log.
+- **On the card** (`src/shutter.cpp`): it finds the service by its UUID once per connection, when the shutter setting
+  is on, and the sequence runs at a double click of the button, one request at a time, the down for 100 ms; `01` is
+  followed by `03` even when the rest fails.
+
 ## Camera behaviour worth knowing
 
 - After a few refused connections the camera stops advertising – switching it off and on helps.

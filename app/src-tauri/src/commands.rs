@@ -7,7 +7,7 @@
 include!(concat!(env!("OUT_DIR"), "/zones.rs"));
 
 /// Sent exactly as written.
-pub const FIXED: [&str; 18] = [
+pub const FIXED: [&str; 20] = [
     "v",
     "status",
     "pair",
@@ -23,6 +23,8 @@ pub const FIXED: [&str; 18] = [
     "sound loud",
     "sound quiet",
     "sound off",
+    "shutter on",
+    "shutter off",
     "log",
     "diag scan",
     "tz",

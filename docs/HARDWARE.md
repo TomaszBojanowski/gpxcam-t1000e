@@ -730,7 +730,7 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   stopped (the camera refused the card); `pair` idle, waiting_gps, searching, connecting, pausing; `pair_result`
   (of the last pairing since the start) none, paired, not_saved, not_possible, no_gps_fix, no_camera,
   not_in_pairing_mode (a LUMIX camera seen, but not in state `03`), failed, cancelled; `tz` the zone name, or the
-  POSIX rule when it was given directly; `sound` loud, quiet, off. A later version may add keys; a changed meaning
+  POSIX rule when it was given directly; `sound` loud, quiet, off; `shutter` on, off. A later version may add keys; a changed meaning
   raises `format`. Every line fits one log line (at most 125 characters); the lines are not kept in the log
   history, as the page asks every 5 s (every 2 s while pairing).
 - **The card page** sends only the commands of `test/commands.json`, one command at a time (answers are told

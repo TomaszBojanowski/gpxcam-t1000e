@@ -20,7 +20,7 @@ const PAIR_FIX_WAIT_MS = 120 * 1000;
 const PAIR_SEARCH_MS = 120 * 1000;
 // 'pair older': the card may wait for a GPS fix, then for the camera, then connect and introduce itself.
 const OLDER_START_TIMEOUT_MS = PAIR_FIX_WAIT_MS + PAIR_SEARCH_MS + 30 * 1000;
-// The commands that save a setting (time zone, clock, sound, location updates; 'tz' alone too): saving
+// The commands that save a setting (time zone, clock, sound, location updates, shutter; 'tz' alone too): saving
 // writes flash, about 1 s, more the first time.
 const SAVE_TIMEOUT_MS = 6000;
 const SOUND_SETTINGS = ["loud", "quiet", "off"]; // src/sound_rules.cpp settingName()
@@ -171,7 +171,7 @@ function computerZone() {
 const FIXED_COMMANDS = new Set(["v", "status", "pair", "pair off", "pair older", "pair prepare", "p", "unpair",
   "clock on", "clock off",
   ...UPDATES_SETTINGS.map((setting) => `updates ${setting}`), ...SOUND_SETTINGS.map((setting) => `sound ${setting}`),
-  "log", "diag scan", "tz"]);
+  "shutter on", "shutter off", "log", "diag scan", "tz"]);
 function allowedCommand(command) {
   if (FIXED_COMMANDS.has(command)) return true;
   const match = /^tz ([A-Za-z0-9/_+-]{1,40})$/.exec(command);
@@ -223,7 +223,8 @@ function tzAnswerText(name, answer) {
 }
 
 // A setting the card saves with one command, '<name> <value>': 'clock on|off', 'sound loud|quiet|off',
-// 'updates normal|frequent' (src/main.cpp setClock(), setSound(), setUpdates()). isAnswer: the lines of
+// 'updates normal|frequent', 'shutter on|off' (src/main.cpp setClock(), setSound(), setUpdates(),
+// setShutter()). isAnswer: the lines of
 // its answer; classify(lines): what the card answered; text(value, answer): [text, kind] for the page,
 // with savedText(value) when it was saved.
 function settingAnswers(name, values, savedText) {
@@ -256,6 +257,8 @@ const CLOCK_ANSWERS = settingAnswers("clock", ["on", "off"], (value) => (value =
 const SOUND_ANSWERS = settingAnswers("sound", SOUND_SETTINGS, () => "Saved.");
 const UPDATES_ANSWERS = settingAnswers("updates", UPDATES_SETTINGS,
   () => "Saved. The card uses it from the next position it sends.");
+const SHUTTER_ANSWERS = settingAnswers("shutter", ["on", "off"], (value) => (value === "on"
+  ? "Saved. A double click of the card's button takes a photo while the camera is connected." : "Saved."));
 
 // What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null.
 function clockNoteText(clockOn, version = null) {
@@ -295,6 +298,14 @@ function updatesText(setting) {
 function updatesNoteText(version = null) {
   if (version) return `gpxcam ${version} sends the position every 25 seconds. Choosing needs version 1.4.0.`;
   return "The camera keeps the last position it got: on the move, Frequent puts photos closer to where you took them.";
+}
+
+// What the shutter setting means; null: none shown yet. version: gpxcam that has no shutter (before 1.8.0), or null.
+function shutterNoteText(on, version = null) {
+  if (version) return `gpxcam ${version} cannot take a photo with the card's button. It needs version 1.8.0.`;
+  return "A double click of the card's button takes a photo while the camera is connected. A high note and a long " +
+    "flash: the camera took the release (not that it took a photo). Three short flashes: refused." +
+    (on ? "" : " Off until you switch it on.");
 }
 
 // While the card's guard holds a connection at the normal timing (src/link_policy.h RateGuard):
@@ -394,7 +405,8 @@ function isLogLine(line) {
 // ---- The card's state (pure functions) ----
 
 // The keys of the answer to 'status' in format 1 (src/status_text.h). Not among them, as older gpxcam does
-// not send them: updates, updates_now, watchdog_restart and storage (gpxcam 1.4.0), gps_hold (1.5.0-beta.2).
+// not send them: updates, updates_now, watchdog_restart and storage (gpxcam 1.4.0), gps_hold (1.5.0-beta.2),
+// shutter (1.8.0).
 const STATUS_KEYS = ["format", "fw", "git", "battery_mv", "battery_pct", "charger", "gps", "gps_fix", "gps_sat",
   "paired", "link", "pair", "pair_attempt", "pair_result", "clock", "tz", "sound"];
 
@@ -442,6 +454,7 @@ function parseStatus(lines) {
       updates: values.updates ?? null, // null: gpxcam before 1.4.0, always normal
       updatesNow: values.updates_now ?? null,
       storage: values.storage ?? null, // null: gpxcam before 1.4.0
+      shutter: values.shutter !== undefined ? values.shutter === "on" : null, // null: gpxcam before 1.8.0
       // null: gpxcam before 1.5.0-beta.2, without 'pair prepare'
       gpsHold: values.gps_hold !== undefined ? Number(values.gps_hold) : null,
     },
@@ -600,7 +613,8 @@ class Card {
     return () => this.waiters.delete(onLine);
   }
 
-  // One of the settings saved with one command: answers is CLOCK_ANSWERS, SOUND_ANSWERS or UPDATES_ANSWERS.
+  // One of the settings saved with one command: answers is CLOCK_ANSWERS, SOUND_ANSWERS, UPDATES_ANSWERS or
+  // SHUTTER_ANSWERS.
   save(answers, value) {
     return this.ask(`${answers.name} ${value}`, answers.isAnswer, SAVE_TIMEOUT_MS);
   }

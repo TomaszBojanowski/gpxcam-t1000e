@@ -452,6 +452,9 @@ function startPage() {
     updatesSays: element("updates-says"),
     updatesNow: element("updates-now"),
     updatesAnswer: element("updates-answer"),
+    shutter: element("shutter"),
+    shutterNote: element("shutter-note"),
+    shutterAnswer: element("shutter-answer"),
     copyLog: element("copy-log"),
     scan: element("scan"),
     diagAnswer: element("diag-answer"),
@@ -473,6 +476,7 @@ function startPage() {
   let clockOn = null; // as the card has it; null: not connected, or it cannot be changed
   let soundSetting = null; // as the card has it; null: not connected, or it cannot be changed
   let updatesSetting = null; // the same
+  let shutterSetting = null; // as the card has it (true, false); null: not connected, or it cannot be changed
   let oldVersion = null; // gpxcam before 1.3.0: the page only sets its time zone
   let lastState = null; // the card's last answer to 'status'
   let pairing = newPairing(); // the card's 'status' gives its phase, its lines and the wizard the rest
@@ -514,6 +518,7 @@ function startPage() {
     ui.clock.disabled = locked || clockOn === null;
     for (const choice of soundChoices.values()) choice.disabled = locked || soundSetting === null;
     for (const choice of updatesChoices.values()) choice.disabled = locked || updatesSetting === null;
+    ui.shutter.disabled = locked || shutterSetting === null;
     const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged();
     for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
     const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged();
@@ -748,10 +753,20 @@ function startPage() {
     refreshButtons();
   };
 
+  // The shutter, as the card has it: off and locked before gpxcam 1.8.0.
+  const showShutter = () => {
+    const old = oldVersion !== null ? oldVersion
+      : card !== null && lastState !== null && lastState.shutter === null ? lastState.version : null;
+    ui.shutter.checked = shutterSetting === true;
+    ui.shutterNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : shutterNoteText(shutterSetting, old);
+    refreshButtons();
+  };
+
   const showSettings = () => {
     showClock();
     showSound();
     showUpdates();
+    showShutter();
   };
 
   // A tile: its level as a class (the colour of the dot), the word and the detail.
@@ -782,6 +797,7 @@ function startPage() {
       clockOn = state.clockOn;
       soundSetting = state.sound;
       updatesSetting = state.updates;
+      shutterSetting = state.shutter;
       showSettings();
     }
     showSelected();
@@ -814,10 +830,12 @@ function startPage() {
     clockOn = null;
     soundSetting = null;
     updatesSetting = null;
+    shutterSetting = null;
     oldVersion = null;
     setStatus(ui.clockAnswer, "");
     setStatus(ui.soundAnswer, "");
     setStatus(ui.updatesAnswer, "");
+    setStatus(ui.shutterAnswer, "");
     lastState = null;
     helpScreen = null;
     if (pairing.running) transport.cancelOlder(); // a Wi-Fi step for this card stops with it
@@ -1025,7 +1043,8 @@ function startPage() {
     if (!ui.state.classList.contains("hidden")) refresh(); // the new zone in the card's state
   };
 
-  // Saves one of the settings with its command (answers: CLOCK_ANSWERS, SOUND_ANSWERS, UPDATES_ANSWERS); the
+  // Saves one of the settings with its command (answers: CLOCK_ANSWERS, SOUND_ANSWERS, UPDATES_ANSWERS,
+  // SHUTTER_ANSWERS); the
   // choice shows the card's setting again once the card has answered (show).
   const saveSetting = async (answers, value, answerElement, show) => {
     const asked = card;
@@ -1357,6 +1376,8 @@ function startPage() {
   for (const [setting, choice] of updatesChoices) {
     choice.addEventListener("change", () => saveSetting(UPDATES_ANSWERS, setting, ui.updatesAnswer, showUpdates));
   }
+  ui.shutter.addEventListener("change",
+    () => saveSetting(SHUTTER_ANSWERS, ui.shutter.checked ? "on" : "off", ui.shutterAnswer, showShutter));
   ui.search.addEventListener("input", showResults);
   if (transport !== null) {
     transport.onDisconnect((port) => {
