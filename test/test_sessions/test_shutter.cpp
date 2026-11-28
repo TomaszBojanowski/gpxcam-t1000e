@@ -244,6 +244,22 @@ void test_answers_are_enabled_when_the_camera_asks_for_that()
     TEST_ASSERT_EQUAL(0, fake::askedCount("write 0065"));
 }
 
+void test_a_write_the_softdevice_refuses_ends_the_photo()
+{
+    connect();
+    fake::loop(200);
+    fake::camera.deny = {fake::Request::Write, fake::SHUTTER_COMMAND}; // the first enter already
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
+    TEST_ASSERT_TRUE(fake::shutterWrites.empty());
+    TEST_ASSERT_TRUE(linkConnected());
+
+    fake::camera.deny = {fake::Request::Write, fake::SHUTTER_COMMAND, 4}; // the leave after the photo
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    expectWrites({0x01, 0x02, 0x04, 0x05});
+}
+
 void test_a_second_request_during_a_photo_is_ignored()
 {
     connect();
@@ -284,6 +300,7 @@ void runShutterTests()
     RUN_TEST(test_a_disconnect_during_a_photo_resets_everything);
     RUN_TEST(test_a_request_without_a_connection_is_refused);
     RUN_TEST(test_answers_are_enabled_when_the_camera_asks_for_that);
+    RUN_TEST(test_a_write_the_softdevice_refuses_ends_the_photo);
     RUN_TEST(test_a_second_request_during_a_photo_is_ignored);
     RUN_TEST(test_the_shutter_is_held_down_at_least_100_ms);
 }

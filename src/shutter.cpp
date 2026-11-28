@@ -57,11 +57,10 @@ void finishWith(Outcome result)
     outcome = result;
 }
 
-// The photo ends with Refused; the camera is told to leave if it took the first enter.
-void fail(const char *why)
+// Tells the camera to leave the remote control, if it took the first enter. Whether it goes through does not
+// change the outcome.
+void leave()
 {
-    logger::line("shutter: refused - %s", why);
-    finishWith(Outcome::Refused);
     if (!entered) {
         enter(Step::Idle);
         return;
@@ -70,9 +69,17 @@ void fail(const char *why)
     txData[0] = lumix::SHUTTER_LEAVE;
     enter(Step::Leave);
     if (!camera_link::write(commandHandle, txData, 1, (commandProperties & camera_link::PROPERTY_WRITE) != 0))
-        enter(Step::Idle); // it ends with the connection
+        enter(Step::Idle);
     else
         writing = true;
+}
+
+// The photo ends with Refused.
+void fail(const char *why)
+{
+    logger::line("shutter: refused - %s", why);
+    finishWith(Outcome::Refused);
+    leave();
 }
 
 // Writes one command and moves to the step that waits for it.
@@ -236,8 +243,7 @@ void onWritten(uint16_t status)
             break;
         logger::line("shutter: the camera took it");
         finishWith(Outcome::Taken);
-        entered = false;
-        sendCommand(lumix::SHUTTER_LEAVE, Step::Leave);
+        leave();
         return;
     case Step::Leave:
         if (status != BLE_GATT_STATUS_SUCCESS)
