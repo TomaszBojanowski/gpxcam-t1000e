@@ -161,7 +161,7 @@ pio device monitor
 | `v` | version (with the git commit) and the reason of the last reset |
 | `p` | state: file system, radio, GPS, Bluetooth (transmit power), pairing (card id, camera, the copy's two pages), time zone, sound, location updates, link, watchdog, USB, battery |
 | `status` | the same in short `key=value` lines without the card id and the camera, for the card page |
-| `log` | the last 160 lines of the log, also from times without USB |
+| `log` | the last 256 lines of the log, also from times without USB |
 | `off` | power off after a 15 s countdown (refused with USB; a short press cancels) |
 | `dfu` | restart into the UF2 bootloader for flashing |
 | `pair` / `pair off` | start / cancel pairing (as click + hold); the card finds out whether the camera is a newer or an older one |

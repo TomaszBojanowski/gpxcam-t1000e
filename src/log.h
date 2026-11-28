@@ -13,10 +13,10 @@ constexpr uint32_t LINE_MAX = 128;
 // The longest text of a line: LINE_MAX less "\r\n" and the terminator (log.cpp, format()).
 constexpr uint32_t TEXT_MAX = LINE_MAX - 3;
 
-// Lines kept in RAM (about 20 KB, static) and shown by dumpHistory(): enough for the events
+// Lines kept in RAM (about 32 KB, static) and shown by dumpHistory(): enough for the events
 // of a walk with the card without USB (link, pairing, power), read later with 'log', and for
-// a whole older-camera pairing from its start with the camera's GATT list. 'p' shows the RAM left.
-constexpr uint32_t HISTORY_LINES = 160;
+// a whole older-camera pairing of three attempts with the camera's GATT list. 'p' shows the RAM left.
+constexpr uint32_t HISTORY_LINES = 256;
 
 // Formats one line (printf syntax, no newline needed), keeps it in the history
 // and sends it. If no terminal is open, or the TX buffer stays full for

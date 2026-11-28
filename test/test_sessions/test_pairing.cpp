@@ -228,22 +228,20 @@ void test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed()
     TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - identifier: not on this camera"));
 }
 
-// 'log' keeps the last logger::HISTORY_LINES lines: a whole older pairing, from its start to its end, with the GATT
-// list of a camera as large as the S5II, so that Copy log has all of it.
-void test_a_whole_older_pairing_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stays_in_log()
+// 'log' keeps the last logger::HISTORY_LINES lines: a whole older pairing of three attempts, from its start to its
+// end, with the GATT list of a camera as large as the S5II (about 110 lines alone), and a quarter of the history
+// to spare, so that Copy log has all of it also after a few lines of the link.
+void test_three_older_attempts_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stay_in_log()
 {
     fake::camera.dialect = fake::Dialect::Older;
     fake::camera.largeGatt = true;
-    fake::camera.knowsCard = false; // until the computer's Wi-Fi step
+    fake::camera.knowsCard = false; // no Wi-Fi step done: three attempts
     fake::clearLog();
     startOlderPairing();
-    TEST_ASSERT_TRUE(fake::loopUntil(waitingForWifi, 30000));
-    fake::loop(30000);
-    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN); // the Wi-Fi step is done
-    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 10000));
-    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 3/3 failed"));
     TEST_ASSERT_TRUE(fake::kept("gatt: 11 services, 99 characteristics"));
-    TEST_ASSERT_LESS_OR_EQUAL(logger::HISTORY_LINES, fake::keptLines());
+    TEST_ASSERT_LESS_OR_EQUAL(logger::HISTORY_LINES * 3 / 4, fake::keptLines());
 }
 
 void runPairingTests()
@@ -261,5 +259,5 @@ void runPairingTests()
     RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);
     RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);
     RUN_TEST(test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed);
-    RUN_TEST(test_a_whole_older_pairing_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stays_in_log);
+    RUN_TEST(test_three_older_attempts_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stay_in_log);
 }
