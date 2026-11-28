@@ -639,6 +639,10 @@ void search(uint32_t now)
                      link_policy::MIN_RSSI_DBM);
         weakSignalLogged = true;
     }
+    // A pairing that just ended closed its connection; the camera may take seconds to let it go (a tester's S5:
+    // over 2 s), until its supervision timeout at most. Connecting before its end would only find it open.
+    if (camera_link::connected())
+        return;
     for (size_t i = 0; i < camera_list::MAX_CAMERAS; i++) {
         const camera_list::Entry *camera = bluetooth::camera(i);
         if (camera == nullptr || !link_policy::shouldConnect(record, *camera, now))

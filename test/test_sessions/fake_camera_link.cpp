@@ -336,7 +336,8 @@ bool close()
     if (!fake::open() || fake::closing)
         return false; // as sd_ble_gap_disconnect(): already disconnecting
     fake::closing = true;
-    fake::closedAtMs = fake::now() + (fake::answerMs > fake::CLOSE_MS ? fake::answerMs : fake::CLOSE_MS);
+    const uint32_t closeMs = fake::camera.closeMs > fake::CLOSE_MS ? fake::camera.closeMs : fake::CLOSE_MS;
+    fake::closedAtMs = fake::now() + (fake::answerMs > closeMs ? fake::answerMs : closeMs);
     fake::queueAt(fake::closedAtMs, fake::made(EventType::Disconnected, BLE_HCI_LOCAL_HOST_TERMINATED_CONNECTION));
     return true;
 }
@@ -454,22 +455,24 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
     return accepted;
 }
 
-// Up to 12 attributes an answer (more come with the next search), as camera_link keeps them.
+// Up to 12 attributes an answer (more come with the next search), as camera_link keeps them; a slow camera
+// (attributeAnswerMs) one, that much later.
 bool findAttributes(uint16_t startHandle, uint16_t)
 {
     fake::ask("attributes", startHandle);
     bool accepted = false;
     if (fake::answers(Request::Attributes, startHandle, &accepted)) {
         Event event = fake::made(EventType::AttributesFound);
+        const uint8_t perAnswer = fake::camera.attributeAnswerMs > 0 ? 1 : 12;
         for (const fake::Attribute &attribute : fake::attributeTable()) {
-            if (attribute.handle < startHandle || event.attributes.count == 12)
+            if (attribute.handle < startHandle || event.attributes.count == perAnswer)
                 continue;
             event.attributes.list[event.attributes.count++] = {attribute.handle, attribute.kind};
             event.attributes.lastHandle = attribute.handle;
         }
         if (event.attributes.count == 0)
             event.status = BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND; // past the last attribute
-        fake::queue(event);
+        fake::queueAt(fake::now() + fake::answerMs + fake::camera.attributeAnswerMs, event);
     }
     return accepted;
 }

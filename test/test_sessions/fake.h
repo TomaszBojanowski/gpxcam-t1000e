@@ -138,6 +138,10 @@ struct Camera {
     bool plainIdentifier = true;       // OlderPlain: has the identifier in the clear (false: neither identifier)
     bool plainWithoutResponse = false; // OlderPlain: its identifier and name can also be written without response
     bool largeGatt = false; // older: as many services and characteristics as the S5II (11 and 97), for its GATT list
+    // Each attribute search answer comes this late with one attribute (0: at once, up to 12): a camera whose 16- and
+    // 128-bit types alternate answers one at a time (a tester's S5: 18 s for its search).
+    uint32_t attributeAnswerMs = 0;
+    uint32_t closeMs = 0; // how long a close() takes to end the connection, at least CLOSE_MS (a tester's S5: over 2 s)
     Descriptors descriptors = Descriptors::NoCccd;
 };
 extern Camera camera;
