@@ -167,7 +167,7 @@ pio device monitor
 | `pair` / `pair off` | start / cancel pairing (as click + hold); the card finds out whether the camera is a newer or an older one |
 | `pair older` | pairing for an older camera that `pair` does not recognise; it waits up to 5 minutes for the Wi-Fi step of [the desktop app](../README.md#the-desktop-app) |
 | `pair prepare` | switch the GPS on for 10 minutes, so that pairing finds the time ready (the card page sends it on connecting to a card that is not paired) |
-| `unpair` | forget the paired camera (the card id stays: to pair with that camera again, delete "T1000-E" in its Bluetooth menu too) |
+| `unpair` | forget the paired camera (the card id stays: to pair with that camera again, delete every "T1000-E" in its Bluetooth menu too) |
 | `tz` / `tz NAME` / `tz RULE` | show / set the time zone, see [Set the time zone](../README.md#set-the-time-zone) |
 | `clock` / `clock on` / `clock off` | show / set whether the card sets the camera's clock, see [Leave the camera's clock alone](#leave-the-cameras-clock-alone) |
 | `sound` / `sound loud` / `sound quiet` / `sound off` | show / set how loud the card is, see [Sounds and LED](#sounds-and-led); a new Loud or Quiet plays two short beeps |

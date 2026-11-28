@@ -1562,9 +1562,10 @@ test("every way a pairing can end without a camera is explained, the tips and th
     text: "The card looked for 2 minutes and did not find a camera in pairing mode.", camera: true });
   assert.equal(page.failedText("failed").text, "The camera did not take the card in 3 attempts.");
   assert.deepEqual(json(page.failedText("cancelled")), { title: "Pairing cancelled", text: "", camera: false });
-  // A camera that lists the card from an earlier pairing refuses it as other failures do: the first tip.
+  // A camera that lists the card from an earlier pairing refuses it as other failures do: the first tip. It may list
+  // it once for each kind of pairing: every entry goes.
   assert.match(/<ul id="failed-tips" class="tips">\s*<li>([\s\S]*?)<\/li>/.exec(screenHtml("failed"))[1]
-    .replace(/\s+/g, " "), /^The camera may still list T1000&#8209;E from an earlier pairing &ndash; delete it there and try again\.$/);
+    .replace(/\s+/g, " "), /^The camera may still list T1000&#8209;E from an earlier pairing &ndash; delete every T1000&#8209;E entry there and try again\.$/);
   assert.equal(page.failedText("failed", "no connection to the camera after 5 quick retries (last: link not " +
     "established (0x3e))").text, "The card could not connect to the camera: the connection never came up.");
   assert.equal(page.failedText("failed", "all attempts failed").text, page.failedText("failed").text);
@@ -2028,6 +2029,8 @@ test("connecting to an unpaired card switches its GPS on for pairing; a paired o
 test("Prepare reminds to free the camera from an earlier pairing and from the phone, and says when to start", () => {
   const prepare = screenHtml("prepare").replace(/\s+/g, " ");
   assert.match(prepare, /T1000&#8209;E is not on the camera's Bluetooth list/);
+  assert.match(prepare, /If you paired before, delete every T1000&#8209;E there\./); // one for each kind of pairing
+  assert.match(screenHtml("done").replace(/\s+/g, " "), /also delete every T1000&#8209;E entry in the camera's Bluetooth menu/);
   assert.match(prepare, /No phone is connected to the camera/);
   assert.match(prepare, /<button id="pair-start" type="button" class="big">Pair<\/button>/);
   const failed = screenHtml("failed").replace(/\s+/g, " ");

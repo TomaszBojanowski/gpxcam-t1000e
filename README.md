@@ -121,8 +121,8 @@ clock setting, a damaged file system, the serial console – are in [docs/GUIDE.
 
 1. Put the card where the GPS can get a fix (outdoors or near a window): the camera needs the
    time from the GPS.
-2. If the camera lists "T1000-E" from an earlier pairing, delete it there first: the camera does
-   not pair a card it already knows.
+2. If the camera lists "T1000-E" from an earlier pairing, delete it there first, every such entry
+   (the camera may keep one for each kind of pairing): it does not pair a card it already knows.
 3. Start pairing on the card: click **Pair** on [the card page](#the-card-page), which shows each
    stage and, if pairing fails, why. Or on the card: a short click, and within 0.5 s press again
    and hold for 3 s – two short high beeps. Do not start pairing on the camera yet.
