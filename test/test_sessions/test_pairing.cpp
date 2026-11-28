@@ -244,6 +244,76 @@ void test_three_older_attempts_with_the_gatt_list_of_a_camera_as_large_as_the_s5
     TEST_ASSERT_LESS_OR_EQUAL(logger::HISTORY_LINES * 3 / 4, fake::keptLines());
 }
 
+// Where in fake::requests the first request is that starts with `prefix`; requests.size() if none.
+size_t firstRequest(const char *prefix)
+{
+    for (size_t i = 0; i < fake::requests.size(); i++)
+        if (fake::requests[i].rfind(prefix, 0) == 0)
+            return i;
+    return fake::requests.size();
+}
+
+// The GATT list waits for nothing the camera needs. A tester's S5 answered the attribute search one attribute at a
+// time (18 s) and sent 01 while it ran: the time comes at once, the rest of the list after it, before the end.
+void test_01_during_the_gatt_list_gets_the_time_at_once_and_the_list_still_ends()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    fake::camera.knowsCard = false; // until the Wi-Fi step
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("attributes 0001") == 1; }, 60000));
+    fake::loop(3000);
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN); // the Wi-Fi step is done
+    fake::loop(2 * 1500);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 004c"));
+    TEST_ASSERT_FALSE(fake::logged("gatt: 1 service"));
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+}
+
+// A camera that knows the card sends 01 right after the device name: the time first, the list after it.
+void test_a_camera_that_knows_the_card_gets_the_time_before_the_gatt_list()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_LESS_THAN(firstRequest("attributes"), firstRequest("write 004c"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+}
+
+// A refused introduction still leaves the list in the log, before the attempt ends.
+void test_a_refused_introduction_lists_the_gatt_before_the_attempt_ends()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    fake::camera.refuse = {fake::Request::Write, fake::OLDER_PLAIN_DEVICE_ID};
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 60000));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - identifier: refused (GATT"));
+}
+
+// The pairing closes its connection as it ends, and a camera may take seconds to let it go (a tester's S5: over
+// 2 s). The link waits for that end instead of finding the connection open and pausing 5 s.
+void test_the_link_after_a_pairing_waits_for_the_pairings_connection_to_close()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::OlderPlain}) {
+        fake::reset();
+        fake::camera.dialect = dialect;
+        fake::camera.closeMs = 3000;
+        startPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+        fake::advertise(lumix::STATE_ON); // the camera leaves pairing mode at once
+        fake::loop(5000);
+        TEST_ASSERT_FALSE(fake::logged("an earlier connection was still open"));
+        TEST_ASSERT_TRUE(fake::logged("link: connected to camera"));
+    }
+}
+
 void runPairingTests()
 {
     RUN_TEST(test_pairing_pairs_a_newer_camera_and_starts_the_link);
@@ -260,4 +330,8 @@ void runPairingTests()
     RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);
     RUN_TEST(test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed);
     RUN_TEST(test_three_older_attempts_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stay_in_log);
+    RUN_TEST(test_01_during_the_gatt_list_gets_the_time_at_once_and_the_list_still_ends);
+    RUN_TEST(test_a_camera_that_knows_the_card_gets_the_time_before_the_gatt_list);
+    RUN_TEST(test_a_refused_introduction_lists_the_gatt_before_the_attempt_ends);
+    RUN_TEST(test_the_link_after_a_pairing_waits_for_the_pairings_connection_to_close);
 }

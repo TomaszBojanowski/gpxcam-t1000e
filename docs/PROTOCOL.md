@@ -265,8 +265,10 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
 - **The camera's GATT list:** once per pairing the card writes the camera's services and characteristics into its
   log (`gatt:` lines: the value handle, the properties `r w c n i` – c is a write without response – the UUID in
   32 hex digits, and `cccd` where the characteristic has one), without any value: after the introduction while
-  the camera waits for the Wi-Fi step, or before an attempt fails for a characteristic the camera does not have.
-  Copy log in the card page keeps these lines as they are, for adding a camera that does not pair yet.
+  the camera waits for the Wi-Fi step. It waits for nothing the camera needs: when the camera's `01` comes, the
+  card writes the time first and lists the rest before the pairing ends. A failed introduction (a characteristic
+  not there, a refused write) is listed before the attempt ends. Copy log in the card page keeps these lines as
+  they are, for adding a camera that does not pair yet.
 - **The time when pairing:** the camera sends its `01`, and the card writes the time, up to 300 s after the card
   introduced itself, while the user joins the camera's Wi-Fi network on a computer, often indoors, where the GPS
   loses its fix. Without a fresh GPS time the
