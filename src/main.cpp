@@ -357,8 +357,9 @@ void setUpdates(const char *name)
 void handleButton()
 {
     const button::Event event = button::poll();
-    if (event.type == button::Type::ShortPress) {
-        logger::line("button: short press (%lu ms)", (unsigned long)event.heldMs);
+    if (event.type == button::Type::ShortPress || event.type == button::Type::DoubleClick) {
+        logger::line("button: %s (%lu ms)", event.type == button::Type::DoubleClick ? "double click" : "short press",
+                     (unsigned long)event.heldMs);
         power::cancelCountdown(); // does nothing without a countdown
         sound::playClick();
         pairing::stop();          // does nothing without a session

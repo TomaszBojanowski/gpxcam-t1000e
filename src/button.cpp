@@ -46,9 +46,11 @@ Event poll()
             longReported = false;
             afterClick = clickSeen && pressedAt - clickReleasedAt <= CLICK_HOLD_GAP_MS;
         } else if (!longReported) {
-            clickSeen = true;
+            const uint32_t heldMs = rawChangedAt - pressedAt;
+            const bool doubleClick = afterClick && heldMs <= DOUBLE_CLICK_MAX_MS;
+            clickSeen = !doubleClick; // a double click ends the sequence: a third press starts over
             clickReleasedAt = rawChangedAt;
-            return {Type::ShortPress, rawChangedAt - pressedAt};
+            return {doubleClick ? Type::DoubleClick : Type::ShortPress, heldMs};
         }
     }
 

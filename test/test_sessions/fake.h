@@ -78,6 +78,10 @@ extern bool gpsOn;
 extern bool gpsFix; // a fix with fresh time and position while the GPS is on
 extern int gpsOffCount;
 
+// ---- The button's pin (button.h)
+
+extern bool buttonPressed;
+
 // ---- Sounds (sound.h)
 
 extern int pairingSounds;

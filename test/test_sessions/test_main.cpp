@@ -4,6 +4,7 @@
 
 #include "fake.h"
 
+void runButtonTests();
 void runNewerSessionTests();
 void runLinkTests();
 void runPairingTests();
@@ -27,6 +28,7 @@ void tearDown()
 int main(int, char **)
 {
     UNITY_BEGIN();
+    runButtonTests();
     runNewerSessionTests();
     runLinkTests();
     runPairingTests();

@@ -81,6 +81,7 @@ void addLine(const char *format, va_list args, bool kept)
 bool gpsOn = false;
 bool gpsFix = false;
 int gpsOffCount = 0;
+bool buttonPressed = false;
 int pairingSounds = 0;
 int pairedSounds = 0;
 int refuseSounds = 0;
@@ -153,6 +154,7 @@ void reset()
     gpsFix = false;
     fixSeen = false;
     gpsOffCount = 0;
+    buttonPressed = false;
     pairingSounds = 0;
     pairedSounds = 0;
     refuseSounds = 0;
@@ -249,6 +251,13 @@ uint32_t millis()
 {
     return fake::now();
 }
+
+int digitalRead(int)
+{
+    return fake::buttonPressed ? HIGH : 0;
+}
+
+void pinMode(int, int) {}
 
 namespace logger {
 
