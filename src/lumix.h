@@ -126,7 +126,7 @@ constexpr uint8_t GPS_MODE_ON = 0x01;
 // of the older app on the S5II). The card registers these too, so one build can speak either dialect
 // (the SoftDevice's vendor-UUID count is raised in bluetooth::begin). There is no service UUID here:
 // the older dialect is found by reading the characteristics across the whole handle range.
-constexpr size_t OLDER_CHARACTERISTIC_COUNT = 9;
+constexpr size_t OLDER_CHARACTERISTIC_COUNT = 11;
 
 // Values on the older dialect's notify characteristics.
 constexpr uint8_t OLDER_KNOWN = 0x01;         // the camera knows the card
@@ -159,5 +159,13 @@ constexpr uint8_t OLDER_TIME_UUID[UUID_LENGTH] = {0xea, 0xd5, 0x5e, 0x60, 0x32, 
 // 4CF487C0-32A7-11E6-A50D-0002A5D5C51B: notifications next to the time (01)
 constexpr uint8_t OLDER_TIME_NOTIFY_UUID[UUID_LENGTH] = {0x4c, 0xf4, 0x87, 0xc0, 0x32, 0xa7, 0x11, 0xe6,
                                                          0xa5, 0x0d, 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b};
+// A camera without the device identifier above (the S5 of its generation) takes the identity and the device
+// name in the clear, without the key, as the older app writes them to such a camera (docs/PROTOCOL.md).
+// 8D08A420-3213-11E6-8ACA-0002A5D5C51B: device identifier in the clear, 16 bytes
+constexpr uint8_t OLDER_PLAIN_DEVICE_ID_UUID[UUID_LENGTH] = {0x8d, 0x08, 0xa4, 0x20, 0x32, 0x13, 0x11, 0xe6,
+                                                             0x8a, 0xca, 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b};
+// CD7A71A0-3213-11E6-8F56-0002A5D5C51B: device name in the clear, its bytes only
+constexpr uint8_t OLDER_PLAIN_DEVICE_NAME_UUID[UUID_LENGTH] = {0xcd, 0x7a, 0x71, 0xa0, 0x32, 0x13, 0x11, 0xe6,
+                                                               0x8f, 0x56, 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b};
 
 } // namespace lumix

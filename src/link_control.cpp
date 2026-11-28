@@ -37,10 +37,6 @@ constexpr uint16_t RARE_SCAN_INTERVAL_MS = 2000;
 constexpr uint16_t STANDBY_SCAN_INTERVAL_MS = 1000;
 constexpr uint16_t LONG_STANDBY_SCAN_INTERVAL_MS = 10000;
 
-// CCCD values (Bluetooth Core Vol 3, Part G, 3.3.3.3), little-endian.
-constexpr uint8_t CCCD_NOTIFICATIONS[] = {0x01, 0x00};
-constexpr uint8_t CCCD_INDICATIONS[] = {0x02, 0x00};
-
 enum class Phase { Off, Searching, Introducing, GpsMode, FindingCccd, EnablingNotifications, Connected, Pausing,
                    Rejected };
 
@@ -341,8 +337,8 @@ bool writeTo(uint16_t handle, const uint8_t *data, uint16_t length)
 
 void enableNotifications(uint16_t cccdHandle, bool indicate)
 {
-    const uint8_t *value = indicate ? CCCD_INDICATIONS : CCCD_NOTIFICATIONS;
-    if (writeTo(cccdHandle, value, sizeof(CCCD_NOTIFICATIONS)))
+    const uint8_t *value = indicate ? camera_link::CCCD_INDICATIONS : camera_link::CCCD_NOTIFICATIONS;
+    if (writeTo(cccdHandle, value, sizeof(camera_link::CCCD_NOTIFICATIONS)))
         enter(Phase::EnablingNotifications);
     else
         connectionFailed("notifications: write refused by the SoftDevice");

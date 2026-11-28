@@ -42,6 +42,8 @@ enum OlderCharacteristic : uint8_t {
     OLDER_TIME_NOTIFY,
     OLDER_LOCATION,
     OLDER_LOCATION_NOTIFY,
+    OLDER_PLAIN_DEVICE_ID,   // on a camera without OLDER_DEVICE_ID (lumix.h)
+    OLDER_PLAIN_DEVICE_NAME, // with it
     OLDER_CHARACTERISTIC_COUNT
 };
 
@@ -55,11 +57,23 @@ enum class EventType : uint8_t {
     WriteDone,
     DescriptorsFound,     // a part of the descriptors after a characteristic; more may follow
     Notified,             // a notification or (confirmed) indication from the camera
+    AttributesFound,      // a part of the camera's attributes (findAttributes); more may follow
     GattTimeout,          // no ATT response for 30 s: the link is unusable
     SecurityRequest,      // the camera asked for encryption; not answered (as the gpxcam app)
 };
 
-constexpr size_t MAX_READ_LENGTH = 8;
+// The longest read kept: a characteristic declaration with a 128-bit UUID (properties, value handle, UUID;
+// Bluetooth Core Vol 3, Part G, 3.3.1), for the camera's GATT list (older_session).
+constexpr size_t MAX_READ_LENGTH = 19;
+
+// The attributes findAttributes() keeps: the declarations of services and characteristics, and CCCDs.
+enum class AttributeKind : uint8_t { Service, Characteristic, Cccd };
+struct FoundAttribute {
+    uint16_t handle;
+    AttributeKind kind;
+};
+// At most this many in one AttributesFound; the next search starts after the last kept one.
+constexpr size_t MAX_ATTRIBUTES = 24;
 
 // ATT MTU of the camera link (as the gpxcam app asks for): the SoftDevice is
 // configured for it in bluetooth::begin(), the session asks the camera for it.
@@ -81,6 +95,11 @@ constexpr uint8_t PROPERTY_READ = 0x01;
 constexpr uint8_t PROPERTY_WRITE = 0x02; // write with response
 constexpr uint8_t PROPERTY_NOTIFY = 0x04;
 constexpr uint8_t PROPERTY_INDICATE = 0x08;
+constexpr uint8_t PROPERTY_WRITE_NO_RESPONSE = 0x10;
+
+// The values of a Client Characteristic Configuration descriptor (Bluetooth Core Vol 3, Part G, 3.3.3.3).
+constexpr uint8_t CCCD_NOTIFICATIONS[] = {0x01, 0x00};
+constexpr uint8_t CCCD_INDICATIONS[] = {0x02, 0x00};
 
 struct Event {
     EventType type;
@@ -104,6 +123,11 @@ struct Event {
         bool nextCharacteristic; // the next characteristic begins: no more descriptors
     } descriptors;
     struct {
+        uint8_t count;
+        FoundAttribute list[MAX_ATTRIBUTES];
+        uint16_t lastHandle; // where the next search starts after; 0 if this answer had none
+    } attributes;
+    struct {
         uint16_t handle;
         uint8_t length;
         uint8_t data[MAX_READ_LENGTH];
@@ -115,7 +139,7 @@ struct Event {
 bool begin();
 
 // How many 128-bit vendor UUIDs begin() registered: the newer dialect's service and 8
-// characteristics plus the older dialect's 9 characteristics, so 18 when all succeed.
+// characteristics plus the older dialect's 11 characteristics, so 20 when all succeed.
 uint8_t registeredUuidCount();
 
 // For bluetooth.cpp, in Bluefruit's BLE task: turns the events of the camera connection
@@ -161,9 +185,13 @@ bool findNewerCharacteristics(uint16_t startHandle, uint16_t endHandle);
 // to search within and so reads across the whole handle range. Reset by connect().
 bool findOlderCharacteristics(uint16_t startHandle, uint16_t endHandle);
 bool findDescriptors(uint16_t startHandle, uint16_t endHandle);
+// Every attribute in the range with its type (ATT Find Information), as AttributesFound events: the camera's
+// GATT list, read once per pairing (older_session).
+bool findAttributes(uint16_t startHandle, uint16_t endHandle);
 bool read(uint16_t handle);
-// Write with response. The data must stay unchanged until WriteDone.
-bool write(uint16_t handle, const uint8_t *data, uint16_t length);
+// Write with response, or without (a write command: its WriteDone comes once it is sent, always a success).
+// The data must stay unchanged until WriteDone.
+bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withResponse = true);
 
 // Events lost because the queue was full, since start.
 uint32_t lostEvents();

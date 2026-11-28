@@ -1562,9 +1562,10 @@ test("every way a pairing can end without a camera is explained, the tips and th
     text: "The card looked for 2 minutes and did not find a camera in pairing mode.", camera: true });
   assert.equal(page.failedText("failed").text, "The camera did not take the card in 3 attempts.");
   assert.deepEqual(json(page.failedText("cancelled")), { title: "Pairing cancelled", text: "", camera: false });
-  // A camera that lists the card from an earlier pairing refuses it as other failures do: the first tip.
+  // A camera that lists the card from an earlier pairing refuses it as other failures do: the first tip. It may list
+  // it once for each kind of pairing: every entry goes.
   assert.match(/<ul id="failed-tips" class="tips">\s*<li>([\s\S]*?)<\/li>/.exec(screenHtml("failed"))[1]
-    .replace(/\s+/g, " "), /^The camera may still list T1000&#8209;E from an earlier pairing &ndash; delete it there and try again\.$/);
+    .replace(/\s+/g, " "), /^The camera may still list T1000&#8209;E from an earlier pairing &ndash; delete every T1000&#8209;E entry there and try again\.$/);
   assert.equal(page.failedText("failed", "no connection to the camera after 5 quick retries (last: link not " +
     "established (0x3e))").text, "The card could not connect to the camera: the connection never came up.");
   assert.equal(page.failedText("failed", "all attempts failed").text, page.failedText("failed").text);
@@ -1584,15 +1585,44 @@ test("a pairing whose attempts failed says how the last one ended, in either dia
   ];
   for (const [ending, reasons] of endings) {
     for (const reason of reasons) {
-      assert.equal(page.failedText("failed", "all attempts failed", reason).text,
+      assert.equal(page.failedText("failed", "all attempts failed", [reason]).text,
         `None of the 3 attempts worked; in the last one ${ending}.`, reason);
     }
   }
   // A refusal of the card's own radio is not the camera's doing: the plain text.
   for (const file of [older, newer]) {
-    assert.equal(page.failedText("failed", "all attempts failed", firmwareReason(file, "%s: write refused by the " +
-      "SoftDevice", "time")).text, page.failedText("failed").text, file);
+    assert.equal(page.failedText("failed", "all attempts failed", [firmwareReason(file, "%s: write refused by the " +
+      "SoftDevice", "time")]).text, page.failedText("failed").text, file);
   }
+});
+
+// The S5II ends every attempt of a pairing of the kind it already has a T1000-E entry for at the time write (HCI
+// 0x13): one camera so far, so the screen says "probably". Its advice replaces the tips.
+const KNOWS_THE_CARD = "In all 3 attempts the camera ended the connection as the card set its clock: it probably " +
+  "still lists T1000\u2011E from an earlier pairing. Delete every T1000\u2011E entry in its Bluetooth list, then try again.";
+
+test("a camera that ends every attempt as the card sets its clock probably still lists T1000-E", async () => {
+  const atTime = firmwareReason("newer_session.cpp", "%s: the camera disconnected", "time", "13");
+  assert.deepEqual(json(page.failedText("failed", "all attempts failed", [atTime, atTime, atTime])),
+    { title: "Pairing did not work", text: KNOWS_THE_CARD, camera: false });
+  // Not when an attempt ended otherwise, or the page saw fewer than all of them.
+  const atKey = firmwareReason("newer_session.cpp", "%s: the camera disconnected", "key", "13");
+  assert.equal(page.failedText("failed", "all attempts failed", [atKey, atTime, atTime]).camera, true);
+  assert.equal(page.failedText("failed", "all attempts failed", [atTime, atTime]).camera, true);
+  // On the screen, from the card's lines.
+  const answers = { v: VERSION_1_4, status: statusWith({ ...NOT_PAIRED, pair: "searching" }, STATUS_GPS_HOLD) };
+  const { app, ui } = await connectedApp(answers);
+  for (const attempt of [1, 2, 3]) {
+    app.channel.onmessage({ kind: "line", text: firmwareLine("pairing.cpp", "pair: attempt %d/%d failed", attempt, 3,
+      atTime) });
+  }
+  app.channel.onmessage({ kind: "line", text: firmwareLine("pairing.cpp", "pair: given up - %s", "all attempts failed") });
+  answers.status = statusWith({ ...NOT_PAIRED, pair_result: "failed" }, STATUS_GPS_HOLD);
+  await ui.refresh.fire("click");
+  await until(() => !ui["pair-screen-failed"].hidden);
+  assert.equal(ui["failed-text"].textContent, KNOWS_THE_CARD);
+  assert.equal(ui["failed-tips"].hidden, true);
+  await ui.disconnect.fire("click");
 });
 
 test("the answers to 'unpair' are told apart, also the card's line for damaged storage", () => {
@@ -1819,6 +1849,35 @@ test("a failed pairing offers the older camera, with its button in the app only"
   await app.ui.disconnect.fire("click");
 });
 
+// A user who knows the camera is an older one pairs it as such at once, from Prepare; the failed screen offers it too.
+test("Prepare offers pairing as an older camera at once, with its button in the app only", async () => {
+  assert.match(screenHtml("prepare").replace(/\s+/g, " "), /Older camera \(S5, S1, GH5, G9, G100&hellip;\)\?/);
+  const notPaired = { ...NOT_PAIRED, fw: "1.5.0" };
+  const inApp = { v: VERSION_1_4, status: statusWith(notPaired, STATUS_GPS_HOLD), "pair older": OLDER_STARTED };
+  const { app, ui } = await connectedApp(inApp);
+  assert.deepEqual(shownScreen(ui), ["prepare"]);
+  assert.equal(ui["prepare-older"].hidden, false);
+  assert.equal(ui["prepare-older-start"].hidden, false);
+  assert.equal(ui["prepare-older-browser"].hidden, true);
+  assert.equal(ui["prepare-older-start"].disabled, false);
+  app.registerOutcome = "wait";
+  ui["prepare-older-start"].fire("click");
+  await until(() => app.calls.includes("send pair older"));
+  assert.equal(app.calls.includes("send pair"), false);
+  await ui.disconnect.fire("click");
+
+  const browser = { v: VERSION_1_4, status: statusWith(notPaired) };
+  const page = await connected(browser);
+  assert.equal(page.ui["prepare-older"].hidden, false);
+  assert.equal(page.ui["prepare-older-start"].hidden, true); // a browser cannot do the Wi-Fi step
+  assert.equal(page.ui["prepare-older-browser"].hidden, false);
+  await page.ui.disconnect.fire("click");
+
+  const old = await connected({ v: VERSION_1_4, status: statusWith(NOT_PAIRED) }); // gpxcam 1.3: no 'pair older'
+  assert.equal(old.ui["prepare-older"].hidden, true);
+  await old.ui.disconnect.fire("click");
+});
+
 test("with gpxcam 1.2 pairing is left to the card's button", async () => {
   const { ui } = await connected(CARD_1_2);
   assert.equal(ui.pairing.hidden, true);
@@ -1999,6 +2058,8 @@ test("connecting to an unpaired card switches its GPS on for pairing; a paired o
 test("Prepare reminds to free the camera from an earlier pairing and from the phone, and says when to start", () => {
   const prepare = screenHtml("prepare").replace(/\s+/g, " ");
   assert.match(prepare, /T1000&#8209;E is not on the camera's Bluetooth list/);
+  assert.match(prepare, /If you paired before, delete every T1000&#8209;E there\./); // one for each kind of pairing
+  assert.match(screenHtml("done").replace(/\s+/g, " "), /also delete every T1000&#8209;E entry in the camera's Bluetooth menu/);
   assert.match(prepare, /No phone is connected to the camera/);
   assert.match(prepare, /<button id="pair-start" type="button" class="big">Pair<\/button>/);
   const failed = screenHtml("failed").replace(/\s+/g, " ");
@@ -2048,6 +2109,21 @@ test("Copy log and Scan hide serial numbers, addresses and the card's identity, 
   }
 });
 
+// The camera's GATT list (src/older_session.cpp): the UUIDs of its characteristics, not of a device, in full for the
+// next test build. Copy log leaves them, and still hides the serial in the same log.
+test("Copy log leaves the camera's GATT list readable", () => {
+  const mask = page.maskIdentifiers;
+  const gatt = (...values) => firmwareLine("older_session.cpp", "gatt: %04x %s %s%s", ...values);
+  const lines = [
+    firmwareLine("older_session.cpp", "gatt: service %04x %s", "0028", "054ac620321411e6ac0d0002a5d5c51b"),
+    gatt("002a", "r----", "03e23a31a54c40faa668de9acdc910bb", ""),
+    gatt("0046", "---n-", "4cf487c032a711e6a50d0002a5d5c51b", " cccd"),
+    gatt("0003", "r----", "2a00", ""),
+  ];
+  for (const line of lines) assert.equal(mask(line), line, line);
+  assert.equal(mask(`${lines[1]}\nlink: looking for camera 123456789a`),
+    `${lines[1]}\nlink: looking for camera ********9a`);
+});
 
 test("commands sent at once are written one after the other, not refused", async () => {
   // A port whose writes take a while, as over USB: a second writer while one writes would throw.

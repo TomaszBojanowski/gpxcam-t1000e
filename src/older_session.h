@@ -30,6 +30,11 @@ bool poll();
 uint16_t locationHandle();
 uint16_t locationNotifyHandle();
 
+// A pairing begins: its first older introduction (keepOpen false) lists the camera's services and characteristics
+// in the log, UUIDs and properties without values, while the camera waits for the Wi-Fi step, or before the attempt
+// fails for a characteristic the camera does not have.
+void beginPairing();
+
 // Disconnects and stops; does nothing when idle.
 void cancel();
 

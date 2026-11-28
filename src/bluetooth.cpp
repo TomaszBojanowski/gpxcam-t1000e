@@ -21,7 +21,7 @@ namespace {
 // variants/t1000-e/nrf52840_s140_v7.ld).
 constexpr uint8_t PERIPHERAL_LINKS = 0; // the card never accepts connections
 constexpr uint8_t CENTRAL_LINKS = 1;    // the camera
-// Both dialects' 128-bit vendor UUIDs (18), with two spare. The SoftDevice default is 10
+// Both dialects' 128-bit vendor UUIDs (20), none spare. The SoftDevice default is 10
 // (BLE_UUID_VS_COUNT_DEFAULT); raising it uses a little more SoftDevice RAM (checked at start).
 constexpr uint8_t VENDOR_UUID_COUNT = 20;
 

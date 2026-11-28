@@ -130,7 +130,7 @@ const WIFI_WAIT_TEXT = "Waiting for this computer to join\u2026 the app continue
 //   kind: what Try again repeats, "pair" or "older" (Pair as an older camera);
 //   watching: the card is pairing, or was asked to: how it ends is shown;
 //   ended, endedReason: how it ended (pairingScreen(), failedText()), and the card's own words when it gave up;
-//   failedAttempt: the card's words for why its last attempt failed;
+//   failedAttempts: the card's words for why each attempt failed, as far as the page saw them;
 //   pairAgain: Pair again was chosen on a paired card: Prepare shows;
 //   older, introducing: the camera is an older one, and its introduction runs before its Wi-Fi step;
 //   nearby: the card sees a camera, but not in pairing mode;
@@ -142,7 +142,7 @@ const WIFI_WAIT_TEXT = "Waiting for this computer to join\u2026 the app continue
 //   wifiText, wifiAccepted, wifiRetry: the Wi-Fi step's progress, the camera took the card, it failed and
 //   can be tried again.
 function newPairing(kind = "pair") {
-  return { kind, watching: false, ended: null, endedReason: null, failedAttempt: null, pairAgain: false, older: false,
+  return { kind, watching: false, ended: null, endedReason: null, failedAttempts: [], pairAgain: false, older: false,
     introducing: false, nearby: false, search: null, searchMs: PAIR_SEARCH_MS, stagesDone: 0, note: null,
     running: false, cancelled: false, wifiText: null, wifiAccepted: false, wifiRetry: false };
 }
@@ -280,8 +280,8 @@ function gpsCheck(state) {
 // Screen 6: { title, text, camera } for a pairing that ended without a new camera; camera: the camera may be
 // why, so the tips and the box that offers pairing as with an older camera go with it. result: the card's
 // pair_result, or "wifi-given-up"; reason: the card's own words when it gave up (pairingEvent() gaveUp);
-// failedAttempt: its words for why the last attempt failed (pairingEvent() attemptFailed).
-function failedText(result, reason = null, failedAttempt = null) {
+// attempts: its words for why each attempt failed (pairingEvent() attemptFailed), as far as the page saw them.
+function failedText(result, reason = null, attempts = []) {
   switch (result) {
     case "no_camera": return { title: "The camera did not answer", text: `The card looked for ` +
       `${minutesText(PAIR_SEARCH_MS)} and did not find a camera in pairing mode.`, camera: true };
@@ -292,8 +292,16 @@ function failedText(result, reason = null, failedAttempt = null) {
         return { title: "Pairing did not work", text: "The card could not connect to the camera: the connection " +
           "never came up.", camera: true };
       }
+      // The S5II ends every attempt of a pairing it already has a T1000-E entry for as the card sets its clock
+      // (newer_session.cpp's time step, HCI 0x13). One camera so far: "probably". The advice replaces the tips.
+      if (attempts.length === PAIR_ATTEMPTS &&
+          attempts.every((attempt) => /^time: the camera disconnected \(HCI 0x13\)$/.test(attempt))) {
+        return { title: "Pairing did not work", text: `In all ${PAIR_ATTEMPTS} attempts the camera ended the ` +
+          "connection as the card set its clock: it probably still lists T1000\u2011E from an earlier pairing. " +
+          "Delete every T1000\u2011E entry in its Bluetooth list, then try again.", camera: false };
+      }
       // The reasons of src/older_session.cpp and newer_session.cpp that say more than that the attempt failed.
-      const attempt = failedAttempt || "";
+      const attempt = attempts.at(-1) || "";
       const unconfirmed = /^no 01 from the camera in (\d+) s/.exec(attempt);
       let ending = null;
       if (/the camera disconnected \(HCI 0x/.test(attempt)) ending = "the Bluetooth connection to the camera ended";
@@ -419,6 +427,9 @@ function startPage() {
     olderBox: element("older-box"),
     pairOlder: element("pair-older"),
     olderBrowser: element("older-browser"),
+    prepareOlder: element("prepare-older"),
+    prepareOlderStart: element("prepare-older-start"),
+    prepareOlderBrowser: element("prepare-older-browser"),
     pairStatus: element("pair-status"),
     pairStopRow: element("pair-stop-row"),
     pairStop: element("pair-stop"),
@@ -504,7 +515,7 @@ function startPage() {
     for (const choice of soundChoices.values()) choice.disabled = locked || soundSetting === null;
     for (const choice of updatesChoices.values()) choice.disabled = locked || updatesSetting === null;
     const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged();
-    for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder]) button.disabled = !canPair;
+    for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
     const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged();
     for (const button of [ui.pairAgain, ui.failedAgain]) button.disabled = !canPairAgain;
     for (const button of [ui.pairKeep, ui.failedKeep]) button.disabled = locked;
@@ -562,6 +573,10 @@ function startPage() {
     ui.pairKeep.classList.toggle("hidden", !lastState.paired);
     ui.pairWaitNote.textContent = `Do not start pairing on the camera yet \u2013 ${inApp ? "the app" : "this page"} ` +
       "tells you when.";
+    // An older camera at once, as the failed screen offers it (showFailed()).
+    ui.prepareOlder.classList.toggle("hidden", !canPairOlder(lastState.version));
+    ui.prepareOlderStart.classList.toggle("hidden", !inApp);
+    ui.prepareOlderBrowser.classList.toggle("hidden", inApp);
   };
 
   // Screen 2: the call to start pairing on the camera (not while the card waits for GPS time); its status line.
@@ -590,7 +605,7 @@ function startPage() {
   };
 
   const showFailed = () => {
-    const failed = failedText(pairing.ended, pairing.endedReason, pairing.failedAttempt);
+    const failed = failedText(pairing.ended, pairing.endedReason, pairing.failedAttempts);
     ui.failedTitle.textContent = failed.title;
     ui.failedText.textContent = failed.text;
     ui.failedText.classList.toggle("hidden", failed.text === "");
@@ -670,7 +685,7 @@ function startPage() {
       pairing.older = true;
       pairing.introducing = false;
     }
-    if (event.attemptFailed) pairing.failedAttempt = event.attemptFailed;
+    if (event.attemptFailed) pairing.failedAttempts.push(event.attemptFailed);
     if (event.gaveUp) pairing.endedReason = event.gaveUp;
     if (lastState !== null) showPairing();
   };
@@ -691,7 +706,7 @@ function startPage() {
     // 5 minutes) and hold the buttons. Until the run is over, Cancel stays.
     const { running, cancelled } = pairing;
     pairing = { ...newPairing(pairing.kind), ended, endedReason: pairing.endedReason,
-      failedAttempt: pairing.failedAttempt, note, running, cancelled: running || cancelled };
+      failedAttempts: pairing.failedAttempts, note, running, cancelled: running || cancelled };
     if (running && !cancelled) transport.cancelOlder();
   };
 
@@ -1313,6 +1328,7 @@ function startPage() {
   ui.pairStart.addEventListener("click", startPair);
   ui.pairRetry.addEventListener("click", () => (pairing.kind === "older" ? pairOlder() : startPair()));
   ui.pairOlder.addEventListener("click", pairOlder);
+  ui.prepareOlderStart.addEventListener("click", pairOlder);
   // On a card that keeps its camera: Prepare for another pairing, or the camera's screen again.
   const prepareAgain = () => {
     pairing = { ...newPairing(), pairAgain: true };

@@ -177,6 +177,14 @@ int loggedCount(const char *part)
     return count;
 }
 
+int keptLines()
+{
+    int count = 0;
+    for (const LogLine &line : logLines)
+        count += line.kept;
+    return count;
+}
+
 int longLines()
 {
     return tooLong;

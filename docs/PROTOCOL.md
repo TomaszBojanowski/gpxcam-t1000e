@@ -205,6 +205,10 @@ is the one registered over the camera's Wi-Fi; after that the device connects ov
   - identity: `xor(wordSwap(10 + identity + ff ff ff), key)`, 20 bytes;
   - device name: `xor(wordSwap([length] + name + 00… + ff ff ff), key)`, 20 bytes; printable ASCII, 1 to 16
     characters, the same name as registered over Wi-Fi.
+- **In the clear**, to a camera without the identifier characteristic above (`BB5D2A8C-…`), as the older Panasonic
+  app writes to such a camera (the S5 of its generation; not yet confirmed on one): the 16-byte identity as it is
+  to `8D08A420-3213-11E6-8ACA-0002A5D5C51B`, and the device name as its bytes alone (no length, no padding, no
+  key) to `CD7A71A0-3213-11E6-8F56-0002A5D5C51B`.
 
 Made-up vectors in `test/device_identity_vectors.txt`, checked in `test/test_device_identity`: seed
 `a1b2c3d4e5f6`, key `11 22 33 44` → identity field `58677e5401223274b023b344f4f6f0f6eeddccb2`; name `T1000-E` →
@@ -223,10 +227,16 @@ acceptance (up to 300 s).
 - Before the registration the app, like the phone app of the LUMIX Sync generation, only nudges the camera awake: it
   reads the UPnP description (TCP to port 60606, `GET /Lumix/Server0/ddd`) twice, 2 s apart, with one SSDP search (a
   UDP multicast `M-SEARCH` for `urn:schemas-upnp-org:device:MediaServer:1` to 239.255.255.250:1900) in between, and
-  ignores the answers and any error. The app sends the search only through the computer's own address on the
-  camera's network (192.168.54.x, from the connection that reached the camera), never through another network.
+  ignores any error; the description says which registration follows (below). The app sends the search only
+  through the computer's own address on the camera's network (192.168.54.x, from the connection that reached the
+  camera), never through another network.
 - On one keep-alive connection: `GET /cam.cgi?mode=accctrl&type=req_acc_g` returns `ok,<token>` with a 4-byte
   session token (hex); then `GET /cam.cgi?mode=accctrl&type=req_acc_e&value=<identity>&value2=<name>`.
+- **Which registration:** the encrypted one above where the UPnP description's `X_CamCapability` ends in `1`
+  (the S5II); otherwise, as the older app,
+  `GET /cam.cgi?mode=accctrl&type=req_acc&value=<identity text>&value2=<name>` in the clear and without a token,
+  the name encoded as a URL value (every byte but letters, digits, `-`, `.` and `_` as `%XX`). Without a
+  description the app registers encrypted.
 - **Wi-Fi encoding** of a text: pad its ASCII bytes with `0xFF` to a multiple of four, then for each 4-byte word
   emit `byteSwap(word XOR token)` as eight lower-case hex digits — the same XOR-and-byte-swap as the Bluetooth
   identity above, over the text form, keyed by the session token.
@@ -240,6 +250,10 @@ test (`app/src-tauri/src/older_wifi.rs`) checks the full encoding against `test/
 
 The card's order (`src/older_session.cpp`), each step after the answer to the previous one, at most 5 s each:
 1. read the key, write the identity, write the device name (both above), read the camera's name and text;
+   in the clear (above): first the notifications on where the camera has a CCCD after the time's and the
+   location's notify characteristic (`01 00`, or `02 00` for indications; a refusal does not stop it), then the
+   identity and the device name, the camera's name, the key (it only unlocks the camera's text here) and its
+   text; a write goes without response where the characteristic allows that, as Android writes for the app;
 2. wait for the camera's `01` (it knows the card) on one of the two notification characteristics, next to the
    location or next to the time: up to 300 s when pairing, while a computer does the Wi-Fi step; 15 s in a lasting
    connection, where a camera that knows the card sends it right after the device name;
@@ -248,6 +262,11 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
 4. pairing ends here; in a lasting connection the card then sends the locations as to a newer camera (Normal or
    Frequent, `link_policy.h`).
 
+- **The camera's GATT list:** once per pairing the card writes the camera's services and characteristics into its
+  log (`gatt:` lines: the value handle, the properties `r w c n i` – c is a write without response – the UUID in
+  32 hex digits, and `cccd` where the characteristic has one), without any value: after the introduction while
+  the camera waits for the Wi-Fi step, or before an attempt fails for a characteristic the camera does not have.
+  Copy log in the card page keeps these lines as they are, for adding a camera that does not pair yet.
 - **The time when pairing:** the camera sends its `01`, and the card writes the time, up to 300 s after the card
   introduced itself, while the user joins the camera's Wi-Fi network on a computer, often indoors, where the GPS
   loses its fix. Without a fresh GPS time the

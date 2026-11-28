@@ -33,6 +33,8 @@ const Dialect DIALECTS[] = {
      fake::NEWER_STEPS, sizeof(fake::NEWER_STEPS) / sizeof(fake::NEWER_STEPS[0])},
     {"older", fake::Dialect::Older, older_session::start, older_session::poll, older_session::cancel,
      fake::OLDER_STEPS, sizeof(fake::OLDER_STEPS) / sizeof(fake::OLDER_STEPS[0])},
+    {"older, in the clear", fake::Dialect::OlderPlain, older_session::start, older_session::poll,
+     older_session::cancel, fake::PLAIN_STEPS, sizeof(fake::PLAIN_STEPS) / sizeof(fake::PLAIN_STEPS[0])},
 };
 
 const Dialect &other(const Dialect &dialect)
@@ -212,7 +214,7 @@ void test_a_pairing_session_has_the_connection_until_it_ends()
         fake::reset();
         TEST_ASSERT_TRUE_MESSAGE(start(dialect, lumix::STATE_PAIRING, false), dialect.name);
         TEST_ASSERT_EQUAL_MESSAGE(Reason::Accepted, run(dialect), dialect.name);
-        if (dialect.camera == fake::Dialect::Older) {
+        if (dialect.camera != fake::Dialect::Newer) {
             TEST_ASSERT_FALSE(start(other(dialect)));
             TEST_ASSERT_EQUAL_STRING("a session is running", camera_connection::failure());
             dialect.cancel();
@@ -228,7 +230,7 @@ void test_a_refused_second_time_write_is_a_refusal_only_in_the_older_dialect()
 {
     for (const Dialect &dialect : DIALECTS) {
         fake::reset();
-        const bool older = dialect.camera == fake::Dialect::Older;
+        const bool older = dialect.camera != fake::Dialect::Newer;
         fake::camera.refuse = {Request::Write, older ? fake::OLDER_TIME : fake::TIME, 1};
         TEST_ASSERT_TRUE_MESSAGE(start(dialect), dialect.name);
         TEST_ASSERT_EQUAL_MESSAGE(older ? Reason::Refused : Reason::Accepted, run(dialect), dialect.name);
