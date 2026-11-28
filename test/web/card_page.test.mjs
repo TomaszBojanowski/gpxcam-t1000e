@@ -1584,15 +1584,44 @@ test("a pairing whose attempts failed says how the last one ended, in either dia
   ];
   for (const [ending, reasons] of endings) {
     for (const reason of reasons) {
-      assert.equal(page.failedText("failed", "all attempts failed", reason).text,
+      assert.equal(page.failedText("failed", "all attempts failed", [reason]).text,
         `None of the 3 attempts worked; in the last one ${ending}.`, reason);
     }
   }
   // A refusal of the card's own radio is not the camera's doing: the plain text.
   for (const file of [older, newer]) {
-    assert.equal(page.failedText("failed", "all attempts failed", firmwareReason(file, "%s: write refused by the " +
-      "SoftDevice", "time")).text, page.failedText("failed").text, file);
+    assert.equal(page.failedText("failed", "all attempts failed", [firmwareReason(file, "%s: write refused by the " +
+      "SoftDevice", "time")]).text, page.failedText("failed").text, file);
   }
+});
+
+// The S5II ends every attempt of a pairing of the kind it already has a T1000-E entry for at the time write (HCI
+// 0x13): one camera so far, so the screen says "probably". Its advice replaces the tips.
+const KNOWS_THE_CARD = "In all 3 attempts the camera ended the connection as the card set its clock: it probably " +
+  "still lists T1000\u2011E from an earlier pairing. Delete every T1000\u2011E entry in its Bluetooth list, then try again.";
+
+test("a camera that ends every attempt as the card sets its clock probably still lists T1000-E", async () => {
+  const atTime = firmwareReason("newer_session.cpp", "%s: the camera disconnected", "time", "13");
+  assert.deepEqual(json(page.failedText("failed", "all attempts failed", [atTime, atTime, atTime])),
+    { title: "Pairing did not work", text: KNOWS_THE_CARD, camera: false });
+  // Not when an attempt ended otherwise, or the page saw fewer than all of them.
+  const atKey = firmwareReason("newer_session.cpp", "%s: the camera disconnected", "key", "13");
+  assert.equal(page.failedText("failed", "all attempts failed", [atKey, atTime, atTime]).camera, true);
+  assert.equal(page.failedText("failed", "all attempts failed", [atTime, atTime]).camera, true);
+  // On the screen, from the card's lines.
+  const answers = { v: VERSION_1_4, status: statusWith({ ...NOT_PAIRED, pair: "searching" }, STATUS_GPS_HOLD) };
+  const { app, ui } = await connectedApp(answers);
+  for (const attempt of [1, 2, 3]) {
+    app.channel.onmessage({ kind: "line", text: firmwareLine("pairing.cpp", "pair: attempt %d/%d failed", attempt, 3,
+      atTime) });
+  }
+  app.channel.onmessage({ kind: "line", text: firmwareLine("pairing.cpp", "pair: given up - %s", "all attempts failed") });
+  answers.status = statusWith({ ...NOT_PAIRED, pair_result: "failed" }, STATUS_GPS_HOLD);
+  await ui.refresh.fire("click");
+  await until(() => !ui["pair-screen-failed"].hidden);
+  assert.equal(ui["failed-text"].textContent, KNOWS_THE_CARD);
+  assert.equal(ui["failed-tips"].hidden, true);
+  await ui.disconnect.fire("click");
 });
 
 test("the answers to 'unpair' are told apart, also the card's line for damaged storage", () => {
