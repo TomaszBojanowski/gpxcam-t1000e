@@ -1330,12 +1330,23 @@ test("with gpxcam 1.2 the sound stays loud and cannot be changed", async () => {
 // A line as the card prints it, from the format string in its source (logger::line, logger::transient, or
 // older_session's logStep) that starts with `start`; each conversion takes the next value.
 function firmwareLine(file, start, ...values) {
+  return firmwareFormat(file, "logger::line|logger::transient|logStep", start, values);
+}
+
+// Why a pairing attempt failed, in the card's words: the reason its sessions give to setFailure(), endWith()
+// or fail(), made as firmwareLine() makes a line.
+function firmwareReason(file, start, ...values) {
+  return firmwareFormat(file, "setFailure|endWith|fail", start, values);
+}
+
+// The format string passed to one of `calls` that starts with `start`, each conversion filled with the next value.
+function firmwareFormat(file, calls, start, values) {
   const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
   const escaped = start.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const format = new RegExp(`(?:logger::line|logger::transient|logStep)\\("(${escaped}[^"]*)"`).exec(source);
+  const format = new RegExp(`(?:${calls})\\([^"]*"(${escaped}[^"]*)"`).exec(source);
   assert.ok(format, `${file}: ${start}`);
   let next = 0;
-  return format[1].replace(/%(02x|lu|u|d|s)/g, () => String(values[next++]));
+  return format[1].replace(/%(0\dx|lu|u|d|s)/g, () => String(values[next++]));
 }
 
 // The text a firmware function returns for a case, or a name in a list of names: asserted to be in the source.
@@ -1474,6 +1485,8 @@ test("the card's lines start the countdown, tell the stages, the older camera an
     "the Wi-Fi step)")), { wifiStep: true });
   assert.deepEqual(event("older: app register identity 4D454930-0100-1000-8001-A1B2C3D4E5F6 name T1000-E"),
     { wifiStep: true });
+  const why = firmwareReason("older_session.cpp", "the camera disconnected", "13");
+  assert.deepEqual(event(firmwareLine("pairing.cpp", "pair: attempt %d/%d failed", 2, 3, why)), { attemptFailed: why });
   assert.deepEqual(event(firmwareLine("pairing.cpp", "pair: given up - %s", "no camera in pairing mode in time")),
     { gaveUp: "no camera in pairing mode in time" });
   for (const line of ["link: location 3 sent (period), answer 80 ms, frequent", "pair: paired with camera ********9a",
@@ -1555,6 +1568,31 @@ test("every way a pairing can end without a camera is explained, the tips and th
   assert.equal(page.failedText("failed", "no connection to the camera after 5 quick retries (last: link not " +
     "established (0x3e))").text, "The card could not connect to the camera: the connection never came up.");
   assert.equal(page.failedText("failed", "all attempts failed").text, page.failedText("failed").text);
+});
+
+test("a pairing whose attempts failed says how the last one ended, in either dialect", () => {
+  const [older, newer] = ["older_session.cpp", "newer_session.cpp"];
+  const endings = [
+    ["the Bluetooth connection to the camera ended", [firmwareReason(older, "the camera disconnected", "08"),
+      firmwareReason(newer, "%s: the camera disconnected", "key", "13")]],
+    ["the camera refused the card", [firmwareReason(older, "%s: refused (GATT", "time", "0480"),
+      firmwareReason(newer, "%s: refused (GATT", "time", "0480")]],
+    ["the camera stopped answering", [firmwareReason(older, "no ATT answer"),
+      firmwareReason(older, "no answer in step", "time", 10), firmwareReason(newer, "%s: no ATT answer", "key"),
+      firmwareReason(newer, "%s: no answer in", "key", 10)]],
+    ["the camera did not confirm the card within 5 minutes", [firmwareReason(older, "no 01 from the camera", 300)]],
+  ];
+  for (const [ending, reasons] of endings) {
+    for (const reason of reasons) {
+      assert.equal(page.failedText("failed", "all attempts failed", reason).text,
+        `None of the 3 attempts worked; in the last one ${ending}.`, reason);
+    }
+  }
+  // A refusal of the card's own radio is not the camera's doing: the plain text.
+  for (const file of [older, newer]) {
+    assert.equal(page.failedText("failed", "all attempts failed", firmwareReason(file, "%s: write refused by the " +
+      "SoftDevice", "time")).text, page.failedText("failed").text, file);
+  }
 });
 
 test("the answers to 'unpair' are told apart, also the card's line for damaged storage", () => {
@@ -2292,6 +2330,55 @@ test("in the app: Cancel stops a Wi-Fi step that went on by itself, and the card
   await until(() => ui["pair-status"].textContent === "Pairing cancelled.");
   assert.equal(ui["pair-stop-row"].hidden, true);
   assert.equal(ui["pair-older"].disabled, false);
+  await ui.disconnect.fire("click");
+});
+
+test("in the app: a pairing the card ends during the Wi-Fi step stops the step at once, and says how it ended",
+  async () => {
+    const lastAttempt = firmwareLine("pairing.cpp", "pair: attempt %d/%d failed", 3, 3,
+      firmwareReason("older_session.cpp", "the camera disconnected", "13"));
+    const gaveUp = firmwareLine("pairing.cpp", "pair: given up - %s", "all attempts failed");
+    const failed = { end: statusWith({ ...NOT_PAIRED, pair_result: "failed" }, STATUS_GPS_HOLD), lines: [lastAttempt,
+      gaveUp], screen: "failed", button: "pair-retry", text: "None of the 3 attempts worked; in the last one the " +
+      "Bluetooth connection to the camera ended." };
+    // A camera that knows the card from before may take it without the Wi-Fi step.
+    const paired = { end: PAIRED_OLDER, lines: [], screen: "done", button: "pair-again", text: null };
+    for (const { end, lines, screen, button, text } of [failed, paired]) {
+      const { app, ui, answers } = await olderReconnect("waiting_wifi", { registerOutcome: "wait" });
+      await until(() => app.registered.length === 1);
+      for (const line of lines) app.channel.onmessage({ kind: "line", text: line });
+      answers.status = end;
+      await ui.refresh.fire("click");
+      await until(() => !ui[`pair-screen-${screen}`].hidden);
+      assert.ok(!ui["pair-stop-row"].hidden || !ui.disconnect.disabled, screen); // never locked without Cancel
+      await until(() => !ui.disconnect.disabled);
+      assert.equal(app.calls.includes("cancel_older"), true, screen);
+      assert.equal(app.calls.includes("send pair off"), false, screen); // the card pairs no more
+      assert.equal(ui[button].disabled, false, screen);
+      assert.equal(ui["copy-log"].disabled, false, screen);
+      if (text) assert.equal(ui["failed-text"].textContent, text);
+      await ui.disconnect.fire("click");
+    }
+  });
+
+test("in the app: Pair as an older camera is over when the card's pairing ends during the Wi-Fi step", async () => {
+  const answers = { v: VERSION_1_4, status: statusWith(NOT_PAIRED, STATUS_GPS_HOLD), "pair older": OLDER_STARTED,
+    "pair off": PAIR_OFF_ANSWER };
+  const app = simulatedApp(["/dev/ttyACM0"], answers);
+  app.registerOutcome = "wait";
+  const ui = openPage(null, { app });
+  await ui.connect.fire("click");
+  answers.status = WAITING_WIFI;
+  const run = ui["pair-older"].fire("click");
+  await until(() => app.registered.length === 1);
+  // The camera was switched off: the card looks for it again and does not find it.
+  answers.status = statusWith({ ...NOT_PAIRED, pair_result: "no_camera" }, STATUS_GPS_HOLD);
+  await ui.refresh.fire("click");
+  await until(() => !ui["pair-older"].disabled);
+  await run;
+  assert.deepEqual(shownScreen(ui), ["failed"]);
+  assert.equal(ui["failed-title"].textContent, "The camera did not answer");
+  assert.equal(app.calls.includes("send pair off"), false);
   await ui.disconnect.fire("click");
 });
 
