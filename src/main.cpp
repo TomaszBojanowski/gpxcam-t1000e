@@ -167,7 +167,7 @@ void logMemory()
 }
 
 static_assert(console_commands::HELP_LINE_MAX == logger::TEXT_MAX, "a help line is one log line");
-static_assert(logger::HISTORY_LINES == 64, "the help of 'log' (console_commands.cpp)");
+static_assert(logger::HISTORY_LINES == 160, "the help of 'log' (console_commands.cpp)");
 
 void logHelp()
 {

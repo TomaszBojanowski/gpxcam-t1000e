@@ -42,7 +42,7 @@ constexpr Entry ENTRIES[] = {
     {"p", Id::State, Form::Exact, nullptr,
      "state of GPS, BLE, pairing, time zone, settings, link, battery and memory"},
     {"status", Id::Status, Form::Exact, nullptr, "the same in short key=value lines, for the card page"},
-    {"log", Id::Log, Form::Exact, nullptr, "the last 64 log lines, also those from times without USB"},
+    {"log", Id::Log, Form::Exact, nullptr, "the last 160 log lines, also those from times without USB"},
     {"off", Id::Off, Form::Exact, nullptr, "System OFF after a 15 s countdown (refused with USB connected)"},
     {"dfu", Id::Dfu, Form::Exact, nullptr, "UF2 bootloader (for flashing)"},
     {"pair", Id::Pair, Form::Exact, nullptr,

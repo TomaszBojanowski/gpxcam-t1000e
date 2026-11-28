@@ -175,6 +175,34 @@ void addDescriptors(const ble_gattc_evt_desc_disc_rsp_t &response, camera_link::
     }
 }
 
+// Keeps the declarations and CCCDs among the attributes of one answer, which has either 16-bit or 128-bit
+// types (the 128-bit ones are values of vendor characteristics, none kept).
+void addAttributes(const ble_gattc_evt_attr_info_disc_rsp_t &response, camera_link::Event *out)
+{
+    for (uint16_t i = 0; i < response.count; i++) {
+        if (response.format != BLE_GATTC_ATTR_INFO_FORMAT_16BIT) {
+            out->attributes.lastHandle = response.info.attr_info128[i].handle;
+            continue;
+        }
+        const ble_gattc_attr_info16_t &found = response.info.attr_info16[i];
+        camera_link::AttributeKind kind;
+        if (found.uuid.uuid == BLE_UUID_SERVICE_PRIMARY || found.uuid.uuid == BLE_UUID_SERVICE_SECONDARY)
+            kind = camera_link::AttributeKind::Service;
+        else if (found.uuid.uuid == BLE_UUID_CHARACTERISTIC)
+            kind = camera_link::AttributeKind::Characteristic;
+        else if (found.uuid.uuid == BLE_UUID_DESCRIPTOR_CLIENT_CHAR_CONFIG)
+            kind = camera_link::AttributeKind::Cccd;
+        else {
+            out->attributes.lastHandle = found.handle;
+            continue;
+        }
+        if (out->attributes.count >= camera_link::MAX_ATTRIBUTES)
+            return; // the next search starts after the last kept one
+        out->attributes.list[out->attributes.count++] = {found.handle, kind};
+        out->attributes.lastHandle = found.handle;
+    }
+}
+
 void queueParams(ParamsEvent type, const ble_gap_conn_params_t &params)
 {
     const ParamsInfo info = {type, params};
@@ -301,6 +329,11 @@ void onBleEvent(const ble_evt_t *event)
         if (gattc.gatt_status == BLE_GATT_STATUS_SUCCESS)
             addDescriptors(gattc.params.desc_disc_rsp, &out);
         break;
+    case BLE_GATTC_EVT_ATTR_INFO_DISC_RSP:
+        out.type = EventType::AttributesFound;
+        if (gattc.gatt_status == BLE_GATT_STATUS_SUCCESS)
+            addAttributes(gattc.params.attr_info_disc_rsp, &out);
+        break;
     case BLE_GATTC_EVT_HVX:
         // An indication must be confirmed before the camera can send the next one.
         if (gattc.params.hvx.type == BLE_GATT_HVX_INDICATION)
@@ -389,6 +422,12 @@ bool findDescriptors(uint16_t startHandle, uint16_t endHandle)
 {
     const ble_gattc_handle_range_t range = {startHandle, endHandle};
     return sd_ble_gattc_descriptors_discover(connHandle, &range) == NRF_SUCCESS;
+}
+
+bool findAttributes(uint16_t startHandle, uint16_t endHandle)
+{
+    const ble_gattc_handle_range_t range = {startHandle, endHandle};
+    return sd_ble_gattc_attr_info_discover(connHandle, &range) == NRF_SUCCESS;
 }
 
 bool read(uint16_t handle)

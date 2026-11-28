@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include <deque>
+#include <iterator>
 #include <map>
 
 #include <ble_hci.h>
@@ -121,6 +122,72 @@ void addNewer(camera_link::Event *event, camera_link::NewerCharacteristic which,
 void addOlder(camera_link::Event *event, camera_link::OlderCharacteristic which, uint16_t handle, uint8_t properties)
 {
     event->characteristics.olderList[event->characteristics.olderCount++] = {which, properties, handle};
+}
+
+// The test camera's attributes for its GATT list, in handle order: what findAttributes() keeps (camera_link.h)
+// and what a read of each declaration returns, UUIDs little-endian as ATT sends them.
+struct Attribute {
+    uint16_t handle;
+    camera_link::AttributeKind kind;
+    std::vector<uint8_t> value;
+};
+
+std::vector<uint8_t> littleEndian(const uint8_t (&bigEndian)[lumix::UUID_LENGTH])
+{
+    return std::vector<uint8_t>(std::rbegin(bigEndian), std::rend(bigEndian));
+}
+
+void addService(std::vector<Attribute> *table, uint16_t handle, const std::vector<uint8_t> &uuid)
+{
+    table->push_back({handle, camera_link::AttributeKind::Service, uuid});
+}
+
+// The declaration just before the value: its properties (Core Vol 3, Part G, 3.3.1.1), value handle and UUID.
+void addCharacteristic(std::vector<Attribute> *table, uint16_t valueHandle, uint8_t properties,
+                       const std::vector<uint8_t> &uuid)
+{
+    std::vector<uint8_t> declaration = {properties, (uint8_t)(valueHandle & 0xFF), (uint8_t)(valueHandle >> 8)};
+    declaration.insert(declaration.end(), uuid.begin(), uuid.end());
+    table->push_back({(uint16_t)(valueHandle - 1), camera_link::AttributeKind::Characteristic, declaration});
+}
+
+constexpr uint8_t READ = 0x02, WRITE_NO_RESPONSE = 0x04, WRITE = 0x08, NOTIFY = 0x10;
+constexpr uint8_t OLDER_SERVICE_UUID[lumix::UUID_LENGTH] = {0x05, 0x4a, 0xc6, 0x20, 0x32, 0x14, 0x11, 0xe6,
+                                                            0xac, 0x0d, 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b};
+
+std::vector<Attribute> attributeTable()
+{
+    std::vector<Attribute> table;
+    const bool plain = camera.dialect == Dialect::OlderPlain;
+    addService(&table, OLDER_SERVICE, littleEndian(OLDER_SERVICE_UUID));
+    addCharacteristic(&table, OLDER_KEY, READ, littleEndian(lumix::OLDER_KEY_UUID));
+    if (!plain) {
+        addCharacteristic(&table, OLDER_DEVICE_ID, WRITE, littleEndian(lumix::OLDER_DEVICE_ID_UUID));
+        addCharacteristic(&table, OLDER_DEVICE_NAME, WRITE, littleEndian(lumix::OLDER_DEVICE_NAME_UUID));
+    }
+    addCharacteristic(&table, OLDER_CAMERA_NAME, READ, littleEndian(lumix::OLDER_CAMERA_NAME_UUID));
+    addCharacteristic(&table, OLDER_CAMERA_TEXT, READ, littleEndian(lumix::OLDER_CAMERA_TEXT_UUID));
+    addCharacteristic(&table, OLDER_TIME, WRITE, littleEndian(lumix::OLDER_TIME_UUID));
+    addCharacteristic(&table, OLDER_TIME_NOTIFY, NOTIFY, littleEndian(lumix::OLDER_TIME_NOTIFY_UUID));
+    addCharacteristic(&table, OLDER_LOCATION, WRITE, littleEndian(lumix::OLDER_LOCATION_UUID));
+    addCharacteristic(&table, OLDER_LOCATION_NOTIFY, NOTIFY, littleEndian(lumix::OLDER_LOCATION_NOTIFY_UUID));
+    if (plain) {
+        table.push_back({OLDER_LOCATION_NOTIFY_CCCD, camera_link::AttributeKind::Cccd, {}});
+        const uint8_t write = WRITE | (camera.plainWithoutResponse ? WRITE_NO_RESPONSE : 0);
+        if (camera.plainIdentifier)
+            addCharacteristic(&table, OLDER_PLAIN_DEVICE_ID, write, littleEndian(lumix::OLDER_PLAIN_DEVICE_ID_UUID));
+        addCharacteristic(&table, OLDER_PLAIN_DEVICE_NAME, write, littleEndian(lumix::OLDER_PLAIN_DEVICE_NAME_UUID));
+    }
+    if (camera.largeGatt) { // ten made-up services of nine characteristics each after it
+        for (uint8_t s = 0; s < 10; s++) {
+            const uint16_t start = (uint16_t)(0x0100 + s * 0x20);
+            addService(&table, start, {0xf0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, s, 0xf0});
+            for (uint8_t c = 0; c < 9; c++)
+                addCharacteristic(&table, (uint16_t)(start + 2 + 2 * c), READ,
+                                  {0xc0, c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, s, 0xf0});
+        }
+    }
+    return table;
 }
 
 // The write after which a camera that knows the card sends 01: the device name of its introduction by default.
@@ -387,6 +454,27 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
     return accepted;
 }
 
+// Up to 12 attributes an answer (more come with the next search), as camera_link keeps them.
+bool findAttributes(uint16_t startHandle, uint16_t)
+{
+    fake::ask("attributes", startHandle);
+    bool accepted = false;
+    if (fake::answers(Request::Attributes, startHandle, &accepted)) {
+        Event event = fake::made(EventType::AttributesFound);
+        for (const fake::Attribute &attribute : fake::attributeTable()) {
+            if (attribute.handle < startHandle || event.attributes.count == 12)
+                continue;
+            event.attributes.list[event.attributes.count++] = {attribute.handle, attribute.kind};
+            event.attributes.lastHandle = attribute.handle;
+        }
+        if (event.attributes.count == 0)
+            event.status = BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND; // past the last attribute
+        fake::queue(event);
+    }
+    return accepted;
+}
+
+// A declaration reads as the attribute table has it; any other value as the key.
 bool read(uint16_t handle)
 {
     fake::ask("read", handle);
@@ -397,6 +485,12 @@ bool read(uint16_t handle)
         event.read.length = lumix::KEY_LENGTH;
         const uint8_t key[lumix::KEY_LENGTH] = {0x01, 0x02, 0x03, 0x04}; // docs/PROTOCOL.md's example key
         memcpy(event.read.data, key, sizeof(key));
+        for (const fake::Attribute &attribute : fake::attributeTable()) {
+            if (attribute.handle == handle && attribute.kind != AttributeKind::Cccd) {
+                event.read.length = (uint8_t)attribute.value.size();
+                memcpy(event.read.data, attribute.value.data(), attribute.value.size());
+            }
+        }
         fake::queue(event);
     }
     return accepted;

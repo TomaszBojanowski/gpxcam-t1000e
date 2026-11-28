@@ -148,7 +148,7 @@ void test_older_session_hands_a_lasting_connection_over()
     TEST_ASSERT_TRUE(fake::linkUp());
 }
 
-// The 64 lines of 'log' are for the events of a walk and a whole older pairing (log.h): the steps of a
+// The lines of 'log' are for the events of a walk and a whole older pairing (log.h): the steps of a
 // lasting connection are only sent, a pairing's are kept.
 void test_older_session_only_sends_the_steps_of_a_lasting_connection()
 {
@@ -157,6 +157,13 @@ void test_older_session_only_sends_the_steps_of_a_lasting_connection()
         TEST_ASSERT_TRUE_MESSAGE(fake::logged(step), step);
         TEST_ASSERT_FALSE_MESSAGE(fake::kept(step), step);
     }
+}
+
+void test_older_session_lists_no_gatt_in_a_lasting_connection()
+{
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting(fake::Dialect::OlderPlain));
+    TEST_ASSERT_FALSE(fake::logged("gatt:"));
+    TEST_ASSERT_EQUAL(0, fake::askedCount("attributes 0001"));
 }
 
 void test_older_session_keeps_the_steps_of_a_pairing()
@@ -180,6 +187,7 @@ void runOlderSessionTests()
     RUN_TEST(test_older_session_hands_a_lasting_connection_over);
     RUN_TEST(test_older_session_only_sends_the_steps_of_a_lasting_connection);
     RUN_TEST(test_older_session_keeps_the_steps_of_a_pairing);
+    RUN_TEST(test_older_session_lists_no_gatt_in_a_lasting_connection);
     RUN_TEST(test_older_session_introduces_the_card_with_the_key_where_the_camera_has_the_identifier);
     RUN_TEST(test_older_session_introduces_the_card_in_the_clear_where_the_camera_has_no_identifier);
     RUN_TEST(test_older_session_writes_the_identity_without_response_where_the_camera_allows_it);

@@ -57,11 +57,23 @@ enum class EventType : uint8_t {
     WriteDone,
     DescriptorsFound,     // a part of the descriptors after a characteristic; more may follow
     Notified,             // a notification or (confirmed) indication from the camera
+    AttributesFound,      // a part of the camera's attributes (findAttributes); more may follow
     GattTimeout,          // no ATT response for 30 s: the link is unusable
     SecurityRequest,      // the camera asked for encryption; not answered (as the gpxcam app)
 };
 
-constexpr size_t MAX_READ_LENGTH = 8;
+// The longest read kept: a characteristic declaration with a 128-bit UUID (properties, value handle, UUID;
+// Bluetooth Core Vol 3, Part G, 3.3.1), for the camera's GATT list (older_session).
+constexpr size_t MAX_READ_LENGTH = 19;
+
+// The attributes findAttributes() keeps: the declarations of services and characteristics, and CCCDs.
+enum class AttributeKind : uint8_t { Service, Characteristic, Cccd };
+struct FoundAttribute {
+    uint16_t handle;
+    AttributeKind kind;
+};
+// At most this many in one AttributesFound; the next search starts after the last kept one.
+constexpr size_t MAX_ATTRIBUTES = 24;
 
 // ATT MTU of the camera link (as the gpxcam app asks for): the SoftDevice is
 // configured for it in bluetooth::begin(), the session asks the camera for it.
@@ -110,6 +122,11 @@ struct Event {
         uint16_t lastHandle;  // the last handle in this response
         bool nextCharacteristic; // the next characteristic begins: no more descriptors
     } descriptors;
+    struct {
+        uint8_t count;
+        FoundAttribute list[MAX_ATTRIBUTES];
+        uint16_t lastHandle; // where the next search starts after; 0 if this answer had none
+    } attributes;
     struct {
         uint16_t handle;
         uint8_t length;
@@ -168,6 +185,9 @@ bool findNewerCharacteristics(uint16_t startHandle, uint16_t endHandle);
 // to search within and so reads across the whole handle range. Reset by connect().
 bool findOlderCharacteristics(uint16_t startHandle, uint16_t endHandle);
 bool findDescriptors(uint16_t startHandle, uint16_t endHandle);
+// Every attribute in the range with its type (ATT Find Information), as AttributesFound events: the camera's
+// GATT list, read once per pairing (older_session).
+bool findAttributes(uint16_t startHandle, uint16_t endHandle);
 bool read(uint16_t handle);
 // Write with response, or without (a write command: its WriteDone comes once it is sent, always a success).
 // The data must stay unchanged until WriteDone.

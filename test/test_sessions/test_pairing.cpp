@@ -1,4 +1,6 @@
 // pairing, with newer_session and older_session, against the fake camera (fake.h).
+#include "log.h" // before the system headers: their LINE_MAX macro would break logger::LINE_MAX
+
 #include <unity.h>
 
 #include <ble_hci.h>
@@ -29,6 +31,17 @@ void startPairing()
     fake::advertise(lumix::STATE_PAIRING);
     pairing::start();
 }
+
+// 'pair older' so.
+void startOlderPairing()
+{
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_PAIRING);
+    pairing::startOlder();
+}
+
+// Three attempts that each wait 300 s for the Wi-Fi step, with the pauses between them.
+constexpr uint32_t THREE_ATTEMPTS_MS = 20 * 60000;
 
 } // namespace
 
@@ -173,6 +186,66 @@ void test_pairing_starts_the_link_again_when_it_ends()
     TEST_ASSERT_TRUE(link_control::active());
 }
 
+// The camera's services and characteristics in 'log' and Copy log, for the next test build: every UUID in full
+// (Copy log leaves 32 hex digits as they are, docs/page.js), its properties (r, w, c: without response, n, i)
+// and its CCCD, no values. Once per pairing, after the introduction, while the camera waits for the Wi-Fi step.
+void test_an_older_pairing_lists_the_cameras_gatt_once()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.knowsCard = false; // three attempts
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+    TEST_ASSERT_EQUAL(3, fake::loggedCount("older: introduced"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("gatt: service 0040 054ac620321411e6ac0d0002a5d5c51b"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 0042 r---- 03e23a31a54c40faa668de9acdc910bb"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 0052 ---n- 37701b8032a711e6bb830002a5d5c51b cccd"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 0056 -w--- 8d08a420321311e68aca0002a5d5c51b"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+    TEST_ASSERT_EQUAL(0, fake::longLines());
+}
+
+// The S5 of the tester in #2 today: neither identifier. The list says what it has before the attempt fails.
+void test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.plainIdentifier = false;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 0058 -w--- cd7a71a0321311e68f560002a5d5c51b"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("gatt: service 0040"));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - identifier: not on this camera"));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Failed);
+}
+
+void test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.plainIdentifier = false;
+    fake::camera.disconnectAt = {fake::Request::Read, fake::OLDER_SERVICE};
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+    TEST_ASSERT_TRUE(fake::kept("gatt: list cut short - the camera disconnected (HCI 0x13)"));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - identifier: not on this camera"));
+}
+
+// 'log' keeps the last logger::HISTORY_LINES lines: a whole older pairing, from its start to its end, with the GATT
+// list of a camera as large as the S5II, so that Copy log has all of it.
+void test_a_whole_older_pairing_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stays_in_log()
+{
+    fake::camera.dialect = fake::Dialect::Older;
+    fake::camera.largeGatt = true;
+    fake::camera.knowsCard = false; // until the computer's Wi-Fi step
+    fake::clearLog();
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(waitingForWifi, 30000));
+    fake::loop(30000);
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN); // the Wi-Fi step is done
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 10000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: 11 services, 99 characteristics"));
+    TEST_ASSERT_LESS_OR_EQUAL(logger::HISTORY_LINES, fake::keptLines());
+}
+
 void runPairingTests()
 {
     RUN_TEST(test_pairing_pairs_a_newer_camera_and_starts_the_link);
@@ -185,4 +258,8 @@ void runPairingTests()
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_the_session);
     RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
     RUN_TEST(test_pairing_starts_the_link_again_when_it_ends);
+    RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);
+    RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);
+    RUN_TEST(test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed);
+    RUN_TEST(test_a_whole_older_pairing_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stays_in_log);
 }

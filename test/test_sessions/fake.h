@@ -66,6 +66,8 @@ int loggedCount(const char *part);
 bool kept(const char *part); // a line with part that the card keeps in its history (logger::line)
 // Lines longer than the 125 characters a line of the card can have (log.cpp cuts them).
 int longLines();
+// Lines kept in the history (logger::line) since the last clearLog().
+int keptLines();
 void clearLog();
 // Prints the log, for a failing test.
 void printLog();
@@ -112,7 +114,7 @@ extern const uint8_t SERIAL[lumix::SERIAL_LENGTH];
 // CCCD after the location notify only (the time's next characteristic follows its value at once).
 enum class Dialect { Newer, Older, OlderPlain };
 enum class Answer { Connects, NoAnswer, NotEstablished }; // to a connect
-enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors };
+enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes };
 enum class Descriptors { NoCccd, Cccd, CccdInSecondAnswer }; // after the GPS notify characteristic
 
 // A request, and for Read and Write the value handle (0: any).
@@ -135,6 +137,7 @@ struct Camera {
     uint16_t knownOn = 0x0052;     // OLDER_LOCATION_NOTIFY
     bool plainIdentifier = true;       // OlderPlain: has the identifier in the clear (false: neither identifier)
     bool plainWithoutResponse = false; // OlderPlain: its identifier and name can also be written without response
+    bool largeGatt = false; // older: as many services and characteristics as the S5II (11 and 97), for its GATT list
     Descriptors descriptors = Descriptors::NoCccd;
 };
 extern Camera camera;
@@ -160,6 +163,8 @@ constexpr uint16_t TIME = 0x001A;
 constexpr uint16_t GPS_MODE = 0x001C;
 constexpr uint16_t GPS_NOTIFY = 0x001E;
 constexpr uint16_t LOCATION = 0x0022;
+// The older dialect's service (its declaration; each characteristic's declaration is just before its value).
+constexpr uint16_t OLDER_SERVICE = 0x0040;
 constexpr uint16_t OLDER_KEY = 0x0042;
 constexpr uint16_t OLDER_DEVICE_ID = 0x0044;
 constexpr uint16_t OLDER_DEVICE_NAME = 0x0046;
@@ -218,7 +223,8 @@ inline constexpr Step PLAIN_STEPS[] = {
 static_assert(Camera().knownAfter == 0 && Camera().knownOn == OLDER_LOCATION_NOTIFY, "the default 01");
 
 // What the card asked camera_link, in order: "connect", "close", "mtu", "service", "characteristics",
-// "older characteristics", "descriptors 001f", "read 0012", "write 001a", "write command 0056" (without response).
+// "older characteristics", "descriptors 001f", "attributes 0001", "read 0012", "write 001a", "write command 0056"
+// (without response).
 extern std::vector<std::string> requests;
 // The bytes of the last write to a value handle (empty: none).
 std::vector<uint8_t> written(uint16_t handle);

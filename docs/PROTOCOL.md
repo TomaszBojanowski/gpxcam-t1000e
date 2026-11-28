@@ -256,6 +256,11 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
 4. pairing ends here; in a lasting connection the card then sends the locations as to a newer camera (Normal or
    Frequent, `link_policy.h`).
 
+- **The camera's GATT list:** once per pairing the card writes the camera's services and characteristics into its
+  log (`gatt:` lines: the value handle, the properties `r w c n i` – c is a write without response – the UUID in
+  32 hex digits, and `cccd` where the characteristic has one), without any value: after the introduction while
+  the camera waits for the Wi-Fi step, or before an attempt fails for a characteristic the camera does not have.
+  Copy log in the card page keeps these lines as they are, for adding a camera that does not pair yet.
 - **The time when pairing:** the camera sends its `01`, and the card writes the time, up to 300 s after the card
   introduced itself, while the user joins the camera's Wi-Fi network on a computer, often indoors, where the GPS
   loses its fix. Without a fresh GPS time the

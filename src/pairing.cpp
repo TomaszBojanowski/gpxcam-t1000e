@@ -346,6 +346,7 @@ void startSession(bool older)
     lastResult = Result::None;
     olderMode = older;
     autoDialect = !older;
+    older_session::beginPairing();
     sound::playPairing();
     if (!gpsWasOn)
         gps::on();

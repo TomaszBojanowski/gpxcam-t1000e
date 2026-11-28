@@ -2048,6 +2048,21 @@ test("Copy log and Scan hide serial numbers, addresses and the card's identity, 
   }
 });
 
+// The camera's GATT list (src/older_session.cpp): the UUIDs of its characteristics, not of a device, in full for the
+// next test build. Copy log leaves them, and still hides the serial in the same log.
+test("Copy log leaves the camera's GATT list readable", () => {
+  const mask = page.maskIdentifiers;
+  const gatt = (...values) => firmwareLine("older_session.cpp", "gatt: %04x %s %s%s", ...values);
+  const lines = [
+    firmwareLine("older_session.cpp", "gatt: service %04x %s", "0028", "054ac620321411e6ac0d0002a5d5c51b"),
+    gatt("002a", "r----", "03e23a31a54c40faa668de9acdc910bb", ""),
+    gatt("0046", "---n-", "4cf487c032a711e6a50d0002a5d5c51b", " cccd"),
+    gatt("0003", "r----", "2a00", ""),
+  ];
+  for (const line of lines) assert.equal(mask(line), line, line);
+  assert.equal(mask(`${lines[1]}\nlink: looking for camera 123456789a`),
+    `${lines[1]}\nlink: looking for camera ********9a`);
+});
 
 test("commands sent at once are written one after the other, not refused", async () => {
   // A port whose writes take a while, as over USB: a second writer while one writes would throw.

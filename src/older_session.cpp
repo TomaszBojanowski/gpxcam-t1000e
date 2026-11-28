@@ -33,7 +33,7 @@ constexpr uint16_t LAST_HANDLE = 0xFFFF;
 // The name the camera shows and the computer registers over Wi-Fi; the same on both channels.
 
 enum class Step { Idle, Connecting, Mtu, Characteristics, Descriptors, Notifications, Key, DeviceId, DeviceName,
-                  CameraName, CameraText, WaitKnown, Time, TimeAgain, Done };
+                  CameraName, CameraText, ListAttributes, ListDeclarations, WaitKnown, Time, TimeAgain, Done };
 
 Step step = Step::Idle; // the time limit of each step: camera_connection
 bool keepOpen = false; // true: the connection goes to the caller once the camera accepts (the link)
@@ -61,7 +61,7 @@ const char *const CHARACTERISTIC_NAMES[camera_link::OLDER_CHARACTERISTIC_COUNT] 
     "location notify", "identifier", "device name"};
 
 // A step of the connection: kept in the 'log' history while pairing (log.h keeps a whole older pairing),
-// only sent in a lasting connection, whose start and end the link keeps (64 lines, the events of a walk).
+// only sent in a lasting connection, whose start and end the link keeps (the events of a walk).
 __attribute__((format(printf, 1, 2))) void logStep(const char *fmt, ...)
 {
     char text[logger::TEXT_MAX + 1]; // what a line of the log holds
@@ -100,6 +100,9 @@ const char *stepName(Step s)
         return "camera name";
     case Step::CameraText:
         return "camera text";
+    case Step::ListAttributes:
+    case Step::ListDeclarations:
+        return "GATT list";
     case Step::WaitKnown:
         return "waiting for 01";
     case Step::Time:
@@ -238,18 +241,165 @@ void logAppRegistration()
     logger::transient("older: app register identity %s name %s", identity, camera_connection::DEVICE_NAME);
 }
 
-void waitForKnown()
+uint32_t knownWaitMs()
 {
-    if (knownByLocationNotify || knownByTimeNotify) {
+    return keepOpen ? KNOWN_WAIT_CONNECT_MS : KNOWN_WAIT_PAIR_MS;
+}
+
+void continueAfterIntroduction()
+{
+    if (knownByLocationNotify || knownByTimeNotify)
         afterKnown();
+    else
+        enter(Step::WaitKnown, knownWaitMs());
+}
+
+// ---- The camera's GATT list: once per pairing, in 'log' and Copy log, for whoever helps with a camera that does
+// not pair. UUIDs in full (Copy log leaves 32 hex digits as they are), properties and CCCDs; no values.
+
+// Room for a camera as large as the S5II (11 services, 97 characteristics) and more.
+constexpr size_t MAX_LISTED = 128;
+constexpr size_t MAX_LISTED_CCCDS = 32;
+// Characteristic properties (Bluetooth Core Vol 3, Part G, 3.3.1.1), shown as r, w, c (without response), n, i.
+constexpr uint8_t PROPERTY_BITS[] = {0x02, 0x08, 0x04, 0x10, 0x20};
+constexpr char PROPERTY_LETTERS[] = "rwcni";
+static_assert(sizeof(PROPERTY_BITS) + 1 == sizeof(PROPERTY_LETTERS), "a letter for each property");
+
+bool listArmed = false; // a pairing began: its first introduction lists
+camera_link::FoundAttribute listed[MAX_LISTED]; // the declarations, in handle order
+size_t listedCount = 0;
+size_t listIndex = 0; // the declaration being read
+uint16_t listedCccds[MAX_LISTED_CCCDS];
+size_t listedCccdCount = 0;
+unsigned listedServices = 0;
+unsigned listedCharacteristics = 0;
+char failAfterList[48] = ""; // why the attempt fails once listed (a characteristic not there); empty: it goes on
+
+// A UUID as ATT sends it (little-endian), in the usual order without dashes: 4 or 32 hex digits.
+void formatUuid(const uint8_t *data, size_t length, char *out, size_t size)
+{
+    out[0] = '\0';
+    for (size_t i = 0; i < length && 2 * i + 2 < size; i++)
+        snprintf(out + 2 * i, size - 2 * i, "%02x", data[length - 1 - i]);
+}
+
+// A CCCD between this value and the next declaration belongs to it.
+bool hasCccd(uint16_t valueHandle)
+{
+    const uint32_t next = listIndex + 1 < listedCount ? listed[listIndex + 1].handle : LAST_HANDLE + 1u;
+    for (size_t i = 0; i < listedCccdCount; i++)
+        if (listedCccds[i] > valueHandle && listedCccds[i] < next)
+            return true;
+    return false;
+}
+
+void endList(const char *cutShort)
+{
+    if (cutShort != nullptr)
+        logStep("gatt: list cut short - %s", cutShort);
+    logStep("gatt: %u service%s, %u characteristic%s", listedServices, listedServices == 1 ? "" : "s",
+            listedCharacteristics, listedCharacteristics == 1 ? "" : "s");
+    if (failAfterList[0] != '\0')
+        fail("%s", failAfterList);
+    else
+        continueAfterIntroduction();
+}
+
+void readNextDeclaration()
+{
+    if (listIndex >= listedCount) {
+        endList(nullptr);
         return;
     }
-    const uint32_t limit = keepOpen ? KNOWN_WAIT_CONNECT_MS : KNOWN_WAIT_PAIR_MS;
-    logStep("older: introduced - waiting up to %lu s for the camera's 01%s", (unsigned long)(limit / 1000),
-                 keepOpen ? "" : " (the camera now waits for the Wi-Fi step)");
-    if (!keepOpen)
-        logAppRegistration();
-    enter(Step::WaitKnown, limit);
+    if (!camera_link::read(listed[listIndex].handle)) {
+        endList("a read refused by the SoftDevice");
+        return;
+    }
+    enter(Step::ListDeclarations, camera_link::REQUEST_TIMEOUT_MS);
+}
+
+void findListAttributes(uint16_t from)
+{
+    if (!camera_link::findAttributes(from, LAST_HANDLE))
+        endList("the search refused by the SoftDevice");
+    else
+        enter(Step::ListAttributes, camera_link::REQUEST_TIMEOUT_MS);
+}
+
+void startList()
+{
+    listArmed = false;
+    listedCount = listedCccdCount = listIndex = 0;
+    listedServices = listedCharacteristics = 0;
+    findListAttributes(FIRST_HANDLE);
+}
+
+// ATT "attribute not found" ends the search; so does reaching the last handle, or a full list.
+void onAttributes(const camera_link::Event &event)
+{
+    for (uint8_t i = 0; i < event.attributes.count; i++) {
+        const camera_link::FoundAttribute &found = event.attributes.list[i];
+        if (found.kind == camera_link::AttributeKind::Cccd) {
+            if (listedCccdCount < MAX_LISTED_CCCDS)
+                listedCccds[listedCccdCount++] = found.handle;
+        } else if (listedCount < MAX_LISTED) {
+            listed[listedCount++] = found;
+        }
+    }
+    const uint16_t last = event.attributes.lastHandle;
+    if (event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < LAST_HANDLE && listedCount < MAX_LISTED) {
+        findListAttributes(last + 1);
+        return;
+    }
+    readNextDeclaration();
+}
+
+// A service declaration holds its UUID; a characteristic's its properties, value handle and UUID (3.3.1).
+void onDeclaration(const camera_link::Event &event)
+{
+    const camera_link::FoundAttribute &found = listed[listIndex];
+    const uint8_t *data = event.read.data;
+    const size_t length = event.read.length;
+    char uuid[2 * lumix::UUID_LENGTH + 1];
+    if (event.status != BLE_GATT_STATUS_SUCCESS) {
+        logStep("gatt: %04x not read (GATT 0x%04x)", found.handle, event.status);
+    } else if (found.kind == camera_link::AttributeKind::Service && (length == 2 || length == lumix::UUID_LENGTH)) {
+        formatUuid(data, length, uuid, sizeof(uuid));
+        logStep("gatt: service %04x %s", found.handle, uuid);
+        listedServices++;
+    } else if (found.kind == camera_link::AttributeKind::Characteristic &&
+               (length == 5 || length == 3 + lumix::UUID_LENGTH)) {
+        char properties[sizeof(PROPERTY_LETTERS)];
+        for (size_t i = 0; i < sizeof(PROPERTY_BITS); i++)
+            properties[i] = (data[0] & PROPERTY_BITS[i]) != 0 ? PROPERTY_LETTERS[i] : '-';
+        properties[sizeof(PROPERTY_BITS)] = '\0';
+        const uint16_t valueHandle = (uint16_t)(data[1] | data[2] << 8);
+        formatUuid(data + 3, length - 3, uuid, sizeof(uuid));
+        logStep("gatt: %04x %s %s%s", valueHandle, properties, uuid, hasCccd(valueHandle) ? " cccd" : "");
+        listedCharacteristics++;
+    } else {
+        logStep("gatt: %04x %u bytes", found.handle, (unsigned)length);
+    }
+    listIndex++;
+    readNextDeclaration();
+}
+
+// After the introduction: the GATT list first if this pairing has none yet, while the camera waits for the
+// Wi-Fi step (the app starts it on the line below), then 01.
+void waitForKnown()
+{
+    if (!knownByLocationNotify && !knownByTimeNotify) {
+        logStep("older: introduced - waiting up to %lu s for the camera's 01%s", (unsigned long)(knownWaitMs() / 1000),
+                keepOpen ? "" : " (the camera now waits for the Wi-Fi step)");
+        if (!keepOpen)
+            logAppRegistration();
+    }
+    if (listArmed && !keepOpen) {
+        failAfterList[0] = '\0';
+        startList();
+        return;
+    }
+    continueAfterIntroduction();
 }
 
 void readCameraText()
@@ -410,6 +560,11 @@ void onCharacteristics(const camera_link::Event &event)
     const size_t neededCount = inTheClear ? sizeof(clear) / sizeof(clear[0]) : sizeof(withKey) / sizeof(withKey[0]);
     for (size_t i = 0; i < neededCount; i++) {
         const camera_link::OlderCharacteristic which = inTheClear ? clear[i] : withKey[i];
+        if (!found(which) && listArmed && !keepOpen) { // the list shows what the camera has instead
+            snprintf(failAfterList, sizeof(failAfterList), "%s: not on this camera", CHARACTERISTIC_NAMES[which]);
+            startList();
+            return;
+        }
         if (!found(which)) {
             fail("%s: not on this camera", CHARACTERISTIC_NAMES[which]);
             return;
@@ -532,9 +687,17 @@ bool handleCommonEvent(const camera_link::Event &event)
 
 void handleEvent(const camera_link::Event &event)
 {
+    using camera_link::EventType;
+    const bool listing = step == Step::ListAttributes || step == Step::ListDeclarations;
+    if (listing && event.type == EventType::Disconnected) {
+        logStep("gatt: list cut short - the camera disconnected (HCI 0x%02x)", event.status);
+        if (failAfterList[0] != '\0') { // why the attempt failed is still the characteristic not there
+            fail("%s", failAfterList);
+            return;
+        }
+    }
     if (handleCommonEvent(event))
         return;
-    using camera_link::EventType;
     switch (step) {
     case Step::Connecting:
         if (event.type == EventType::Connected)
@@ -604,6 +767,14 @@ void handleEvent(const camera_link::Event &event)
             accept();
         break;
     case Step::Idle:
+    case Step::ListAttributes:
+        if (event.type == EventType::AttributesFound)
+            onAttributes(event);
+        break;
+    case Step::ListDeclarations:
+        if (event.type == EventType::ReadDone)
+            onDeclaration(event);
+        break;
     case Step::WaitKnown:
     case Step::Done:
         break;
@@ -612,6 +783,12 @@ void handleEvent(const camera_link::Event &event)
 
 void handleTimeout()
 {
+    if (step == Step::ListAttributes || step == Step::ListDeclarations) {
+        char why[32];
+        snprintf(why, sizeof(why), "no answer in %lu s", (unsigned long)camera_connection::limitSeconds());
+        endList(why);
+        return;
+    }
     if (step == Step::WaitKnown) { // a camera may be slow; the link counts it (link_policy)
         endWith(session_end::Reason::NotTaken, "no 01 from the camera in %lu s",
                 (unsigned long)camera_connection::limitSeconds());
@@ -684,6 +861,11 @@ uint16_t locationHandle()
 uint16_t locationNotifyHandle()
 {
     return handles[camera_link::OLDER_LOCATION_NOTIFY];
+}
+
+void beginPairing()
+{
+    listArmed = true;
 }
 
 void cancel()
