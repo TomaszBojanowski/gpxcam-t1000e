@@ -254,6 +254,7 @@ uint32_t requestMs = 0;
 uint32_t answerMs = 0;
 std::vector<std::string> requests;
 camera_list::Report connectedTo = {};
+std::vector<uint8_t> shutterWrites;
 
 void resetCameraLink()
 {
@@ -271,6 +272,7 @@ void resetCameraLink()
     answerMs = 0;
     requests.clear();
     connectedTo = {};
+    shutterWrites.clear();
 }
 
 std::vector<uint8_t> written(uint16_t handle)
@@ -326,6 +328,20 @@ void dropUnsentAnswers()
 {
     while (!events.empty() && (int32_t)(events.back().readableAtMs - now()) > 0)
         events.pop_back();
+}
+
+// What the camera does with a command of the remote control: the enter commands get an answer, the others none
+// (docs/PROTOCOL.md). Without its CCCD the camera that needs one answers nothing.
+void shutterCommand(uint8_t command)
+{
+    shutterWrites.push_back(command);
+    const bool enabled = !camera.shutterNeedsCccd ||
+                         written(SHUTTER_ANSWER_CCCD) == std::vector<uint8_t>{0x01, 0x00};
+    if (!enabled || (command != lumix::SHUTTER_ENTER_FIRST && command != lumix::SHUTTER_ENTER_SECOND))
+        return;
+    const uint8_t answer = camera.shutterAnswers[command == lumix::SHUTTER_ENTER_FIRST ? 0 : 1];
+    if (answer != 0xFF)
+        notify(SHUTTER_ANSWER, answer);
 }
 
 void endConnection(uint8_t reason)
@@ -497,6 +513,40 @@ bool findOlderCharacteristics(uint16_t startHandle, uint16_t)
     return accepted;
 }
 
+bool findShutterService()
+{
+    fake::ask("shutter service");
+    bool accepted = false;
+    if (fake::answers(Request::ShutterService, 0, &accepted)) {
+        if (fake::matches(fake::camera.refuse, Request::ShutterService, 0)) {
+            fake::queue(fake::made(EventType::ServiceFound, fake::camera.refuseStatus));
+        } else if (!fake::camera.shutter) {
+            fake::queue(fake::made(EventType::ServiceFound, BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND));
+        } else {
+            Event event = fake::made(EventType::ServiceFound);
+            event.service = {true, fake::SHUTTER_SERVICE, fake::SHUTTER_SERVICE_END};
+            fake::queue(event);
+        }
+    }
+    return accepted;
+}
+
+bool findShutterCharacteristics(uint16_t, uint16_t)
+{
+    fake::ask("shutter characteristics");
+    bool accepted = false;
+    if (fake::answers(Request::ShutterCharacteristics, 0, &accepted)) {
+        Event event = fake::made(EventType::CharacteristicsFound);
+        event.characteristics.shutterList[event.characteristics.shutterCount++] = {SHUTTER_COMMAND, PROPERTY_WRITE,
+                                                                                   fake::SHUTTER_COMMAND};
+        event.characteristics.shutterList[event.characteristics.shutterCount++] = {SHUTTER_ANSWER, PROPERTY_NOTIFY,
+                                                                                   fake::SHUTTER_ANSWER};
+        event.characteristics.lastHandle = fake::SHUTTER_SERVICE_END; // the end of the service ends the discovery
+        fake::queue(event);
+    }
+    return accepted;
+}
+
 bool findDescriptors(uint16_t startHandle, uint16_t)
 {
     fake::ask("descriptors", startHandle);
@@ -504,6 +554,14 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
     if (fake::answers(Request::Descriptors, startHandle, &accepted)) {
         Event event = fake::made(EventType::DescriptorsFound);
         event.descriptors.lastHandle = startHandle;
+        if (startHandle == fake::SHUTTER_ANSWER_CCCD) { // the remote control's answers
+            if (fake::camera.shutterCccd || fake::camera.shutterNeedsCccd)
+                event.descriptors.cccdHandle = startHandle;
+            else
+                event.descriptors.nextCharacteristic = true;
+            fake::queue(event);
+            return accepted;
+        }
         if (fake::camera.dialect == fake::Dialect::OlderPlain) { // fake.h: a CCCD after the location notify only
             if (startHandle == fake::OLDER_LOCATION_NOTIFY_CCCD)
                 event.descriptors.cccdHandle = startHandle;
@@ -587,6 +645,8 @@ bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withRespo
         fake::queue(fake::made(EventType::WriteDone, status));
         if (handle == fake::knownAfter() && status == BLE_GATT_STATUS_SUCCESS && fake::camera.knowsCard)
             fake::notify(fake::camera.knownOn, lumix::OLDER_KNOWN);
+        if (handle == fake::SHUTTER_COMMAND && status == BLE_GATT_STATUS_SUCCESS && length == 1)
+            fake::shutterCommand(data[0]);
     }
     return accepted;
 }

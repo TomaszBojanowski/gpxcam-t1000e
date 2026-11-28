@@ -20,6 +20,7 @@
 #include "pairing_store.h"
 #include "session_end.h"
 #include "settings_store.h"
+#include "shutter.h"
 #include "sound.h"
 
 namespace {
@@ -101,6 +102,8 @@ uint8_t txData[lumix::LOCATION_LENGTH];
 
 void enter(Phase next)
 {
+    if (phase == Phase::Connected && next != Phase::Connected)
+        shutter::connectionEnded();
     phase = next;
     phaseStart = millis();
 }
@@ -328,6 +331,7 @@ bool earlyEndStopped()
 
 void enterConnected()
 {
+    shutter::connectionStarted();
     sentBefore = false;
     cameraAsked = false;
     writePending = false;
@@ -537,6 +541,8 @@ void connected(uint32_t now)
     const bool gone = !camera_link::connected();
     camera_link::Event event;
     while (phase == Phase::Connected && camera_link::nextEvent(&event)) {
+        if (shutter::handle(event))
+            continue;
         if (handleConnectionEvent(event))
             continue;
         if (event.type == camera_link::EventType::WriteDone && writePending)
@@ -552,6 +558,15 @@ void connected(uint32_t now)
         if (now - writeStartMs >= camera_link::REQUEST_TIMEOUT_MS)
             connectionFailed("location: no answer in time");
         return;
+    }
+    switch (shutter::poll(now, settings_store::shutter() && sentBefore)) {
+    case shutter::Status::Busy:
+        return;
+    case shutter::Status::NoAnswer:
+        connectionFailed("remote control: no answer in time");
+        return;
+    case shutter::Status::Free:
+        break;
     }
     sendLocationIfDue(now);
 }
@@ -825,6 +840,7 @@ void stop(bool keepGps)
 {
     if (!active() && phase != Phase::Rejected)
         return;
+    shutter::connectionEnded();
     newer_session::cancel();
     older_session::cancel();
     camera_link::close();
@@ -835,6 +851,14 @@ void stop(bool keepGps)
         gps::off();
     logger::line("link: off");
     phase = Phase::Off;
+}
+
+void requestShutter()
+{
+    if (phase == Phase::Connected)
+        shutter::request();
+    else
+        shutter::refuse("no camera is connected");
 }
 
 bool active()

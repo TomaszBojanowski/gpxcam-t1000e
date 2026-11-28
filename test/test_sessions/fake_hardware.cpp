@@ -98,6 +98,7 @@ bool storeWritable = true;
 bool saveOk = true;
 link_policy::Updates updates = link_policy::Updates::Normal;
 bool clockOn = true;
+bool shutter = false;
 
 void resetCameraLink(); // fake_camera_link.cpp
 
@@ -172,6 +173,7 @@ void reset()
     saveOk = true;
     updates = link_policy::Updates::Normal;
     clockOn = true;
+    shutter = false;
     resetCameraLink();
 }
 
@@ -433,6 +435,11 @@ namespace settings_store {
 link_policy::Updates updates()
 {
     return fake::updates;
+}
+
+bool shutter()
+{
+    return fake::shutter;
 }
 
 } // namespace settings_store

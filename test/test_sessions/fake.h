@@ -111,6 +111,7 @@ extern bool storeWritable;
 extern bool saveOk;
 extern link_policy::Updates updates;
 extern bool clockOn;
+extern bool shutter;
 // The record as after pairing the test camera in this dialect.
 void pairCamera(uint8_t dialect);
 
@@ -123,7 +124,8 @@ extern const uint8_t SERIAL[lumix::SERIAL_LENGTH];
 // CCCD after the location notify only (the time's next characteristic follows its value at once).
 enum class Dialect { Newer, Older, OlderPlain };
 enum class Answer { Connects, NoAnswer, NotEstablished, ConnectRefused }; // to a connect; the last: the SoftDevice's
-enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes };
+enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes,
+                               ShutterService, ShutterCharacteristics };
 enum class Descriptors { NoCccd, Cccd, CccdInSecondAnswer }; // after the GPS notify characteristic
 
 // A request, and for Read and Write the value handle (0: any).
@@ -153,6 +155,12 @@ struct Camera {
     uint32_t attributeAnswerMs = 0;
     uint32_t closeMs = 0; // how long a close() takes to end the connection, at least CLOSE_MS (a tester's S5: over 2 s)
     Descriptors descriptors = Descriptors::NoCccd;
+    // The remote control (docs/PROTOCOL.md): whether the camera has its service; what it answers on it to the two
+    // enter commands (0xFF: nothing), and whether it has a CCCD after it, without which it does not answer.
+    bool shutter = true;
+    uint8_t shutterAnswers[2] = {lumix::SHUTTER_ANSWER_OK, lumix::SHUTTER_ANSWER_OK};
+    bool shutterCccd = false;
+    bool shutterNeedsCccd = false;
     uint8_t gpsNotify = camera_link::PROPERTY_NOTIFY; // the properties of its GPS notify characteristic
     uint8_t gpsMode = camera_link::PROPERTY_WRITE;    // of its GPS mode and location characteristics
     uint8_t location = camera_link::PROPERTY_WRITE;
@@ -197,6 +205,12 @@ constexpr uint16_t OLDER_LOCATION_NOTIFY = 0x0052;
 constexpr uint16_t OLDER_LOCATION_NOTIFY_CCCD = 0x0053; // OlderPlain
 constexpr uint16_t OLDER_PLAIN_DEVICE_ID = 0x0056;
 constexpr uint16_t OLDER_PLAIN_DEVICE_NAME = 0x0058;
+// The remote control's service, its command and answer characteristics and, if it has one, the answer's CCCD.
+constexpr uint16_t SHUTTER_SERVICE = 0x0060;
+constexpr uint16_t SHUTTER_COMMAND = 0x0062;
+constexpr uint16_t SHUTTER_ANSWER = 0x0064;
+constexpr uint16_t SHUTTER_ANSWER_CCCD = 0x0065;
+constexpr uint16_t SHUTTER_SERVICE_END = 0x0066;
 
 // The steps of an introduction after connecting, each started by its request: the camera can stay silent,
 // disconnect or refuse at it.
@@ -246,6 +260,8 @@ static_assert(Camera().knownAfter == 0 && Camera().knownOn == OLDER_LOCATION_NOT
 // "older characteristics", "descriptors 001f", "attributes 0001", "read 0012", "write 001a", "write command 0056"
 // (without response).
 extern std::vector<std::string> requests;
+// Every byte written to the remote control's command characteristic, in order.
+extern std::vector<uint8_t> shutterWrites;
 // The camera the last connect() was for.
 extern camera_list::Report connectedTo;
 // The bytes of the last write to a value handle (empty: none).

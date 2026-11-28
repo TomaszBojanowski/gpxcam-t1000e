@@ -43,6 +43,10 @@ const char *activityName(uint8_t activity); // "off", "connected", ...; "?" for 
 // Logs the link state, the time since the last location and the counters, for 'p'.
 void logState();
 
+// A double click: one photo by the camera's remote control (shutter.h), over the connection if there is one;
+// without one refused at once. The outcome: shutter::takeOutcome().
+void requestShutter();
+
 // Call from loop().
 void poll();
 

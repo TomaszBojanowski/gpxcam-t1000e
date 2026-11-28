@@ -95,10 +95,28 @@ uint8_t registeredCount = 0; // vendor UUIDs begin() registered
 static_assert(camera_link::OLDER_CHARACTERISTIC_COUNT == lumix::OLDER_CHARACTERISTIC_COUNT,
               "the older-characteristic enum and UUID list agree");
 
-// Set by findOlderCharacteristics, cleared by connect() (loop task); read by the BLE task when the
-// discovery answers come: the next discovery matches the older dialect. The newer dialect never sets
-// it, so its discovery matches only the newer list.
-volatile bool discoverOlder = false;
+// Which list the characteristics of the next discovery are matched against: set by the find...
+// functions, newer by connect() (loop task), read by the BLE task when the discovery answers come.
+enum class Discovery : uint8_t { Newer, Older, Shutter };
+volatile Discovery discovery = Discovery::Newer;
+
+// The remote control's service and its characteristics. Their 128-bit UUIDs share a base (bytes 0..1 and
+// 4..15 as written), so the SoftDevice keeps one entry for all three.
+ble_uuid_t shutterServiceUuid = {};
+ble_uuid_t shutterCharacteristicUuids[camera_link::SHUTTER_CHARACTERISTIC_COUNT] = {};
+const uint8_t *const SHUTTER_CHARACTERISTIC_UUIDS[camera_link::SHUTTER_CHARACTERISTIC_COUNT] = {
+    lumix::SHUTTER_COMMAND_UUID, lumix::SHUTTER_ANSWER_UUID};
+
+constexpr bool sameBase(const uint8_t (&a)[lumix::UUID_LENGTH], const uint8_t (&b)[lumix::UUID_LENGTH])
+{
+    for (size_t i = 0; i < lumix::UUID_LENGTH; i++)
+        if (i != 2 && i != 3 && a[i] != b[i]) // bytes 2..3 are the 16-bit part (octets 13 and 12, ble.h)
+            return false;
+    return true;
+}
+static_assert(sameBase(lumix::SHUTTER_SERVICE_UUID, lumix::SHUTTER_COMMAND_UUID) &&
+                  sameBase(lumix::SHUTTER_SERVICE_UUID, lumix::SHUTTER_ANSWER_UUID),
+              "one vendor UUID for the remote control");
 
 bool registerUuid(const uint8_t bigEndian[lumix::UUID_LENGTH], ble_uuid_t *out)
 {
@@ -132,7 +150,24 @@ void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_li
     for (uint16_t i = 0; i < response.count; i++) {
         const ble_gattc_char_t &found = response.chars[i];
         out->characteristics.lastHandle = found.handle_value;
-        if (discoverOlder) {
+        if (discovery == Discovery::Shutter) {
+            for (uint8_t which = 0; which < camera_link::SHUTTER_CHARACTERISTIC_COUNT; which++) {
+                const ble_uuid_t &wanted = shutterCharacteristicUuids[which];
+                if (found.uuid.type != wanted.type || found.uuid.uuid != wanted.uuid ||
+                    out->characteristics.shutterCount >= camera_link::SHUTTER_CHARACTERISTIC_COUNT)
+                    continue;
+                camera_link::FoundShutterCharacteristic &entry =
+                    out->characteristics.shutterList[out->characteristics.shutterCount++];
+                entry.which = (camera_link::ShutterCharacteristic)which;
+                entry.properties = (found.char_props.write ? camera_link::PROPERTY_WRITE : 0) |
+                                   (found.char_props.notify ? camera_link::PROPERTY_NOTIFY : 0) |
+                                   (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0) |
+                                   (found.char_props.write_wo_resp ? camera_link::PROPERTY_WRITE_NO_RESPONSE : 0);
+                entry.valueHandle = found.handle_value;
+            }
+            continue; // the remote control: nothing of the dialects here
+        }
+        if (discovery == Discovery::Older) {
             for (uint8_t which = 0; which < camera_link::OLDER_CHARACTERISTIC_COUNT; which++) {
                 const ble_uuid_t &wanted = olderCharacteristicUuids[which];
                 if (found.uuid.type != wanted.type || found.uuid.uuid != wanted.uuid ||
@@ -249,6 +284,14 @@ bool begin()
         if (!registerUuid(OLDER_CHARACTERISTIC_UUIDS[i], &olderCharacteristicUuids[i]))
             return false;
         registeredCount++;
+    }
+    if (!registerUuid(lumix::SHUTTER_SERVICE_UUID, &shutterServiceUuid))
+        return false;
+    registeredCount++;
+    for (size_t i = 0; i < SHUTTER_CHARACTERISTIC_COUNT; i++) {
+        // the same base: only its 16-bit part differs (sameBase() above)
+        const uint8_t *uuid = SHUTTER_CHARACTERISTIC_UUIDS[i];
+        shutterCharacteristicUuids[i] = {(uint16_t)(uuid[2] << 8 | uuid[3]), shutterServiceUuid.type};
     }
     return true;
 }
@@ -375,7 +418,7 @@ bool connect(const camera_list::Report &camera)
 {
     if (connHandle != BLE_CONN_HANDLE_INVALID)
         return false;
-    discoverOlder = false; // a new connection discovers the newer dialect unless asked otherwise
+    discovery = Discovery::Newer; // a new connection discovers the newer dialect unless asked otherwise
     xQueueReset(eventQueue); // answers from an earlier connection
     ble_gap_addr_t address = {};
     address.addr_type = camera.addressType;
@@ -409,13 +452,26 @@ bool findService()
 
 bool findNewerCharacteristics(uint16_t startHandle, uint16_t endHandle)
 {
+    discovery = Discovery::Newer;
+    const ble_gattc_handle_range_t range = {startHandle, endHandle};
+    return sd_ble_gattc_characteristics_discover(connHandle, &range) == NRF_SUCCESS;
+}
+
+bool findShutterService()
+{
+    return sd_ble_gattc_primary_services_discover(connHandle, FIRST_HANDLE, &shutterServiceUuid) == NRF_SUCCESS;
+}
+
+bool findShutterCharacteristics(uint16_t startHandle, uint16_t endHandle)
+{
+    discovery = Discovery::Shutter;
     const ble_gattc_handle_range_t range = {startHandle, endHandle};
     return sd_ble_gattc_characteristics_discover(connHandle, &range) == NRF_SUCCESS;
 }
 
 bool findOlderCharacteristics(uint16_t startHandle, uint16_t endHandle)
 {
-    discoverOlder = true;
+    discovery = Discovery::Older;
     const ble_gattc_handle_range_t range = {startHandle, endHandle};
     return sd_ble_gattc_characteristics_discover(connHandle, &range) == NRF_SUCCESS;
 }

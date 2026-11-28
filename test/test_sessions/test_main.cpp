@@ -11,6 +11,7 @@ void runPairingTests();
 void runOlderSessionTests();
 void runInvariantTests();
 void runSessionEndTests();
+void runShutterTests();
 void runCameraConnectionTests();
 
 void setUp()
@@ -35,6 +36,7 @@ int main(int, char **)
     runOlderSessionTests();
     runInvariantTests();
     runSessionEndTests();
+    runShutterTests();
     runCameraConnectionTests();
     return UNITY_END();
 }
