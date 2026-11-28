@@ -427,6 +427,9 @@ function startPage() {
     olderBox: element("older-box"),
     pairOlder: element("pair-older"),
     olderBrowser: element("older-browser"),
+    prepareOlder: element("prepare-older"),
+    prepareOlderStart: element("prepare-older-start"),
+    prepareOlderBrowser: element("prepare-older-browser"),
     pairStatus: element("pair-status"),
     pairStopRow: element("pair-stop-row"),
     pairStop: element("pair-stop"),
@@ -512,7 +515,7 @@ function startPage() {
     for (const choice of soundChoices.values()) choice.disabled = locked || soundSetting === null;
     for (const choice of updatesChoices.values()) choice.disabled = locked || updatesSetting === null;
     const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged();
-    for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder]) button.disabled = !canPair;
+    for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
     const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged();
     for (const button of [ui.pairAgain, ui.failedAgain]) button.disabled = !canPairAgain;
     for (const button of [ui.pairKeep, ui.failedKeep]) button.disabled = locked;
@@ -570,6 +573,10 @@ function startPage() {
     ui.pairKeep.classList.toggle("hidden", !lastState.paired);
     ui.pairWaitNote.textContent = `Do not start pairing on the camera yet \u2013 ${inApp ? "the app" : "this page"} ` +
       "tells you when.";
+    // An older camera at once, as the failed screen offers it (showFailed()).
+    ui.prepareOlder.classList.toggle("hidden", !canPairOlder(lastState.version));
+    ui.prepareOlderStart.classList.toggle("hidden", !inApp);
+    ui.prepareOlderBrowser.classList.toggle("hidden", inApp);
   };
 
   // Screen 2: the call to start pairing on the camera (not while the card waits for GPS time); its status line.
@@ -1321,6 +1328,7 @@ function startPage() {
   ui.pairStart.addEventListener("click", startPair);
   ui.pairRetry.addEventListener("click", () => (pairing.kind === "older" ? pairOlder() : startPair()));
   ui.pairOlder.addEventListener("click", pairOlder);
+  ui.prepareOlderStart.addEventListener("click", pairOlder);
   // On a card that keeps its camera: Prepare for another pairing, or the camera's screen again.
   const prepareAgain = () => {
     pairing = { ...newPairing(), pairAgain: true };

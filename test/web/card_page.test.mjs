@@ -1849,6 +1849,35 @@ test("a failed pairing offers the older camera, with its button in the app only"
   await app.ui.disconnect.fire("click");
 });
 
+// A user who knows the camera is an older one pairs it as such at once, from Prepare; the failed screen offers it too.
+test("Prepare offers pairing as an older camera at once, with its button in the app only", async () => {
+  assert.match(screenHtml("prepare").replace(/\s+/g, " "), /Older camera \(S5, S1, GH5, G9, G100&hellip;\)\?/);
+  const notPaired = { ...NOT_PAIRED, fw: "1.5.0" };
+  const inApp = { v: VERSION_1_4, status: statusWith(notPaired, STATUS_GPS_HOLD), "pair older": OLDER_STARTED };
+  const { app, ui } = await connectedApp(inApp);
+  assert.deepEqual(shownScreen(ui), ["prepare"]);
+  assert.equal(ui["prepare-older"].hidden, false);
+  assert.equal(ui["prepare-older-start"].hidden, false);
+  assert.equal(ui["prepare-older-browser"].hidden, true);
+  assert.equal(ui["prepare-older-start"].disabled, false);
+  app.registerOutcome = "wait";
+  ui["prepare-older-start"].fire("click");
+  await until(() => app.calls.includes("send pair older"));
+  assert.equal(app.calls.includes("send pair"), false);
+  await ui.disconnect.fire("click");
+
+  const browser = { v: VERSION_1_4, status: statusWith(notPaired) };
+  const page = await connected(browser);
+  assert.equal(page.ui["prepare-older"].hidden, false);
+  assert.equal(page.ui["prepare-older-start"].hidden, true); // a browser cannot do the Wi-Fi step
+  assert.equal(page.ui["prepare-older-browser"].hidden, false);
+  await page.ui.disconnect.fire("click");
+
+  const old = await connected({ v: VERSION_1_4, status: statusWith(NOT_PAIRED) }); // gpxcam 1.3: no 'pair older'
+  assert.equal(old.ui["prepare-older"].hidden, true);
+  await old.ui.disconnect.fire("click");
+});
+
 test("with gpxcam 1.2 pairing is left to the card's button", async () => {
   const { ui } = await connected(CARD_1_2);
   assert.equal(ui.pairing.hidden, true);

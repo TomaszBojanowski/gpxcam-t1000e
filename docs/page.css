@@ -511,6 +511,7 @@ button.big { min-height: 48px; padding: var(--s2) var(--s6); font-size: var(--fs
   border-radius: var(--radius-s);
 }
 .older-box h3 { margin: 0 0 var(--s1); font-size: var(--fs); }
+.prepare-older { margin-top: var(--s3); }
 /* The section's one status line: an amber dot while something waits on the user or goes wrong slowly */
 #pair-status.warn::before {
   content: "";

@@ -17,7 +17,7 @@ pairing, the camera's clock and time zone, location updates and sound.
 
 *After Connect: the card's state, refreshed every few seconds.*
 
-![Pairing, Prepare: the steps Prepare, Pair on camera, Connect and Done, with Prepare current; "GPS has a fix" checked by itself, two reminders to tick (T1000-E not on the camera's Bluetooth list, no phone connected to the camera), the Pair button and "Do not start pairing on the camera yet – the app tells you when."](../docs/images/app-pair-prepare.png)
+![Pairing, Prepare: the steps Prepare, Pair on camera, Connect and Done, with Prepare current; "GPS has a fix" checked by itself, two reminders to tick (T1000-E not on the camera's Bluetooth list, no phone connected to the camera), the Pair button, "Do not start pairing on the camera yet – the app tells you when." and below it "Older camera (S5, S1, GH5, G9, G100…)?" with Pair as an older camera](../docs/images/app-pair-prepare.png)
 
 *Pairing, step by step: Prepare checks the GPS by itself and reminds of the camera's list and the
 phone.*
@@ -94,8 +94,8 @@ built the same way. If something does not work there, please open an issue on Gi
 Most newer LUMIX cameras (S5II and the like) pair straight from the card page or this app with
 *Pair*. **Older** cameras – the LUMIX Sync generation – need one extra step over the camera's own
 Wi-Fi, which only the app can do (a web page cannot reach the camera that way). In the app, *Pair*
-recognises such a camera and goes on with that step by itself. If *Pair* does not work, the screen
-that says so offers *Pair as an older camera*, which does the same from the start, for an older
+recognises such a camera and goes on with that step by itself. *Pair as an older camera*, below
+*Pair* and on the screen of a pairing that did not work, does the same from the start, for an older
 camera that *Pair* does not recognise.
 
 Before pairing, remove the phone from the camera's Bluetooth device list (Setup → Bluetooth →
@@ -106,8 +106,8 @@ camera the moment it starts advertising, and the card will not get in.
    the app switches the GPS on as soon as it connects (gpxcam 1.5.0 or newer), otherwise *Pair*
    does. *GPS has a fix* on the first screen ticks itself when it is ready, which can take a few
    minutes after a fresh start.
-2. Click *Pair* (or, on the screen of a pairing that did not work, *Pair as an older camera*). Do
-   not start pairing on the camera yet.
+2. Click *Pair*, or *Pair as an older camera* below it (also on the screen of a pairing that did not
+   work). Do not start pairing on the camera yet.
 3. **Only when the app says *Start Bluetooth pairing on the camera now*** do it (the camera's
    Bluetooth menu → Pairing). The order matters: the camera stays in pairing mode only about 30
    seconds, so the card must already be looking for it (for up to 2 minutes, counted down). The card
