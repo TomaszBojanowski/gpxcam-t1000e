@@ -47,12 +47,14 @@ Which LUMIX cameras work, and how each one pairs:
 | LUMIX S5II | *Pair* on the card page or in the app | tested |
 | Other current bodies: S5IIX, S9, GH7, G9II, S1II, S1RII, S1IIE, L10 | *Pair* on the card page or in the app | same protocol as the S5II, expected to work, not tested yet |
 | LUMIX S5II in its older protocol | *Pair as an older camera* in the app (below *Pair*, and when *Pair* does not work), with the Wi-Fi step | tested by the author: pairing, locations with Normal and Frequent |
-| LUMIX Sync generation: S5, S1, S1R, S1H, GH5, GH5 II, GH5S, GH6, G9, G97, G100, BS1H, BGH1 | *Pair* in the desktop app, with a one-time step over the camera's Wi-Fi | not confirmed; the one field test so far, a LUMIX S5, has not connected |
+| LUMIX S5 | *Pair* in the desktop app, with a one-time step over the camera's Wi-Fi; gpxcam 1.7.0-beta.1 (a pre-release) or newer | paired and gave photos their location with gpxcam 1.7.0-beta.1, tested by one user |
+| Other cameras of the LUMIX Sync generation: S1, S1R, S1H, GH5, GH5 II, GH5S, GH6, G9, G97, G100, BS1H, BGH1 | *Pair* in the desktop app, with a one-time step over the camera's Wi-Fi | not confirmed |
 
 > [!WARNING]
-> **Older cameras (LUMIX Sync generation): experimental.** The card speaks their older Bluetooth protocol, but
-> it is not yet confirmed on any camera of that generation. If you own one and can spend an hour testing, please
-> say so in [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2).
+> **Older cameras (LUMIX Sync generation): experimental.** The card speaks their older Bluetooth protocol; so far
+> one LUMIX S5 has paired with it (gpxcam 1.7.0-beta.1), the other cameras of that generation are not confirmed.
+> If you own one and can spend an hour testing, please say so in
+> [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2).
 > How to pair them: [app/README.md](app/README.md#pairing-an-older-camera).
 
 ## Install the release (Windows, macOS, Linux)
