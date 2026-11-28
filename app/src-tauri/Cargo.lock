@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "gpxcam-card"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "libc",
  "serde",
