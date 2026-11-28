@@ -130,17 +130,19 @@ const WIFI_WAIT_TEXT = "Waiting for this computer to join\u2026 the app continue
 //   kind: what Try again repeats, "pair" or "older" (Pair as an older camera);
 //   watching: the card is pairing, or was asked to: how it ends is shown;
 //   ended, endedReason: how it ended (pairingScreen(), failedText()), and the card's own words when it gave up;
+//   failedAttempt: the card's words for why its last attempt failed;
 //   pairAgain: Pair again was chosen on a paired card: Prepare shows;
 //   older, introducing: the camera is an older one, and its introduction runs before its Wi-Fi step;
 //   nearby: the card sees a camera, but not in pairing mode;
 //   search, searchMs: the card's search for the camera, { startsAt, lengthMs }, and how long one lasts;
 //   stagesDone: of the connection (connectStages());
 //   note: [text, kind] on the status line (cancelled, forgotten, no answer);
-//   running, cancelled: a run of the older-camera wizard holds the buttons, and Cancel was pressed in it;
+//   running, cancelled: a run of the older-camera wizard holds the buttons, and it is to stop (Cancel, or the
+//   card's pairing ended);
 //   wifiText, wifiAccepted, wifiRetry: the Wi-Fi step's progress, the camera took the card, it failed and
 //   can be tried again.
 function newPairing(kind = "pair") {
-  return { kind, watching: false, ended: null, endedReason: null, pairAgain: false, older: false,
+  return { kind, watching: false, ended: null, endedReason: null, failedAttempt: null, pairAgain: false, older: false,
     introducing: false, nearby: false, search: null, searchMs: PAIR_SEARCH_MS, stagesDone: 0, note: null,
     running: false, cancelled: false, wifiText: null, wifiAccepted: false, wifiRetry: false };
 }
@@ -191,6 +193,7 @@ function stepState(index, at) {
 //   { stages: n }       n stages of the connection are done (connectStages());
 //   { older: true }     no newer-dialect service: the card goes on as with an older camera;
 //   { wifiStep: true }  an older camera waits for the Wi-Fi step;
+//   { attemptFailed: reason }  an attempt failed, and why in the card's words;
 //   { gaveUp: reason }  the card gave up, in its own words.
 function pairingEvent(line, receivedAt, searchMs = PAIR_SEARCH_MS) {
   let match = /^pair: GPS time ok - looking for a camera in pairing mode \(up to (\d+) s\)/.exec(line);
@@ -207,6 +210,8 @@ function pairingEvent(line, receivedAt, searchMs = PAIR_SEARCH_MS) {
   if (/^(camera: time accepted|older: time written)$/.test(line)) return { stages: 4 };
   if (/^pair: camera \S+ has no newer-dialect service/.test(line)) return { older: true };
   if (/^older: introduced - waiting up to/.test(line) || parseOlderRegister(line)) return { wifiStep: true };
+  match = /^pair: attempt \d+\/\d+ failed - (.+)$/.exec(line);
+  if (match) return { attemptFailed: match[1] };
   match = /^pair: given up - (.+)$/.exec(line);
   return match ? { gaveUp: match[1] } : null;
 }
@@ -274,20 +279,32 @@ function gpsCheck(state) {
 
 // Screen 6: { title, text, camera } for a pairing that ended without a new camera; camera: the camera may be
 // why, so the tips and the box that offers pairing as with an older camera go with it. result: the card's
-// pair_result, or "wifi-given-up"; reason: the card's own words when it gave up (pairingEvent() gaveUp).
-function failedText(result, reason = null) {
+// pair_result, or "wifi-given-up"; reason: the card's own words when it gave up (pairingEvent() gaveUp);
+// failedAttempt: its words for why the last attempt failed (pairingEvent() attemptFailed).
+function failedText(result, reason = null, failedAttempt = null) {
   switch (result) {
     case "no_camera": return { title: "The camera did not answer", text: `The card looked for ` +
       `${minutesText(PAIR_SEARCH_MS)} and did not find a camera in pairing mode.`, camera: true };
     case "not_in_pairing_mode": return { title: "The camera did not answer", text: "The card saw the camera, " +
       `but not in pairing mode, for ${minutesText(PAIR_SEARCH_MS)}.`, camera: true };
-    case "failed":
+    case "failed": {
       if (reason !== null && reason.startsWith("no connection to the camera")) {
         return { title: "Pairing did not work", text: "The card could not connect to the camera: the connection " +
           "never came up.", camera: true };
       }
-      return { title: "Pairing did not work", text: `The camera did not take the card in ${PAIR_ATTEMPTS} attempts.`,
-        camera: true };
+      // The reasons of src/older_session.cpp and newer_session.cpp that say more than that the attempt failed.
+      const attempt = failedAttempt || "";
+      const unconfirmed = /^no 01 from the camera in (\d+) s/.exec(attempt);
+      let ending = null;
+      if (/the camera disconnected \(HCI 0x/.test(attempt)) ending = "the Bluetooth connection to the camera ended";
+      else if (unconfirmed) {
+        ending = `the camera did not confirm the card within ${minutesText(Number(unconfirmed[1]) * 1000)}`;
+      } else if (/: refused \(GATT 0x/.test(attempt)) ending = "the camera refused the card";
+      else if (/no (?:ATT )?answer/.test(attempt)) ending = "the camera stopped answering";
+      const text = ending === null ? `The camera did not take the card in ${PAIR_ATTEMPTS} attempts.` :
+        `None of the ${PAIR_ATTEMPTS} attempts worked; in the last one ${ending}.`;
+      return { title: "Pairing did not work", text, camera: true };
+    }
     case "cancelled": return { title: "Pairing cancelled", text: "", camera: false };
     case "no_gps_fix": return { title: "No GPS time", text: "The card got no GPS time within " +
       `${minutesText(PAIR_FIX_WAIT_MS)}. Put it outdoors or by a window.`, camera: false };
@@ -573,7 +590,7 @@ function startPage() {
   };
 
   const showFailed = () => {
-    const failed = failedText(pairing.ended, pairing.endedReason);
+    const failed = failedText(pairing.ended, pairing.endedReason, pairing.failedAttempt);
     ui.failedTitle.textContent = failed.title;
     ui.failedText.textContent = failed.text;
     ui.failedText.classList.toggle("hidden", failed.text === "");
@@ -653,6 +670,7 @@ function startPage() {
       pairing.older = true;
       pairing.introducing = false;
     }
+    if (event.attemptFailed) pairing.failedAttempt = event.attemptFailed;
     if (event.gaveUp) pairing.endedReason = event.gaveUp;
     if (lastState !== null) showPairing();
   };
@@ -669,7 +687,12 @@ function startPage() {
     // After a failed Wi-Fi step the card waits up to 300 s for another; then it gives up.
     const ended = pairing.wifiRetry && state.pairResult !== "paired" ? "wifi-given-up" : state.pairResult;
     const note = ended === "cancelled" && !state.paired ? ["Pairing cancelled.", ""] : null; // else its screen says it
-    pairing = { ...newPairing(pairing.kind), ended, endedReason: pairing.endedReason, note };
+    // A run of the wizard stops with the card's pairing: the app's Wi-Fi step would wait for nothing (up to
+    // 5 minutes) and hold the buttons. Until the run is over, Cancel stays.
+    const { running, cancelled } = pairing;
+    pairing = { ...newPairing(pairing.kind), ended, endedReason: pairing.endedReason,
+      failedAttempt: pairing.failedAttempt, note, running, cancelled: running || cancelled };
+    if (running && !cancelled) transport.cancelOlder();
   };
 
   // The switch as the card has it; the time zone can be chosen unless the clock is off.
@@ -1084,6 +1107,11 @@ function startPage() {
     showPairing();
   };
 
+  // After a run of the wizard was cancelled: the card's pairing stops too, unless it has ended by itself.
+  const stopCardPairing = async (asked) => {
+    if (pairingUnderWay()) await asked.cancelPairing().catch(() => {});
+  };
+
   // The Wi-Fi step and what follows it. When it fails the card keeps waiting (up to 300 s from its
   // introduction, src/older_session.cpp), so it can be tried again; a cancel stops the card's pairing.
   const finishWifiStep = async (asked, info) => {
@@ -1092,7 +1120,7 @@ function startPage() {
     pairing.wifiAccepted = outcome === "accepted";
     pairing.wifiRetry = !pairing.wifiAccepted && outcome !== "cancelled";
     showWifi(...olderOutcomeText(outcome));
-    if (outcome === "cancelled") await asked.cancelPairing().catch(() => {});
+    if (outcome === "cancelled") await stopCardPairing(asked);
     await refresh();
   };
 
@@ -1127,7 +1155,7 @@ function startPage() {
         return;
       }
       const ranOut = !pairing.cancelled && pairingUnderWay();
-      if (pairingUnderWay()) await asked.cancelPairing().catch(() => {}); // the card may still be waiting
+      await stopCardPairing(asked); // the card may still be waiting
       await refresh();
       if (ranOut) pairing.note = ["The card did not reach the Wi-Fi step. Try again.", "bad"];
     } catch (error) {
@@ -1150,7 +1178,7 @@ function startPage() {
       if (card !== asked) return;
       if (pairing.cancelled) {
         showWifi("Cancelled.", "");
-        await asked.cancelPairing().catch(() => {});
+        await stopCardPairing(asked);
         await refresh();
       } else if (cardId === null) {
         showWifi("The card did not give its identity. Cancel, then start again.", "bad");
