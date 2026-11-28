@@ -107,7 +107,10 @@ void pairCamera(uint8_t dialect);
 
 extern const uint8_t SERIAL[lumix::SERIAL_LENGTH];
 
-enum class Dialect { Newer, Older };
+// Older: as the S5II, with the older characteristics too. OlderPlain: an older camera without the device
+// identifier and name of the S5II's older dialect, with those it takes in the clear instead (lumix.h), and a
+// CCCD after the location notify only (the time's next characteristic follows its value at once).
+enum class Dialect { Newer, Older, OlderPlain };
 enum class Answer { Connects, NoAnswer, NotEstablished }; // to a connect
 enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors };
 enum class Descriptors { NoCccd, Cccd, CccdInSecondAnswer }; // after the GPS notify characteristic
@@ -128,8 +131,10 @@ struct Camera {
     Trigger refuse; // a refused Write, Read or Service search, with refuseStatus
     uint16_t refuseStatus = BLE_GATT_STATUS_ATTERR_WRITE_NOT_PERMITTED;
     bool knowsCard = true; // older dialect: 01 once the card wrote knownAfter, on knownOn
-    uint16_t knownAfter = 0x0046;  // OLDER_DEVICE_NAME (fake.h's value handles, below)
+    uint16_t knownAfter = 0;       // 0: the device name of the camera's introduction (fake.h's value handles, below)
     uint16_t knownOn = 0x0052;     // OLDER_LOCATION_NOTIFY
+    bool plainIdentifier = true;       // OlderPlain: has the identifier in the clear (false: neither identifier)
+    bool plainWithoutResponse = false; // OlderPlain: its identifier and name can also be written without response
     Descriptors descriptors = Descriptors::NoCccd;
 };
 extern Camera camera;
@@ -164,6 +169,9 @@ constexpr uint16_t OLDER_TIME = 0x004C;
 constexpr uint16_t OLDER_TIME_NOTIFY = 0x004E;
 constexpr uint16_t OLDER_LOCATION = 0x0050;
 constexpr uint16_t OLDER_LOCATION_NOTIFY = 0x0052;
+constexpr uint16_t OLDER_LOCATION_NOTIFY_CCCD = 0x0053; // OlderPlain
+constexpr uint16_t OLDER_PLAIN_DEVICE_ID = 0x0056;
+constexpr uint16_t OLDER_PLAIN_DEVICE_NAME = 0x0058;
 
 // The steps of an introduction after connecting, each started by its request: the camera can stay silent,
 // disconnect or refuse at it.
@@ -192,11 +200,28 @@ inline constexpr Step OLDER_STEPS[] = {
     {Request::Read, OLDER_CAMERA_TEXT, "camera text"},
     {Request::Write, OLDER_TIME, "time"},
 };
-static_assert(Camera().knownAfter == OLDER_DEVICE_NAME && Camera().knownOn == OLDER_LOCATION_NOTIFY, "the default 01");
+// OlderPlain: the notifications first (as the older app), then the identity in the clear; the key only after
+// the camera's name.
+inline constexpr Step PLAIN_STEPS[] = {
+    {Request::Mtu, 0, "MTU"},
+    {Request::Characteristics, 0, "characteristics"},
+    {Request::Descriptors, OLDER_TIME_NOTIFY + 1, "time notify descriptors"},
+    {Request::Descriptors, OLDER_LOCATION_NOTIFY + 1, "location notify descriptors"},
+    {Request::Write, OLDER_LOCATION_NOTIFY_CCCD, "location notify CCCD"},
+    {Request::Write, OLDER_PLAIN_DEVICE_ID, "identifier"},
+    {Request::Write, OLDER_PLAIN_DEVICE_NAME, "device name"},
+    {Request::Read, OLDER_CAMERA_NAME, "camera name"},
+    {Request::Read, OLDER_KEY, "key"},
+    {Request::Read, OLDER_CAMERA_TEXT, "camera text"},
+    {Request::Write, OLDER_TIME, "time"},
+};
+static_assert(Camera().knownAfter == 0 && Camera().knownOn == OLDER_LOCATION_NOTIFY, "the default 01");
 
 // What the card asked camera_link, in order: "connect", "close", "mtu", "service", "characteristics",
-// "older characteristics", "descriptors 001f", "read 0012", "write 001a".
+// "older characteristics", "descriptors 001f", "read 0012", "write 001a", "write command 0056" (without response).
 extern std::vector<std::string> requests;
+// The bytes of the last write to a value handle (empty: none).
+std::vector<uint8_t> written(uint16_t handle);
 int askedCount(const char *request);
 bool linkUp(); // a connection is open
 // A connection is wanted: connect() and no close() since. A connection that comes up while none is

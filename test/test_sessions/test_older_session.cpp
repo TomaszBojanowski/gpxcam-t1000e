@@ -2,20 +2,24 @@
 #include <string.h>
 #include <unity.h>
 
+#include <string>
+#include <vector>
+
 #include "camera_connection.h"
 #include "fake.h"
 #include "older_session.h"
 
+using fake::Request;
 using session_end::Reason;
 
 namespace {
 
 // A lasting connection (the link's), polled on the test clock until it ends (at most 60 s). Why it ended.
-Reason runLasting()
+Reason runLasting(fake::Dialect dialect = fake::Dialect::Older)
 {
     fake::gpsOn = true;
     fake::gpsFix = true;
-    fake::camera.dialect = fake::Dialect::Older;
+    fake::camera.dialect = dialect;
     TEST_ASSERT_TRUE(older_session::start(fake::cameraIn(lumix::STATE_ON), fake::record.uuid, true));
     TEST_ASSERT_TRUE(fake::runSession(older_session::poll));
     return camera_connection::endReason();
@@ -25,7 +29,82 @@ Reason runLasting()
 const char *const STEP_LINES[] = {"older: connected", "older: MTU", "older: handles", "older: key read", " written",
                              "older: notification", "older: the camera knows the card", "older: the camera took"};
 
+// What the card asked the camera after connecting.
+std::vector<std::string> requestsAfterConnecting()
+{
+    return std::vector<std::string>(fake::requests.begin() + 1, fake::requests.end());
+}
+
+void assertRequests(const std::vector<std::string> &expected)
+{
+    const std::vector<std::string> asked = requestsAfterConnecting();
+    std::string text;
+    for (const std::string &request : asked)
+        text += request + ", ";
+    TEST_ASSERT_EQUAL_MESSAGE(expected.size(), asked.size(), text.c_str());
+    for (size_t i = 0; i < expected.size(); i++)
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(expected[i].c_str(), asked[i].c_str(), text.c_str());
+}
+
+void assertWritten(uint16_t handle, const std::vector<uint8_t> &expected)
+{
+    const std::vector<uint8_t> data = fake::written(handle);
+    TEST_ASSERT_EQUAL(expected.size(), data.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected.data(), data.data(), expected.size());
+}
+
 } // namespace
+
+// The S5II has the identifier the key protects: its introduction stays as it is, without the requests of a camera
+// that takes the identity in the clear. A lasting connection writes the time twice (the zone, as the newer dialect).
+void test_older_session_introduces_the_card_with_the_key_where_the_camera_has_the_identifier()
+{
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting());
+    assertRequests({"mtu", "older characteristics", "read 0042", "write 0044", "write 0046", "read 0048", "read 004a",
+                    "write 004c", "write 004c"});
+}
+
+// A camera without that identifier (the S5): the notifications on where the camera has a CCCD, then the
+// identity and the device name in the clear, then the camera's name, the key and its text, as the older app.
+// Made-up identity: test/device_identity_vectors.txt.
+void test_older_session_introduces_the_card_in_the_clear_where_the_camera_has_no_identifier()
+{
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting(fake::Dialect::OlderPlain));
+    assertRequests({"mtu", "older characteristics", "descriptors 004f", "descriptors 0053", "write 0053",
+                    "write 0056", "write 0058", "read 0048", "read 0042", "read 004a", "write 004c", "write 004c"});
+    assertWritten(fake::OLDER_LOCATION_NOTIFY_CCCD, {0x01, 0x00});
+    assertWritten(fake::OLDER_PLAIN_DEVICE_ID, {0x4d, 0x45, 0x49, 0x30, 0x01, 0x00, 0x10, 0x00, 0x80, 0x01, 0xa1, 0xb2,
+                                                0xc3, 0xd4, 0xe5, 0xf6});
+    assertWritten(fake::OLDER_PLAIN_DEVICE_NAME, {'T', '1', '0', '0', '0', '-', 'E'});
+}
+
+// As Android does for the older app: a characteristic that can be written without response is written so.
+void test_older_session_writes_the_identity_without_response_where_the_camera_allows_it()
+{
+    fake::camera.plainWithoutResponse = true;
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting(fake::Dialect::OlderPlain));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write command 0056"));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write command 0058"));
+    TEST_ASSERT_EQUAL(0, fake::askedCount("write 0056"));
+}
+
+void test_older_session_without_either_identifier_says_so()
+{
+    fake::camera.plainIdentifier = false;
+    TEST_ASSERT_EQUAL(Reason::Failed, runLasting(fake::Dialect::OlderPlain));
+    TEST_ASSERT_EQUAL_STRING("identifier: not on this camera", camera_connection::failure());
+}
+
+// In the clear the key only serves the camera's text, and the older app goes on without notifications on: a
+// refusal of either does not end the introduction.
+void test_older_session_in_the_clear_goes_on_without_the_key_or_a_cccd()
+{
+    fake::camera.refuse = {Request::Read, fake::OLDER_KEY};
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting(fake::Dialect::OlderPlain));
+    fake::reset();
+    fake::camera.refuse = {Request::Write, fake::OLDER_LOCATION_NOTIFY_CCCD};
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting(fake::Dialect::OlderPlain));
+}
 
 void test_older_session_takes_01_after_the_device_name()
 {
@@ -101,4 +180,9 @@ void runOlderSessionTests()
     RUN_TEST(test_older_session_hands_a_lasting_connection_over);
     RUN_TEST(test_older_session_only_sends_the_steps_of_a_lasting_connection);
     RUN_TEST(test_older_session_keeps_the_steps_of_a_pairing);
+    RUN_TEST(test_older_session_introduces_the_card_with_the_key_where_the_camera_has_the_identifier);
+    RUN_TEST(test_older_session_introduces_the_card_in_the_clear_where_the_camera_has_no_identifier);
+    RUN_TEST(test_older_session_writes_the_identity_without_response_where_the_camera_allows_it);
+    RUN_TEST(test_older_session_without_either_identifier_says_so);
+    RUN_TEST(test_older_session_in_the_clear_goes_on_without_the_key_or_a_cccd);
 }

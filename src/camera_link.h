@@ -42,6 +42,8 @@ enum OlderCharacteristic : uint8_t {
     OLDER_TIME_NOTIFY,
     OLDER_LOCATION,
     OLDER_LOCATION_NOTIFY,
+    OLDER_PLAIN_DEVICE_ID,   // on a camera without OLDER_DEVICE_ID (lumix.h)
+    OLDER_PLAIN_DEVICE_NAME, // with it
     OLDER_CHARACTERISTIC_COUNT
 };
 
@@ -81,6 +83,11 @@ constexpr uint8_t PROPERTY_READ = 0x01;
 constexpr uint8_t PROPERTY_WRITE = 0x02; // write with response
 constexpr uint8_t PROPERTY_NOTIFY = 0x04;
 constexpr uint8_t PROPERTY_INDICATE = 0x08;
+constexpr uint8_t PROPERTY_WRITE_NO_RESPONSE = 0x10;
+
+// The values of a Client Characteristic Configuration descriptor (Bluetooth Core Vol 3, Part G, 3.3.3.3).
+constexpr uint8_t CCCD_NOTIFICATIONS[] = {0x01, 0x00};
+constexpr uint8_t CCCD_INDICATIONS[] = {0x02, 0x00};
 
 struct Event {
     EventType type;
@@ -115,7 +122,7 @@ struct Event {
 bool begin();
 
 // How many 128-bit vendor UUIDs begin() registered: the newer dialect's service and 8
-// characteristics plus the older dialect's 9 characteristics, so 18 when all succeed.
+// characteristics plus the older dialect's 11 characteristics, so 20 when all succeed.
 uint8_t registeredUuidCount();
 
 // For bluetooth.cpp, in Bluefruit's BLE task: turns the events of the camera connection
@@ -162,8 +169,9 @@ bool findNewerCharacteristics(uint16_t startHandle, uint16_t endHandle);
 bool findOlderCharacteristics(uint16_t startHandle, uint16_t endHandle);
 bool findDescriptors(uint16_t startHandle, uint16_t endHandle);
 bool read(uint16_t handle);
-// Write with response. The data must stay unchanged until WriteDone.
-bool write(uint16_t handle, const uint8_t *data, uint16_t length);
+// Write with response, or without (a write command: its WriteDone comes once it is sent, always a success).
+// The data must stay unchanged until WriteDone.
+bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withResponse = true);
 
 // Events lost because the queue was full, since start.
 uint32_t lostEvents();

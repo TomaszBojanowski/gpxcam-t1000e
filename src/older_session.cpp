@@ -32,13 +32,20 @@ constexpr uint16_t LAST_HANDLE = 0xFFFF;
 
 // The name the camera shows and the computer registers over Wi-Fi; the same on both channels.
 
-enum class Step { Idle, Connecting, Mtu, Characteristics, Key, DeviceId, DeviceName, CameraName, CameraText,
-                  WaitKnown, Time, TimeAgain, Done };
+enum class Step { Idle, Connecting, Mtu, Characteristics, Descriptors, Notifications, Key, DeviceId, DeviceName,
+                  CameraName, CameraText, WaitKnown, Time, TimeAgain, Done };
 
 Step step = Step::Idle; // the time limit of each step: camera_connection
 bool keepOpen = false; // true: the connection goes to the caller once the camera accepts (the link)
 uint8_t cardUuid[lumix::UUID_LENGTH];
 uint16_t handles[camera_link::OLDER_CHARACTERISTIC_COUNT];
+uint8_t properties[camera_link::OLDER_CHARACTERISTIC_COUNT]; // camera_link PROPERTY_* bits
+// The camera has no OLDER_DEVICE_ID: the introduction in the clear (lumix.h). The older app then turns the
+// notifications on first, where the camera has a CCCD (the S5II has none), the time's and the location's.
+bool inTheClear = false;
+const camera_link::OlderCharacteristic NOTIFY_CHARACTERISTICS[] = {camera_link::OLDER_TIME_NOTIFY,
+                                                                   camera_link::OLDER_LOCATION_NOTIFY};
+size_t notifyIndex = 0; // the one whose CCCD is being found or written
 uint8_t key[lumix::KEY_LENGTH];
 bool knownByLocationNotify = false;
 bool knownByTimeNotify = false;
@@ -47,10 +54,11 @@ bool timeFromFixLogged = false; // "the time of the fix ... ago" said once per s
 // The data of the write in progress; the SoftDevice may read it until WriteDone.
 uint8_t txData[device_identity::FIELD_LENGTH];
 static_assert(lumix::TIME_LENGTH <= sizeof(txData), "every write fits txData");
+static_assert(__builtin_strlen(camera_connection::DEVICE_NAME) <= sizeof(txData), "the name in the clear too");
 
 const char *const CHARACTERISTIC_NAMES[camera_link::OLDER_CHARACTERISTIC_COUNT] = {
     "key", "identifier", "device name", "camera name", "camera text", "time", "time notify", "location",
-    "location notify"};
+    "location notify", "identifier", "device name"};
 
 // A step of the connection: kept in the 'log' history while pairing (log.h keeps a whole older pairing),
 // only sent in a lasting connection, whose start and end the link keeps (64 lines, the events of a walk).
@@ -78,6 +86,10 @@ const char *stepName(Step s)
         return "MTU";
     case Step::Characteristics:
         return "characteristics";
+    case Step::Descriptors:
+        return "descriptors";
+    case Step::Notifications:
+        return "notifications";
     case Step::Key:
         return "key";
     case Step::DeviceId:
@@ -140,9 +152,11 @@ bool found(camera_link::OlderCharacteristic which)
     return handles[which] != 0;
 }
 
+// As Android writes for the older app: without response where the characteristic allows that.
 void startWrite(camera_link::OlderCharacteristic which, size_t length, Step next)
 {
-    if (!camera_link::write(handles[which], txData, (uint16_t)length)) {
+    const bool withResponse = (properties[which] & camera_link::PROPERTY_WRITE_NO_RESPONSE) == 0;
+    if (!camera_link::write(handles[which], txData, (uint16_t)length, withResponse)) {
         fail("%s: write refused by the SoftDevice", CHARACTERISTIC_NAMES[which]);
         return;
     }
@@ -246,6 +260,15 @@ void readCameraText()
         waitForKnown();
 }
 
+// In the clear the key comes after the camera's name and serves only the camera's text (lumix.h).
+void readKeyInTheClear()
+{
+    if (found(camera_link::OLDER_KEY))
+        startRead(camera_link::OLDER_KEY, Step::Key);
+    else
+        readCameraText();
+}
+
 void readCameraName()
 {
     if (found(camera_link::OLDER_CAMERA_NAME))
@@ -263,6 +286,78 @@ void writeDeviceName()
     startWrite(camera_link::OLDER_DEVICE_NAME, device_identity::FIELD_LENGTH, Step::DeviceName);
 }
 
+void writePlainDeviceName()
+{
+    const size_t length = __builtin_strlen(camera_connection::DEVICE_NAME);
+    memcpy(txData, camera_connection::DEVICE_NAME, length);
+    startWrite(camera_link::OLDER_PLAIN_DEVICE_NAME, length, Step::DeviceName);
+}
+
+void writePlainDeviceId()
+{
+    uint8_t seed[device_identity::SEED_LENGTH]; // the same as the computer registers over Wi-Fi
+    device_identity::cardSeed(cardUuid, seed);
+    device_identity::identityBytes(seed, txData);
+    startWrite(camera_link::OLDER_PLAIN_DEVICE_ID, device_identity::IDENTITY_LENGTH, Step::DeviceId);
+}
+
+// The next notify characteristic's CCCD, from `from` up to the next characteristic; after the last, the identity.
+void findCccd(uint16_t from)
+{
+    if (!camera_link::findDescriptors(from, LAST_HANDLE))
+        fail("descriptors: request refused");
+    else
+        enter(Step::Descriptors, camera_link::REQUEST_TIMEOUT_MS);
+}
+
+void nextNotifyCharacteristic()
+{
+    constexpr size_t count = sizeof(NOTIFY_CHARACTERISTICS) / sizeof(NOTIFY_CHARACTERISTICS[0]);
+    while (notifyIndex < count && !found(NOTIFY_CHARACTERISTICS[notifyIndex]))
+        notifyIndex++;
+    if (notifyIndex == count)
+        writePlainDeviceId();
+    else
+        findCccd(handles[NOTIFY_CHARACTERISTICS[notifyIndex]] + 1);
+}
+
+// Descriptors follow the value until the next characteristic (camera_link.cpp addDescriptors()).
+void onDescriptors(const camera_link::Event &event)
+{
+    const camera_link::OlderCharacteristic which = NOTIFY_CHARACTERISTICS[notifyIndex];
+    const uint16_t last = event.descriptors.lastHandle;
+    if (event.descriptors.cccdHandle != 0) {
+        const bool indicate = (properties[which] & camera_link::PROPERTY_NOTIFY) == 0;
+        memcpy(txData, indicate ? camera_link::CCCD_INDICATIONS : camera_link::CCCD_NOTIFICATIONS,
+               sizeof(camera_link::CCCD_NOTIFICATIONS));
+        if (!camera_link::write(event.descriptors.cccdHandle, txData, sizeof(camera_link::CCCD_NOTIFICATIONS)))
+            fail("%s CCCD: write refused by the SoftDevice", CHARACTERISTIC_NAMES[which]);
+        else
+            enter(Step::Notifications, camera_link::REQUEST_TIMEOUT_MS);
+        return;
+    }
+    if (event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic && last != 0 &&
+        last < LAST_HANDLE) {
+        findCccd(last + 1);
+        return;
+    }
+    logStep("older: no CCCD on the %s", CHARACTERISTIC_NAMES[which]);
+    notifyIndex++;
+    nextNotifyCharacteristic();
+}
+
+// The older app does not wait for its CCCD writes either: a refusal does not end the introduction.
+void onNotificationsWritten(const camera_link::Event &event)
+{
+    const camera_link::OlderCharacteristic which = NOTIFY_CHARACTERISTICS[notifyIndex];
+    if (event.status == BLE_GATT_STATUS_SUCCESS)
+        logStep("older: %s on", CHARACTERISTIC_NAMES[which]);
+    else
+        logStep("older: %s refused (GATT 0x%04x) - going on", CHARACTERISTIC_NAMES[which], event.status);
+    notifyIndex++;
+    nextNotifyCharacteristic();
+}
+
 void writeDeviceId()
 {
     uint8_t seed[device_identity::SEED_LENGTH]; // the same as the computer registers over Wi-Fi
@@ -273,22 +368,27 @@ void writeDeviceId()
     startWrite(camera_link::OLDER_DEVICE_ID, device_identity::FIELD_LENGTH, Step::DeviceId);
 }
 
-// One line, in the order of camera_link::OlderCharacteristic; 0000 = not found.
+// In the order of camera_link::OlderCharacteristic, the last two (in the clear) on a line of their own as
+// one line of the log holds no more; 0000 = not found.
 void logHandles()
 {
-    static_assert(camera_link::OLDER_CHARACTERISTIC_COUNT == 9, "nine handles in the line");
+    static_assert(camera_link::OLDER_CHARACTERISTIC_COUNT == 11, "nine handles in the first line, two in the second");
     logStep("older: handles (key id name cam-name cam-text time time-ntf loc loc-ntf): "
                  "%04x %04x %04x %04x %04x %04x %04x %04x %04x",
                  handles[0], handles[1], handles[2], handles[3], handles[4], handles[5], handles[6], handles[7],
                  handles[8]);
+    logStep("older: handles in the clear (id name): %04x %04x", handles[camera_link::OLDER_PLAIN_DEVICE_ID],
+            handles[camera_link::OLDER_PLAIN_DEVICE_NAME]);
 }
 
 void onCharacteristics(const camera_link::Event &event)
 {
     for (uint8_t i = 0; i < event.characteristics.olderCount; i++) {
         const camera_link::FoundOlderCharacteristic &entry = event.characteristics.olderList[i];
-        if (entry.which < camera_link::OLDER_CHARACTERISTIC_COUNT && handles[entry.which] == 0)
+        if (entry.which < camera_link::OLDER_CHARACTERISTIC_COUNT && handles[entry.which] == 0) {
             handles[entry.which] = entry.valueHandle;
+            properties[entry.which] = entry.properties;
+        }
     }
     // ATT "attribute not found" ends the discovery; so does reaching the last handle.
     const uint16_t last = event.characteristics.lastHandle;
@@ -300,20 +400,40 @@ void onCharacteristics(const camera_link::Event &event)
         return;
     }
     logHandles();
-    const camera_link::OlderCharacteristic needed[] = {camera_link::OLDER_KEY, camera_link::OLDER_DEVICE_ID,
-                                                       camera_link::OLDER_DEVICE_NAME, camera_link::OLDER_TIME,
-                                                       camera_link::OLDER_LOCATION};
-    for (const camera_link::OlderCharacteristic which : needed) {
+    inTheClear = !found(camera_link::OLDER_DEVICE_ID) && found(camera_link::OLDER_PLAIN_DEVICE_ID);
+    const camera_link::OlderCharacteristic withKey[] = {camera_link::OLDER_KEY, camera_link::OLDER_DEVICE_ID,
+                                                        camera_link::OLDER_DEVICE_NAME, camera_link::OLDER_TIME,
+                                                        camera_link::OLDER_LOCATION};
+    const camera_link::OlderCharacteristic clear[] = {camera_link::OLDER_PLAIN_DEVICE_ID,
+                                                      camera_link::OLDER_PLAIN_DEVICE_NAME, camera_link::OLDER_TIME,
+                                                      camera_link::OLDER_LOCATION};
+    const size_t neededCount = inTheClear ? sizeof(clear) / sizeof(clear[0]) : sizeof(withKey) / sizeof(withKey[0]);
+    for (size_t i = 0; i < neededCount; i++) {
+        const camera_link::OlderCharacteristic which = inTheClear ? clear[i] : withKey[i];
         if (!found(which)) {
             fail("%s: not on this camera", CHARACTERISTIC_NAMES[which]);
             return;
         }
     }
-    startRead(camera_link::OLDER_KEY, Step::Key);
+    if (!inTheClear) {
+        startRead(camera_link::OLDER_KEY, Step::Key);
+        return;
+    }
+    logStep("older: no identifier for the key - the identity in the clear");
+    notifyIndex = 0;
+    nextNotifyCharacteristic();
 }
 
 void onKey(const camera_link::Event &event)
 {
+    if (inTheClear) { // the key only serves the camera's text: going on without it
+        if (event.status == BLE_GATT_STATUS_SUCCESS && event.read.length >= lumix::KEY_LENGTH)
+            logStep("older: key read");
+        else
+            logStep("older: key not read (GATT 0x%04x, %u bytes) - going on", event.status, event.read.length);
+        readCameraText();
+        return;
+    }
     if (event.status != BLE_GATT_STATUS_SUCCESS || event.read.length < lumix::KEY_LENGTH) {
         fail("key: not read (GATT 0x%04x, %u bytes)", event.status, event.read.length);
         return;
@@ -428,22 +548,38 @@ void handleEvent(const camera_link::Event &event)
         if (event.type == EventType::CharacteristicsFound)
             onCharacteristics(event);
         break;
+    case Step::Descriptors:
+        if (event.type == EventType::DescriptorsFound)
+            onDescriptors(event);
+        break;
+    case Step::Notifications:
+        if (event.type == EventType::WriteDone)
+            onNotificationsWritten(event);
+        break;
     case Step::Key:
         if (event.type == EventType::ReadDone)
             onKey(event);
         break;
     case Step::DeviceId:
-        if (event.type == EventType::WriteDone && writeAccepted(event, camera_link::OLDER_DEVICE_ID))
+        if (event.type != EventType::WriteDone)
+            break;
+        if (inTheClear && writeAccepted(event, camera_link::OLDER_PLAIN_DEVICE_ID))
+            writePlainDeviceName();
+        else if (!inTheClear && writeAccepted(event, camera_link::OLDER_DEVICE_ID))
             writeDeviceName();
         break;
     case Step::DeviceName:
-        if (event.type == EventType::WriteDone && writeAccepted(event, camera_link::OLDER_DEVICE_NAME))
+        if (event.type == EventType::WriteDone &&
+            writeAccepted(event, inTheClear ? camera_link::OLDER_PLAIN_DEVICE_NAME : camera_link::OLDER_DEVICE_NAME))
             readCameraName();
         break;
     case Step::CameraName:
         if (event.type == EventType::ReadDone) {
             onCameraRead(event, camera_link::OLDER_CAMERA_NAME);
-            readCameraText();
+            if (inTheClear)
+                readKeyInTheClear();
+            else
+                readCameraText();
         }
         break;
     case Step::CameraText:
@@ -500,6 +636,9 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     knownByLocationNotify = false;
     knownByTimeNotify = false;
     memset(handles, 0, sizeof(handles));
+    memset(properties, 0, sizeof(properties));
+    inTheClear = false;
+    notifyIndex = 0;
     return true;
 }
 

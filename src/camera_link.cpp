@@ -87,7 +87,8 @@ ble_uuid_t olderCharacteristicUuids[lumix::OLDER_CHARACTERISTIC_COUNT] = {};
 const uint8_t *const OLDER_CHARACTERISTIC_UUIDS[lumix::OLDER_CHARACTERISTIC_COUNT] = {
     lumix::OLDER_KEY_UUID,         lumix::OLDER_DEVICE_ID_UUID,   lumix::OLDER_DEVICE_NAME_UUID,
     lumix::OLDER_CAMERA_NAME_UUID, lumix::OLDER_CAMERA_TEXT_UUID, lumix::OLDER_TIME_UUID,
-    lumix::OLDER_TIME_NOTIFY_UUID, lumix::OLDER_LOCATION_UUID,    lumix::OLDER_LOCATION_NOTIFY_UUID};
+    lumix::OLDER_TIME_NOTIFY_UUID, lumix::OLDER_LOCATION_UUID,    lumix::OLDER_LOCATION_NOTIFY_UUID,
+    lumix::OLDER_PLAIN_DEVICE_ID_UUID, lumix::OLDER_PLAIN_DEVICE_NAME_UUID};
 
 uint8_t registeredCount = 0; // vendor UUIDs begin() registered
 static_assert(camera_link::OLDER_CHARACTERISTIC_COUNT == lumix::OLDER_CHARACTERISTIC_COUNT,
@@ -134,7 +135,8 @@ void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_li
                 entry.properties = (found.char_props.read ? camera_link::PROPERTY_READ : 0) |
                                    (found.char_props.write ? camera_link::PROPERTY_WRITE : 0) |
                                    (found.char_props.notify ? camera_link::PROPERTY_NOTIFY : 0) |
-                                   (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0);
+                                   (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0) |
+                                   (found.char_props.write_wo_resp ? camera_link::PROPERTY_WRITE_NO_RESPONSE : 0);
                 entry.valueHandle = found.handle_value;
             }
             continue; // older: do not also match the newer list
@@ -317,6 +319,9 @@ void onBleEvent(const ble_evt_t *event)
     case BLE_GATTC_EVT_WRITE_RSP:
         out.type = EventType::WriteDone;
         break;
+    case BLE_GATTC_EVT_WRITE_CMD_TX_COMPLETE: // a write command is sent; no answer follows (camera_link.h)
+        out.type = EventType::WriteDone;
+        break;
     case BLE_GATTC_EVT_TIMEOUT:
         out.type = EventType::GattTimeout;
         break;
@@ -391,10 +396,10 @@ bool read(uint16_t handle)
     return sd_ble_gattc_read(connHandle, handle, 0) == NRF_SUCCESS;
 }
 
-bool write(uint16_t handle, const uint8_t *data, uint16_t length)
+bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withResponse)
 {
     ble_gattc_write_params_t params = {};
-    params.write_op = BLE_GATT_OP_WRITE_REQ;
+    params.write_op = withResponse ? BLE_GATT_OP_WRITE_REQ : BLE_GATT_OP_WRITE_CMD;
     params.flags = 0;
     params.handle = handle;
     params.offset = 0;
