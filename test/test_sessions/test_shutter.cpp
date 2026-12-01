@@ -14,6 +14,9 @@ using shutter::Outcome;
 
 namespace {
 
+// Past the end of a photo: the down (0.8 s) and the leave 2 s after the up.
+constexpr uint32_t LEFT_MS = 3500;
+
 std::string asked(const char *request, uint16_t handle)
 {
     char text[32];
@@ -77,7 +80,7 @@ void checkPhoto(fake::Dialect dialect)
     const int before = fake::askedCount(location);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000); // the leave has been sent
+    fake::loop(LEFT_MS); // the leave has been sent
     expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
     TEST_ASSERT_TRUE(linkConnected());
     fake::loop(30000);
@@ -108,7 +111,7 @@ void test_the_first_double_click_of_a_connection_finds_the_shutter()
     for (int photo = 0; photo < 2; photo++) {
         link_control::requestShutter();
         TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-        fake::loop(1000);
+        fake::loop(LEFT_MS);
         TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked()));
     }
     expectWrites({0x01, 0x02, 0x04, 0x05, 0x03, 0x01, 0x02, 0x04, 0x05, 0x03});
@@ -246,7 +249,7 @@ void test_refused_writes_that_do_not_end_the_photo()
     fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle(), 4}; // the leave
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     TEST_ASSERT_TRUE(fake::logged("shutter: leaving refused (GATT 0x"));
 }
 
@@ -257,12 +260,12 @@ void test_the_card_leaves_only_what_it_entered()
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     const int writes = fake::askedCount(asked("write", fake::shutterCommandHandle()).c_str());
     fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle()};
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     // the enter, and no leave
     TEST_ASSERT_EQUAL(writes + 1, fake::askedCount(asked("write", fake::shutterCommandHandle()).c_str()));
     fake::camera.refuse = {};
@@ -277,7 +280,7 @@ void test_an_answer_before_the_write_response_and_an_empty_one()
     fake::camera.shutterAnswerFirst = true;
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
 
     fake::camera.shutterAnswers[0] = 0xFF;
@@ -355,7 +358,7 @@ void test_each_dialect_uses_its_own_shutter()
         fake::loop(200);
         link_control::requestShutter();
         TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-        fake::loop(1000);
+        fake::loop(LEFT_MS);
         expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
         TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked()));
         TEST_ASSERT_EQUAL(0, fake::askedCount(dialect == fake::Dialect::Newer ? "shutter service"
@@ -393,7 +396,7 @@ void test_the_refusal_names_the_command()
         fake::loop(200);
         link_control::requestShutter(); // finds the shutter before anything goes wrong
         TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-        fake::loop(1000);
+        fake::loop(LEFT_MS);
         fake::clearLog();
         if (one.answers[0] != 0 || one.answers[1] != 0) {
             fake::camera.shutterAnswers[0] = one.answers[0];
@@ -420,7 +423,7 @@ void test_the_end_of_the_connection_names_the_command()
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     fake::camera.silent = {fake::Request::Write, fake::shutterCommandHandle(), 2}; // the down
     link_control::requestShutter();
     TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
@@ -432,7 +435,7 @@ void test_the_end_of_the_connection_names_the_command()
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     fake::camera.shutterAnswers[0] = 0xFF;
     const size_t writes = fake::shutterWrites.size();
     link_control::requestShutter();
@@ -528,7 +531,7 @@ void test_a_request_without_a_connection_is_refused()
     TEST_ASSERT_TRUE(fake::logged("shutter: refused - no camera is connected"));
     fake::pairCamera(pairing_record::DIALECT_NEWER);
     link_control::start(); // looking for it, without a fix
-    fake::loop(1000);
+    fake::loop(LEFT_MS);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
 }
@@ -570,29 +573,117 @@ void test_a_write_the_softdevice_refuses_ends_the_photo()
     expectWrites({0x01, 0x02, 0x04, 0x05});
 }
 
-void test_a_second_request_during_a_photo_is_ignored()
+// Another double click while a photo runs, until the card has left, is ignored; none waits for it.
+void test_a_double_click_during_a_photo_is_ignored()
 {
-    connect();
-    fake::loop(200);
-    link_control::requestShutter();
-    fake::loop(30);
-    link_control::requestShutter();
-    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    fake::loop(2000);
-    expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
-    TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::None);
+    for (const uint32_t after : {30u, 700u, 1500u, 2500u}) {
+        fake::reset();
+        connect();
+        fake::loop(200);
+        link_control::requestShutter();
+        fake::loop(after);
+        link_control::requestShutter();
+        TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: ignored - the last photo is not over"));
+        fake::loop(6000);
+        expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Taken);
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::None);
+        link_control::requestShutter(); // over: a photo of its own
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    }
 }
 
-void test_the_shutter_is_held_down_at_least_100_ms()
+// Down for 0.8 s, and 2 s from the up to the leave. The outcome, for the sound and the LED, comes with the up.
+void test_the_times_of_a_photo()
 {
     connect();
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::shutterWrites.size() >= 3; }, 5000)); // 04 written
-    fake::loop(80);
+    fake::loop(700);
     TEST_ASSERT_EQUAL(3, fake::shutterWrites.size()); // not up yet
-    fake::loop(80);
-    TEST_ASSERT_TRUE(fake::shutterWrites.size() >= 4);
+    fake::loop(200);
+    TEST_ASSERT_EQUAL(4, fake::shutterWrites.size()); // 05
+    fake::loop(100);
+    TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Taken);
+    fake::loop(1700);
+    TEST_ASSERT_EQUAL(4, fake::shutterWrites.size()); // still entered
+    fake::loop(400);
+    TEST_ASSERT_EQUAL(5, fake::shutterWrites.size()); // left
+    expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
+}
+
+// A location that falls due while the shutter is down, or before the card leaves, goes out then.
+void test_locations_go_on_during_a_photo()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::Older}) {
+        for (const uint32_t after : {2600u, 3500u, 4400u}) { // 5 s after the last one: before the leave, and while down
+            fake::reset();
+            fake::updates = link_policy::Updates::Frequent;
+            connect(dialect);
+            const char *const location = dialect == fake::Dialect::Newer ? "write 0022" : "write 0050";
+            const int first = fake::askedCount(location);
+            for (int i = 0; i < 1000 && fake::askedCount(location) == first; i++)
+                fake::loop(fake::LOOP_STEP_MS);
+            TEST_ASSERT_TRUE(fake::askedCount(location) > first);
+            fake::loop(after);
+            const int before = fake::askedCount(location);
+            link_control::requestShutter();
+            TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+            TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::shutterWrites.back() == 0x03; }, 5000));
+            TEST_ASSERT_TRUE_MESSAGE(fake::askedCount(location) > before, "a location during the photo");
+            TEST_ASSERT_TRUE(linkConnected());
+        }
+    }
+}
+
+// What each command took, from the first one, on one line that the card's log does not keep. The camera answers
+// after 50 ms; the loop step of 10 ms adds to each time.
+void test_the_times_are_logged_live_only()
+{
+    connect();
+    fake::loop(200);
+    link_control::requestShutter(); // finds the shutter
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(LEFT_MS);
+    fake::answerMs = 50;
+    fake::clearLog();
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(LEFT_MS);
+    unsigned long sent[5] = {}, took[5] = {}, command[5] = {};
+    const std::string line = fake::lineWith("shutter: 01 +");
+    TEST_ASSERT_EQUAL_MESSAGE(15,
+                              sscanf(line.c_str(),
+                                     "shutter: %lx +%lu ms (%lu), %lx +%lu ms (%lu), %lx +%lu ms (%lu), %lx +%lu ms "
+                                     "(%lu), %lx +%lu ms (%lu)",
+                                     &command[0], &sent[0], &took[0], &command[1], &sent[1], &took[1], &command[2],
+                                     &sent[2], &took[2], &command[3], &sent[3], &took[3], &command[4], &sent[4],
+                                     &took[4]),
+                              line.c_str());
+    const unsigned long commands[] = {0x01, 0x02, 0x04, 0x05, 0x03};
+    for (int i = 0; i < 5; i++) {
+        TEST_ASSERT_EQUAL_HEX(commands[i], command[i]);
+        TEST_ASSERT_TRUE_MESSAGE(took[i] >= 50 && took[i] <= 80, "each takes the answer's time");
+    }
+    TEST_ASSERT_EQUAL(0, sent[0]);
+    TEST_ASSERT_TRUE(sent[1] >= 50 && sent[1] <= 90);
+    TEST_ASSERT_TRUE(sent[2] > sent[1] && sent[2] <= sent[1] + 90);
+    TEST_ASSERT_TRUE(sent[3] >= sent[2] + 800 && sent[3] <= sent[2] + 900);   // the down
+    TEST_ASSERT_TRUE(sent[4] >= sent[3] + 2000 && sent[4] <= sent[3] + 2150); // the leave
+    TEST_ASSERT_FALSE(fake::kept("shutter: 01 +0 ms ("));
+
+    fake::reset(); // a photo that fails has the times as far as it came
+    connect();
+    fake::loop(200);
+    fake::camera.shutterAnswers[1] = 0xFF; // no answer to 02
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
+    fake::loop(LEFT_MS);
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: 01 +0 ms ("));
+    TEST_ASSERT_TRUE(fake::logged("02 +"));
+    TEST_ASSERT_FALSE(fake::logged("04 +"));
+    TEST_ASSERT_TRUE(fake::logged("03 +")); // left
 }
 
 void runShutterTests()
@@ -623,6 +714,8 @@ void runShutterTests()
     RUN_TEST(test_a_request_without_a_connection_is_refused);
     RUN_TEST(test_answers_are_enabled_when_the_camera_asks_for_that);
     RUN_TEST(test_a_write_the_softdevice_refuses_ends_the_photo);
-    RUN_TEST(test_a_second_request_during_a_photo_is_ignored);
-    RUN_TEST(test_the_shutter_is_held_down_at_least_100_ms);
+    RUN_TEST(test_a_double_click_during_a_photo_is_ignored);
+    RUN_TEST(test_the_times_of_a_photo);
+    RUN_TEST(test_locations_go_on_during_a_photo);
+    RUN_TEST(test_the_times_are_logged_live_only);
 }

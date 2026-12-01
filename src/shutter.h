@@ -1,7 +1,7 @@
 // The shutter: one photo per request, over the connection the link has open. The first request of a connection finds
 // the camera's shutter (camera_link::ShutterPlace: in the older dialect docs/PROTOCOL.md, "Shutter"); then the card
-// enables its answers, enters (01, 02, each answered 00), holds the shutter down (04), lets it up (05) and leaves (03).
-// Locations go on before and after it. Without it: "shutter: not supported by this camera".
+// enables its answers, enters (01, 02, each answered 00), holds the shutter down (04), lets it up (05) and leaves (03)
+// some time later. Locations go on, also while it is down and before it leaves. Without it: "shutter: not supported by this camera".
 //
 // One GATT request at a time (camera_link.h): poll() uses the connection only while it says so (Status::Busy),
 // and the link sends no location then. No state outlives the connection (connectionEnded()). Loop task only.
@@ -30,7 +30,8 @@ void connectionStarted(camera_link::ShutterPlace place);
 // The connection ended, or the link gave it up: whatever ran is over (a request under way: Refused).
 void connectionEnded();
 
-// One photo, please: starts now, or after the location being written. One that runs is the photo of both.
+// One photo, please: starts now, or after the location being written. Until the card has left the camera, another one
+// is ignored, with a line in the log.
 void request();
 // The request cannot run (no connection): Refused, with why for the log.
 void refuse(const char *why);

@@ -299,7 +299,8 @@ services the camera has the one the app takes photos with: service `7BE5FAAE-475
 - Locations went on: 99 location writes in the 110 s, and every photo the app took has its position in the EXIF.
 - **On the card** (`src/shutter.cpp`): it looks for the service by its UUID at the first double click of a connection,
   when the shutter setting is on. It goes on only after `00`, the only answer the recording has; with another one it
-  leaves and logs the byte. The down lasts 100 ms. An entered camera is left with `03` also when the rest fails.
+  leaves and logs the byte. The down lasts 800 ms, and the card leaves 2 s after the up. An entered camera is left with
+  `03` also when the rest fails.
 
 ## Camera behaviour worth knowing
 

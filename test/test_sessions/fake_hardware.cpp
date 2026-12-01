@@ -198,6 +198,15 @@ int loggedCount(const char *part)
     return count;
 }
 
+std::string lineWith(const char *part)
+{
+    std::string found;
+    for (const LogLine &line : logLines)
+        if (line.text.find(part) != std::string::npos)
+            found = line.text;
+    return found;
+}
+
 int keptLines()
 {
     int count = 0;

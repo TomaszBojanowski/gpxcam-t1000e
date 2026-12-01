@@ -13,16 +13,17 @@ using shutter::Status;
 
 // The camera answered the two enter commands after 56 and 89 ms in the recording (docs/PROTOCOL.md).
 constexpr uint32_t ANSWER_TIMEOUT_MS = 2000;
-// How long the card holds the shutter down: the older app did at least 84 ms, and 1.8 s at most (a photo
-// with the camera's autofocus).
-constexpr uint32_t DOWN_MS = 100;
+// How long the card holds the shutter down: 0.76 to 0.86 s for most photos of the recording (docs/PROTOCOL.md).
+constexpr uint32_t DOWN_MS = 800;
+// How long it stays entered after the up, so that the camera has taken its photo when it is left.
+constexpr uint32_t LEAVE_AFTER_MS = 2000;
 
 // Whether this camera has the shutter, in this connection.
 enum class Found : uint8_t { Unknown, No, Yes };
 
-// The steps of a photo, in order after finding the service; Leave after the last one.
+// The steps of a photo, in order after finding the service. Held and Settling wait, with no request under way.
 enum class Step : uint8_t { Idle, Service, Characteristics, Descriptors, EnableAnswers, EnterFirst, EnterSecond,
-                            Down, Held, Up, Leave };
+                            Down, Held, Up, Settling, Leave };
 
 camera_link::ShutterPlace place = camera_link::ShutterPlace::Newer; // of the connection
 Found found = Found::Unknown;
@@ -38,6 +39,16 @@ bool writing = false;  // a write of ours is under way; its WriteDone has not co
 bool answered = false; // the answer to an enter has come
 uint8_t answer = 0;
 Outcome outcome = Outcome::None;
+
+// When each command of the photo was sent and what it took, for the line the log does not keep.
+struct CommandTimes {
+    uint8_t command;
+    uint32_t sentMs;
+    uint32_t tookMs; // 0: no answer (yet)
+};
+constexpr uint8_t MAX_COMMANDS = 5; // 01, 02, 04, 05, 03
+CommandTimes times[MAX_COMMANDS];
+uint8_t timesCount = 0;
 
 uint8_t txData[2]; // the write in progress; the SoftDevice may read it until WriteDone
 static_assert(sizeof(camera_link::CCCD_NOTIFICATIONS) == sizeof(txData), "the CCCD value fits");
@@ -61,7 +72,31 @@ bool writeCommand(uint8_t command, Step next)
     txData[0] = command;
     enter(next);
     writing = camera_link::write(commandHandle, txData, 1);
+    if (writing && timesCount < MAX_COMMANDS)
+        times[timesCount++] = {command, millis(), 0};
     return writing;
+}
+
+// The command under way is answered: its write, or for an enter also the camera's answer.
+void noteAnswered()
+{
+    if (timesCount > 0)
+        times[timesCount - 1].tookMs = millis() - times[timesCount - 1].sentMs;
+}
+
+// What each command took, from the first one: "01 +0 ms (56), 02 +58 ms (89), ...", in a line the log does not keep.
+void logTimes()
+{
+    if (timesCount == 0)
+        return;
+    char text[logger::TEXT_MAX] = "shutter:";
+    for (uint8_t i = 0; i < timesCount; i++) {
+        const size_t used = strlen(text);
+        snprintf(&text[used], sizeof(text) - used, "%s %02x +%lu ms (%lu)", i > 0 ? "," : "", times[i].command,
+                 (unsigned long)(times[i].sentMs - times[0].sentMs), (unsigned long)times[i].tookMs);
+    }
+    logger::transient("%s", text);
+    timesCount = 0;
 }
 
 // Tells the camera to leave, if it took the first enter. Whether it goes through does not change the outcome.
@@ -69,8 +104,10 @@ void leave()
 {
     const bool tell = entered;
     entered = false;
-    if (!tell || !writeCommand(lumix::SHUTTER_LEAVE, Step::Leave))
+    if (!tell || !writeCommand(lumix::SHUTTER_LEAVE, Step::Leave)) {
         enter(Step::Idle);
+        logTimes();
+    }
 }
 
 // The photo ends with Refused.
@@ -191,6 +228,7 @@ void afterEnter()
 {
     if (writing || !answered)
         return;
+    noteAnswered();
     if (answer != lumix::SHUTTER_ANSWER_OK) {
         char what[40];
         snprintf(what, sizeof(what), "the camera answered 0x%02x to", answer);
@@ -210,6 +248,8 @@ void onWritten(uint16_t status)
         failAtStep(what);
         return;
     }
+    if (step == Step::Down || step == Step::Up || step == Step::Leave)
+        noteAnswered();
     switch (step) {
     case Step::EnableAnswers:
         if (status != BLE_GATT_STATUS_SUCCESS)
@@ -229,12 +269,13 @@ void onWritten(uint16_t status)
     case Step::Up:
         logger::transient("shutter: the camera took it");
         finishWith(Outcome::Taken);
-        leave();
+        enter(Step::Settling);
         return;
     case Step::Leave:
         if (status != BLE_GATT_STATUS_SUCCESS)
             logger::transient("shutter: leaving refused (GATT 0x%04x)", status);
         enter(Step::Idle);
+        logTimes();
         return;
     default:
         return;
@@ -259,6 +300,7 @@ void reset()
     step = Step::Idle;
     writing = answered = entered = false;
     wanted = false;
+    timesCount = 0;
 }
 
 void connectionStarted(camera_link::ShutterPlace newPlace)
@@ -281,7 +323,11 @@ void connectionEnded()
 
 void request()
 {
-    wanted = true; // one that runs already is the same photo
+    if (wanted || step != Step::Idle) {
+        logger::line("shutter: ignored - the last photo is not over");
+        return;
+    }
+    wanted = true;
 }
 
 void refuse(const char *why)
@@ -306,8 +352,10 @@ Status poll(uint32_t now)
         failAtStep("the camera does not answer");
     } else if (step == Step::Held && now - stepStart >= DOWN_MS) {
         sendCommand(lumix::SHUTTER_UP, Step::Up);
+    } else if (step == Step::Settling && now - stepStart >= LEAVE_AFTER_MS) {
+        leave();
     }
-    if (step == Step::Idle)
+    if (step == Step::Idle || step == Step::Held || step == Step::Settling) // no request under way: locations may go
         return Status::Free;
     return overdue(now) ? Status::NoAnswer : Status::Busy;
 }
@@ -361,6 +409,7 @@ const char *waitingFor()
     case Step::Held:
         return "04";
     case Step::Up:
+    case Step::Settling:
         return "05";
     case Step::Leave:
         return "03";
