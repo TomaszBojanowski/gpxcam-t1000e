@@ -17,13 +17,14 @@ constexpr uint32_t ANSWER_TIMEOUT_MS = 2000;
 // with the camera's autofocus).
 constexpr uint32_t DOWN_MS = 100;
 
-// Whether this camera has the shutter service, in this connection.
+// Whether this camera has the shutter, in this connection.
 enum class Found : uint8_t { Unknown, No, Yes };
 
 // The steps of a photo, in order after finding the service; Leave after the last one.
 enum class Step : uint8_t { Idle, Service, Characteristics, Descriptors, EnableAnswers, EnterFirst, EnterSecond,
                             Down, Held, Up, Leave };
 
+camera_link::ShutterPlace place = camera_link::ShutterPlace::Newer; // of the connection
 Found found = Found::Unknown;
 uint16_t commandHandle = 0; // writable with response
 uint16_t answerHandle = 0;  // notifies
@@ -80,10 +81,18 @@ void fail(const char *why)
     leave();
 }
 
+// The same, and which command: what happened, then the step.
+void failAtStep(const char *what)
+{
+    char why[56];
+    snprintf(why, sizeof(why), "%s %s", what, shutter::waitingFor());
+    fail(why);
+}
+
 void sendCommand(uint8_t command, Step next)
 {
     if (!writeCommand(command, next))
-        fail("the SoftDevice refused the write");
+        failAtStep("the SoftDevice refused");
 }
 
 void notOnThisCamera(const char *why)
@@ -103,7 +112,7 @@ void ready()
 void findService()
 {
     enter(Step::Service);
-    if (!camera_link::findShutterService())
+    if (!camera_link::findShutterService(place))
         notOnThisCamera("search refused by the SoftDevice");
 }
 
@@ -125,7 +134,7 @@ void searchDescriptors(uint16_t from)
 
 void findCharacteristics(uint16_t from)
 {
-    if (!camera_link::findShutterCharacteristics(from, serviceEnd))
+    if (!camera_link::findShutterCharacteristics(place, from, serviceEnd))
         notOnThisCamera("characteristic search refused by the SoftDevice");
 }
 
@@ -183,9 +192,9 @@ void afterEnter()
     if (writing || !answered)
         return;
     if (answer != lumix::SHUTTER_ANSWER_OK) {
-        char why[48];
-        snprintf(why, sizeof(why), "the camera answered 0x%02x", answer);
-        fail(why);
+        char what[40];
+        snprintf(what, sizeof(what), "the camera answered 0x%02x to", answer);
+        failAtStep(what);
     } else if (step == Step::EnterFirst) {
         sendCommand(lumix::SHUTTER_ENTER_SECOND, Step::EnterSecond);
     } else {
@@ -196,9 +205,9 @@ void afterEnter()
 void onWritten(uint16_t status)
 {
     if (status != BLE_GATT_STATUS_SUCCESS && step != Step::EnableAnswers && step != Step::Leave) {
-        char why[48];
-        snprintf(why, sizeof(why), "refused (GATT 0x%04x)", status);
-        fail(why);
+        char what[32];
+        snprintf(what, sizeof(what), "refused (GATT 0x%04x) at", status);
+        failAtStep(what);
         return;
     }
     switch (step) {
@@ -243,7 +252,7 @@ bool overdue(uint32_t now)
 
 namespace shutter {
 
-void connectionStarted()
+void reset()
 {
     found = Found::Unknown;
     commandHandle = answerHandle = serviceEnd = 0;
@@ -252,13 +261,22 @@ void connectionStarted()
     wanted = false;
 }
 
+void connectionStarted(camera_link::ShutterPlace newPlace)
+{
+    reset();
+    place = newPlace;
+}
+
 void connectionEnded()
 {
     if (wanted) {
-        logger::line("shutter: refused - the connection ended");
+        if (step == Step::Idle)
+            logger::line("shutter: refused - the connection ended");
+        else
+            logger::line("shutter: refused - the connection ended at %s", shutter::waitingFor());
         outcome = Outcome::Refused;
     }
-    connectionStarted();
+    reset();
 }
 
 void request()
@@ -279,11 +297,13 @@ Status poll(uint32_t now)
             findService();
         else if (found == Found::Yes)
             sendCommand(lumix::SHUTTER_ENTER_FIRST, Step::EnterFirst);
-        else
-            fail("not on this camera");
+        else {
+            logger::line("shutter: not supported by this camera");
+            finishWith(Outcome::Refused);
+        }
     } else if ((step == Step::EnterFirst || step == Step::EnterSecond) && !writing &&
                now - stepStart >= ANSWER_TIMEOUT_MS) {
-        fail("the camera does not answer");
+        failAtStep("the camera does not answer");
     } else if (step == Step::Held && now - stepStart >= DOWN_MS) {
         sendCommand(lumix::SHUTTER_UP, Step::Up);
     }
@@ -327,6 +347,25 @@ bool handle(const camera_link::Event &event)
         return true;
     default:
         return false;
+    }
+}
+
+const char *waitingFor()
+{
+    switch (step) {
+    case Step::EnterFirst:
+        return "01";
+    case Step::EnterSecond:
+        return "02";
+    case Step::Down:
+    case Step::Held:
+        return "04";
+    case Step::Up:
+        return "05";
+    case Step::Leave:
+        return "03";
+    default:
+        return "the search";
     }
 }
 

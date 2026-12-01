@@ -331,7 +331,7 @@ bool earlyEndStopped()
 
 void enterConnected()
 {
-    shutter::connectionStarted();
+    shutter::connectionStarted(olderLink ? camera_link::ShutterPlace::Older : camera_link::ShutterPlace::Newer);
     sentBefore = false;
     cameraAsked = false;
     writePending = false;
@@ -562,9 +562,12 @@ void connected(uint32_t now)
     switch (shutter::poll(now)) {
     case shutter::Status::Busy:
         return;
-    case shutter::Status::NoAnswer:
-        connectionFailed("shutter: no answer in time");
+    case shutter::Status::NoAnswer: {
+        char why[48];
+        snprintf(why, sizeof(why), "shutter: no answer to %s in time", shutter::waitingFor());
+        connectionFailed(why);
         return;
+    }
     case shutter::Status::Free:
         break;
     }

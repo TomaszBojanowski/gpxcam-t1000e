@@ -132,7 +132,12 @@ bool answers(Request request, uint16_t handle, bool *accepted, bool command = fa
         endConnection(camera.disconnectReason);
         return false;
     }
-    return !matches(camera.silent, request, handle);
+    if (matches(camera.silent, request, handle)) {
+        if (camera.silent.skip == 0)
+            return false;
+        camera.silent.skip--;
+    }
+    return true;
 }
 
 uint16_t status(Request request, uint16_t handle)
@@ -332,6 +337,31 @@ void dropUnsentAnswers()
         events.pop_back();
 }
 
+uint16_t shutterCommandHandle()
+{
+    return camera.dialect == Dialect::Newer ? NEWER_SHUTTER_COMMAND : SHUTTER_COMMAND;
+}
+
+uint16_t shutterAnswerHandle()
+{
+    return camera.dialect == Dialect::Newer ? NEWER_SHUTTER_ANSWER : SHUTTER_ANSWER;
+}
+
+uint16_t shutterCccdHandle()
+{
+    return camera.dialect == Dialect::Newer ? NEWER_SHUTTER_ANSWER_CCCD : SHUTTER_ANSWER_CCCD;
+}
+
+uint16_t shutterLateCccdHandle()
+{
+    return camera.dialect == Dialect::Newer ? NEWER_SHUTTER_LATE_CCCD : SHUTTER_LATE_CCCD;
+}
+
+const char *shutterServiceAsked()
+{
+    return camera.dialect == Dialect::Newer ? "newer shutter service" : "shutter service";
+}
+
 // What the camera does with a command of the shutter: the enter commands get an answer, the others none
 // (docs/PROTOCOL.md). Without its CCCD the camera that needs one answers nothing.
 void shutterCommand(uint8_t command)
@@ -342,7 +372,7 @@ void shutterCommand(uint8_t command)
         return;
     const uint8_t answer = camera.shutterAnswers[command == lumix::SHUTTER_ENTER_FIRST ? 0 : 1];
     if (answer != 0xFF)
-        notify(SHUTTER_ANSWER, answer);
+        notify(shutterAnswerHandle(), answer);
 }
 
 void endConnection(uint8_t reason)
@@ -515,37 +545,44 @@ bool findOlderCharacteristics(uint16_t startHandle, uint16_t)
     return accepted;
 }
 
-bool findShutterService()
+bool findShutterService(ShutterPlace place)
 {
-    fake::ask("shutter service");
+    const bool newer = place == ShutterPlace::Newer;
+    fake::ask(newer ? "newer shutter service" : "shutter service");
     bool accepted = false;
     if (fake::answers(Request::ShutterService, 0, &accepted)) {
         if (fake::matches(fake::camera.refuse, Request::ShutterService, 0)) {
             fake::queue(fake::made(EventType::ServiceFound, fake::camera.refuseStatus));
-        } else if (!fake::camera.shutter) {
+        } else if (newer ? fake::camera.dialect != fake::Dialect::Newer : !fake::camera.shutter) {
             fake::queue(fake::made(EventType::ServiceFound, BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND));
         } else {
             Event event = fake::made(EventType::ServiceFound);
-            event.service = {true, fake::SHUTTER_SERVICE,
-                             fake::camera.shutterEnd != 0 ? fake::camera.shutterEnd : fake::SHUTTER_SERVICE_END};
+            const uint16_t end = fake::camera.shutterEnd != 0 ? fake::camera.shutterEnd
+                                 : newer                  ? fake::SERVICE_END
+                                                          : fake::SHUTTER_SERVICE_END;
+            event.service = {true, newer ? fake::SERVICE_START : fake::SHUTTER_SERVICE, end};
             fake::queue(event);
         }
     }
     return accepted;
 }
 
-bool findShutterCharacteristics(uint16_t startHandle, uint16_t)
+bool findShutterCharacteristics(ShutterPlace place, uint16_t startHandle, uint16_t)
 {
+    const bool newer = place == ShutterPlace::Newer;
     fake::ask("shutter characteristics");
     bool accepted = false;
     if (fake::answers(Request::ShutterCharacteristics, 0, &accepted)) {
         Event event = fake::made(EventType::CharacteristicsFound);
         const FoundShutterCharacteristic all[] = {
-            {SHUTTER_COMMAND, fake::camera.shutterCommandProperties, fake::SHUTTER_COMMAND},
-            {SHUTTER_ANSWER, fake::camera.shutterAnswerProperties, fake::SHUTTER_ANSWER}};
+            {SHUTTER_COMMAND, fake::camera.shutterCommandProperties, fake::shutterCommandHandle()},
+            {SHUTTER_ANSWER, fake::camera.shutterAnswerProperties, fake::shutterAnswerHandle()}};
         event.characteristics.lastHandle = fake::camera.shutterEnd != 0 ? fake::camera.shutterEnd
+                                           : newer                      ? fake::SERVICE_END
                                                                         : fake::SHUTTER_SERVICE_END;
         for (const FoundShutterCharacteristic &entry : all) {
+            if (newer && !fake::camera.newerShutter)
+                continue;
             if (!fake::camera.shutterInParts || (entry.valueHandle >= startHandle && event.characteristics.shutterCount == 0)) {
                 event.characteristics.shutterList[event.characteristics.shutterCount++] = entry;
                 if (fake::camera.shutterInParts)
@@ -568,7 +605,7 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
     if (fake::answers(Request::Descriptors, startHandle, &accepted)) {
         Event event = fake::made(EventType::DescriptorsFound);
         event.descriptors.lastHandle = startHandle;
-        if (startHandle == fake::SHUTTER_ANSWER_CCCD) { // the shutter's answers
+        if (startHandle == fake::shutterCccdHandle()) { // the shutter's answers
             if (fake::camera.shutterCccdLate)
                 ; // another descriptor first
             else if (fake::camera.shutterNeedsCccd)
@@ -578,7 +615,7 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
             fake::queue(event);
             return accepted;
         }
-        if (startHandle == fake::SHUTTER_LATE_CCCD && fake::camera.shutterCccdLate) {
+        if (startHandle == fake::shutterLateCccdHandle() && fake::camera.shutterCccdLate) {
             event.descriptors.cccdHandle = startHandle;
             fake::queue(event);
             return accepted;
@@ -663,10 +700,11 @@ bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withRespo
     if (answered) {
         fake::writtenData[handle] = std::vector<uint8_t>(data, data + length);
         const uint16_t status = withResponse ? fake::status(Request::Write, handle) : BLE_GATT_STATUS_SUCCESS;
-        const uint16_t cccd = fake::camera.shutterCccdLate ? fake::SHUTTER_LATE_CCCD : fake::SHUTTER_ANSWER_CCCD;
+        const uint16_t cccd = fake::camera.shutterCccdLate ? fake::shutterLateCccdHandle() : fake::shutterCccdHandle();
         if (handle == cccd && status == BLE_GATT_STATUS_SUCCESS)
             fake::shutterEnabled = length == 2 && data[0] == 0x01 && data[1] == 0x00;
-        const bool shutterWrite = handle == fake::SHUTTER_COMMAND && status == BLE_GATT_STATUS_SUCCESS && length == 1;
+        const bool shutterWrite =
+            handle == fake::shutterCommandHandle() && status == BLE_GATT_STATUS_SUCCESS && length == 1;
         if (shutterWrite && fake::camera.shutterAnswerFirst)
             fake::shutterCommand(data[0]);
         fake::queue(fake::made(EventType::WriteDone, status));

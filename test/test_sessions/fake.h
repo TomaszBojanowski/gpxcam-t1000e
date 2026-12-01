@@ -138,7 +138,7 @@ struct Trigger {
 struct Camera {
     Dialect dialect = Dialect::Newer; // a newer camera has the older characteristics too (as the S5II)
     Answer answer = Answer::Connects;
-    Trigger silent;       // gets no answer: its step times out
+    Trigger silent;       // gets no answer (the first `skip` do): its step times out
     Trigger disconnectAt; // the camera ends the connection on it, with disconnectReason
     uint8_t disconnectReason = 0x13;
     Trigger refuse; // a refused Write, Read or Service search, with refuseStatus
@@ -157,7 +157,8 @@ struct Camera {
     Descriptors descriptors = Descriptors::NoCccd;
     // The shutter (docs/PROTOCOL.md): whether the camera has its service; what it answers on it to the two
     // enter commands (0xFF: nothing), and whether it has a CCCD after it, without which it does not answer.
-    bool shutter = true;
+    bool shutter = true;      // older dialect's
+    bool newerShutter = true; // newer dialect's, in its service
     uint8_t shutterAnswers[2] = {lumix::SHUTTER_ANSWER_OK, lumix::SHUTTER_ANSWER_OK};
     bool shutterNeedsCccd = false;
     bool shutterCccdLate = false;        // the CCCD comes with the second descriptor answer
@@ -217,6 +218,18 @@ constexpr uint16_t SHUTTER_ANSWER = 0x0064;
 constexpr uint16_t SHUTTER_ANSWER_CCCD = 0x0065;
 constexpr uint16_t SHUTTER_SERVICE_END = 0x0066;
 constexpr uint16_t SHUTTER_LATE_CCCD = 0x0066; // shutterCccdLate
+// The newer dialect's, in its own service: the same characteristics, at other handles.
+constexpr uint16_t NEWER_SHUTTER_COMMAND = 0x0026;
+constexpr uint16_t NEWER_SHUTTER_ANSWER = 0x0028;
+constexpr uint16_t NEWER_SHUTTER_ANSWER_CCCD = 0x0029;
+constexpr uint16_t NEWER_SHUTTER_LATE_CCCD = 0x002A;
+// The handles of the shutter in the dialect the test camera speaks.
+uint16_t shutterCommandHandle();
+uint16_t shutterAnswerHandle();
+uint16_t shutterCccdHandle();
+uint16_t shutterLateCccdHandle();
+// "shutter service" or "newer shutter service": what findShutterService() asked for.
+const char *shutterServiceAsked();
 
 // The steps of an introduction after connecting, each started by its request: the camera can stay silent,
 // disconnect or refuse at it.

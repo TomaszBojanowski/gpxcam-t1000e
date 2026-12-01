@@ -3,6 +3,7 @@
 #include <unity.h>
 
 #include <ble_hci.h>
+#include <string>
 
 #include "fake.h"
 #include "link_control.h"
@@ -12,6 +13,13 @@
 using shutter::Outcome;
 
 namespace {
+
+std::string asked(const char *request, uint16_t handle)
+{
+    char text[32];
+    snprintf(text, sizeof(text), "%s %04x", request, handle);
+    return text;
+}
 
 bool linkConnected()
 {
@@ -96,19 +104,19 @@ void test_the_first_double_click_of_a_connection_finds_the_shutter()
 {
     connect();
     fake::loop(60000);
-    TEST_ASSERT_EQUAL(0, fake::askedCount("shutter service"));
+    TEST_ASSERT_EQUAL(0, fake::askedCount(fake::shutterServiceAsked()));
     for (int photo = 0; photo < 2; photo++) {
         link_control::requestShutter();
         TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
         fake::loop(1000);
-        TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service"));
+        TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked()));
     }
     expectWrites({0x01, 0x02, 0x04, 0x05, 0x03, 0x01, 0x02, 0x04, 0x05, 0x03});
     fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
     reconnect();
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(2, fake::askedCount("shutter service"));
+    TEST_ASSERT_EQUAL(2, fake::askedCount(fake::shutterServiceAsked()));
 }
 
 // A camera that answers none of the searches: the connection lasts until a double click asks it.
@@ -118,14 +126,14 @@ void test_a_camera_that_does_not_answer_the_search()
                                        fake::Request::Descriptors}) {
         fake::reset();
         connect();
-        fake::camera.silent = {search, search == fake::Request::Descriptors ? fake::SHUTTER_ANSWER_CCCD : (uint16_t)0};
+        fake::camera.silent = {search, search == fake::Request::Descriptors ? fake::shutterCccdHandle() : (uint16_t)0};
         fake::loop(180000);
         TEST_ASSERT_TRUE(linkConnected());
         TEST_ASSERT_TRUE(fake::askedCount("write 0022") >= 6); // every 25 s
         link_control::requestShutter();
         TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
         TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
-        TEST_ASSERT_TRUE(fake::logged("shutter: no answer in time"));
+        TEST_ASSERT_TRUE(fake::logged("shutter: no answer to the search in time"));
         TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
     }
 }
@@ -143,7 +151,7 @@ void test_a_search_the_softdevice_refuses()
             TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
         }
         TEST_ASSERT_TRUE(fake::logged("search refused by the SoftDevice"));
-        TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service")); // known by then
+        TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked())); // known by then
         TEST_ASSERT_TRUE(linkConnected());
     }
     for (const bool descriptors : {true, false}) {
@@ -151,8 +159,8 @@ void test_a_search_the_softdevice_refuses()
         connect();
         fake::loop(200);
         fake::camera.shutterNeedsCccd = !descriptors;
-        fake::camera.deny = descriptors ? fake::Trigger{fake::Request::Descriptors, fake::SHUTTER_ANSWER_CCCD}
-                                        : fake::Trigger{fake::Request::Write, fake::SHUTTER_ANSWER_CCCD};
+        fake::camera.deny = descriptors ? fake::Trigger{fake::Request::Descriptors, fake::shutterCccdHandle()}
+                                        : fake::Trigger{fake::Request::Write, fake::shutterCccdHandle()};
         link_control::requestShutter();
         if (descriptors)
             TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
@@ -171,7 +179,7 @@ void test_a_failed_service_search_is_not_the_absence_of_the_service()
     TEST_ASSERT_TRUE(fake::logged("the service search failed"));
     TEST_ASSERT_FALSE(fake::logged("no such service"));
     fake::reset();
-    connect();
+    connect(fake::Dialect::Older);
     fake::loop(200);
     fake::camera.shutter = false;
     link_control::requestShutter();
@@ -210,16 +218,16 @@ void test_the_shutters_discovery_in_several_answers()
     fake::camera.shutterNeedsCccd = fake::camera.shutterCccdLate = true;
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(1, fake::askedCount("write 0066"));
-    TEST_ASSERT_EQUAL(1, fake::askedCount("descriptors 0066"));
+    TEST_ASSERT_EQUAL(1, fake::askedCount(asked("write", fake::shutterLateCccdHandle()).c_str()));
+    TEST_ASSERT_EQUAL(1, fake::askedCount(asked("descriptors", fake::shutterLateCccdHandle()).c_str()));
 
     fake::reset();
     connect();
     fake::loop(200);
-    fake::camera.shutterEnd = fake::SHUTTER_ANSWER; // nothing after the answer's value
+    fake::camera.shutterEnd = fake::shutterAnswerHandle(); // nothing after the answer's value
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(0, fake::askedCount("descriptors 0065"));
+    TEST_ASSERT_EQUAL(0, fake::askedCount(asked("descriptors", fake::shutterCccdHandle()).c_str()));
 }
 
 void test_refused_writes_that_do_not_end_the_photo()
@@ -227,7 +235,7 @@ void test_refused_writes_that_do_not_end_the_photo()
     connect();
     fake::loop(200);
     fake::camera.shutterNeedsCccd = true;
-    fake::camera.refuse = {fake::Request::Write, fake::SHUTTER_ANSWER_CCCD};
+    fake::camera.refuse = {fake::Request::Write, fake::shutterCccdHandle()};
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused); // this camera answers only when its CCCD is written
     TEST_ASSERT_TRUE(fake::logged("shutter: answers not enabled (GATT 0x"));
@@ -235,7 +243,7 @@ void test_refused_writes_that_do_not_end_the_photo()
     fake::reset();
     connect();
     fake::loop(200);
-    fake::camera.refuse = {fake::Request::Write, fake::SHUTTER_COMMAND, 4}; // the leave
+    fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle(), 4}; // the leave
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
     fake::loop(1000);
@@ -250,12 +258,13 @@ void test_the_card_leaves_only_what_it_entered()
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
     fake::loop(1000);
-    const int writes = fake::askedCount("write 0062");
-    fake::camera.refuse = {fake::Request::Write, fake::SHUTTER_COMMAND};
+    const int writes = fake::askedCount(asked("write", fake::shutterCommandHandle()).c_str());
+    fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle()};
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
     fake::loop(1000);
-    TEST_ASSERT_EQUAL(writes + 1, fake::askedCount("write 0062")); // the enter, and no leave
+    // the enter, and no leave
+    TEST_ASSERT_EQUAL(writes + 1, fake::askedCount(asked("write", fake::shutterCommandHandle()).c_str()));
     fake::camera.refuse = {};
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
@@ -275,7 +284,7 @@ void test_an_answer_before_the_write_response_and_an_empty_one()
     fake::shutterWrites.clear();
     link_control::requestShutter();
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::shutterWrites.size() == 1; }, 2000));
-    fake::notify(fake::SHUTTER_ANSWER, std::vector<uint8_t>{});
+    fake::notify(fake::shutterAnswerHandle(), std::vector<uint8_t>{});
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
     TEST_ASSERT_TRUE(fake::logged("the camera answered 0xff"));
 }
@@ -314,19 +323,125 @@ void test_link_off_ends_the_photo()
     }
 }
 
-void test_a_camera_without_the_shutter_service_refuses()
+// In both dialects: the newer one's characteristics missing from its service, the older one's service missing. Neither
+// looks for the other's.
+void test_a_camera_without_the_shutter_is_not_supported()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::Older, fake::Dialect::OlderPlain}) {
+        fake::reset();
+        connect(dialect);
+        fake::camera.newerShutter = fake::camera.shutter = false;
+        fake::loop(50);
+        for (int photo = 0; photo < 2; photo++) {
+            link_control::requestShutter();
+            TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
+        }
+        TEST_ASSERT_TRUE(fake::shutterWrites.empty());
+        TEST_ASSERT_EQUAL(2, fake::loggedCount("shutter: not supported by this camera"));
+        TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked()));
+        TEST_ASSERT_EQUAL(0, fake::askedCount(dialect == fake::Dialect::Newer ? "shutter service"
+                                                                                : "newer shutter service"));
+        fake::loop(2000);
+        TEST_ASSERT_TRUE(linkConnected());
+    }
+}
+
+// The newer dialect does not use the older one's service, although the S5II has it.
+void test_each_dialect_uses_its_own_shutter()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::Older}) {
+        fake::reset();
+        connect(dialect);
+        fake::loop(200);
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1000);
+        expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
+        TEST_ASSERT_EQUAL(1, fake::askedCount(fake::shutterServiceAsked()));
+        TEST_ASSERT_EQUAL(0, fake::askedCount(dialect == fake::Dialect::Newer ? "shutter service"
+                                                                                : "newer shutter service"));
+        TEST_ASSERT_TRUE(fake::askedCount(asked("write", fake::shutterCommandHandle()).c_str()) >= 5);
+    }
+}
+
+// The refusal names the command the camera left unanswered or refused.
+void test_the_refusal_names_the_command()
+{
+    struct Case {
+        const char *text;
+        fake::Trigger refuse;
+        fake::Trigger deny;
+        bool silent;
+        uint8_t answers[2];
+    };
+    const fake::Trigger none = {};
+    const uint16_t any = 0;
+    const Case cases[] = {
+        {"the camera does not answer 01", none, none, false, {0xFF, lumix::SHUTTER_ANSWER_OK}},
+        {"the camera does not answer 02", none, none, false, {lumix::SHUTTER_ANSWER_OK, 0xFF}},
+        {"the camera answered 0x03 to 01", none, none, false, {0x03, lumix::SHUTTER_ANSWER_OK}},
+        {"the camera answered 0x02 to 02", none, none, false, {lumix::SHUTTER_ANSWER_OK, 0x02}},
+        {"refused (GATT 0x", {fake::Request::Write, any, 0}, none, false, {0, 0}},
+        {" at 02", {fake::Request::Write, any, 1}, none, false, {0, 0}},
+        {" at 04", {fake::Request::Write, any, 2}, none, false, {0, 0}},
+        {" at 05", {fake::Request::Write, any, 3}, none, false, {0, 0}},
+        {"the SoftDevice refused 04", none, {fake::Request::Write, any, 2}, false, {0, 0}},
+    };
+    for (const Case &one : cases) {
+        fake::reset();
+        connect();
+        fake::loop(200);
+        link_control::requestShutter(); // finds the shutter before anything goes wrong
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1000);
+        fake::clearLog();
+        if (one.answers[0] != 0 || one.answers[1] != 0) {
+            fake::camera.shutterAnswers[0] = one.answers[0];
+            fake::camera.shutterAnswers[1] = one.answers[1];
+        }
+        fake::camera.refuse = one.refuse.request == fake::Request::None ? fake::Trigger{}
+                                                                         : fake::Trigger{one.refuse.request,
+                                                                                         fake::shutterCommandHandle(),
+                                                                                         one.refuse.skip};
+        fake::camera.deny = one.deny.request == fake::Request::None ? fake::Trigger{}
+                                                                     : fake::Trigger{one.deny.request,
+                                                                                     fake::shutterCommandHandle(),
+                                                                                     one.deny.skip};
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE_MESSAGE(waitForOutcome() == Outcome::Refused, one.text);
+        TEST_ASSERT_TRUE_MESSAGE(fake::logged(one.text), one.text);
+    }
+}
+
+// The write response that never comes names the command too; a connection that ends says how far it came.
+void test_the_end_of_the_connection_names_the_command()
 {
     connect();
-    fake::camera.shutter = false;
+    fake::loop(200);
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(1000);
+    fake::camera.silent = {fake::Request::Write, fake::shutterCommandHandle(), 2}; // the down
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
+    TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
+    TEST_ASSERT_TRUE(fake::logged("shutter: no answer to 04 in time"));
+
+    fake::reset();
+    connect();
+    fake::loop(200);
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(1000);
+    fake::camera.shutterAnswers[0] = 0xFF;
+    const size_t writes = fake::shutterWrites.size();
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::shutterWrites.size() >= 6; }, 5000));
+    TEST_ASSERT_TRUE(fake::shutterWrites.size() > writes);
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
     fake::loop(50);
-    link_control::requestShutter();
-    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
-    link_control::requestShutter();
-    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
-    TEST_ASSERT_TRUE(fake::shutterWrites.empty());
-    TEST_ASSERT_TRUE(fake::logged("shutter: refused - not on this camera"));
-    fake::loop(2000);
-    TEST_ASSERT_TRUE(linkConnected());
+    TEST_ASSERT_TRUE(fake::logged("shutter: refused - the connection ended at 01"));
+    TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
 }
 
 void test_a_refused_enter_is_a_refusal()
@@ -366,7 +481,7 @@ void test_a_refused_shutter_press_ends_the_photo()
 {
     connect();
     fake::loop(200);
-    fake::camera.refuse = {fake::Request::Write, fake::SHUTTER_COMMAND, 2}; // 01 and 02 go, 04 does not
+    fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle(), 2}; // 01 and 02 go, 04 does not
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
     expectWrites({0x01, 0x02});
@@ -378,11 +493,11 @@ void test_a_camera_that_stops_answering_ends_the_connection()
 {
     connect();
     fake::loop(200);
-    fake::camera.silent = {fake::Request::Write, fake::SHUTTER_COMMAND}; // no answer to any write of it
+    fake::camera.silent = {fake::Request::Write, fake::shutterCommandHandle()}; // no answer to any write of it
     link_control::requestShutter();
     TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
     TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
-    TEST_ASSERT_TRUE(fake::logged("shutter: no answer in time"));
+    TEST_ASSERT_TRUE(fake::logged("shutter: no answer to 01 in time"));
 }
 
 // A disconnect after each number of writes: refused, the next connection starts over, a new photo works.
@@ -425,8 +540,8 @@ void test_answers_are_enabled_when_the_camera_asks_for_that()
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(1, fake::askedCount("write 0065"));
-    const std::vector<uint8_t> value = fake::written(fake::SHUTTER_ANSWER_CCCD);
+    TEST_ASSERT_EQUAL(1, fake::askedCount(asked("write", fake::shutterCccdHandle()).c_str()));
+    const std::vector<uint8_t> value = fake::written(fake::shutterCccdHandle());
     TEST_ASSERT_EQUAL(2, value.size());
     TEST_ASSERT_EQUAL_HEX8(0x01, value[0]);
 
@@ -436,20 +551,20 @@ void test_answers_are_enabled_when_the_camera_asks_for_that()
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(0, fake::askedCount("write 0065"));
+    TEST_ASSERT_EQUAL(0, fake::askedCount(asked("write", fake::shutterCccdHandle()).c_str()));
 }
 
 void test_a_write_the_softdevice_refuses_ends_the_photo()
 {
     connect();
     fake::loop(200);
-    fake::camera.deny = {fake::Request::Write, fake::SHUTTER_COMMAND}; // the first enter already
+    fake::camera.deny = {fake::Request::Write, fake::shutterCommandHandle()}; // the first enter already
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
     TEST_ASSERT_TRUE(fake::shutterWrites.empty());
     TEST_ASSERT_TRUE(linkConnected());
 
-    fake::camera.deny = {fake::Request::Write, fake::SHUTTER_COMMAND, 4}; // the leave after the photo
+    fake::camera.deny = {fake::Request::Write, fake::shutterCommandHandle(), 4}; // the leave after the photo
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
     expectWrites({0x01, 0x02, 0x04, 0x05});
@@ -495,7 +610,10 @@ void runShutterTests()
     RUN_TEST(test_an_answer_before_the_write_response_and_an_empty_one);
     RUN_TEST(test_the_camera_has_two_seconds_to_answer_the_enter);
     RUN_TEST(test_link_off_ends_the_photo);
-    RUN_TEST(test_a_camera_without_the_shutter_service_refuses);
+    RUN_TEST(test_a_camera_without_the_shutter_is_not_supported);
+    RUN_TEST(test_each_dialect_uses_its_own_shutter);
+    RUN_TEST(test_the_refusal_names_the_command);
+    RUN_TEST(test_the_end_of_the_connection_names_the_command);
     RUN_TEST(test_a_refused_enter_is_a_refusal);
     RUN_TEST(test_a_refused_second_enter_is_a_refusal);
     RUN_TEST(test_a_camera_that_does_not_answer_the_enter);
