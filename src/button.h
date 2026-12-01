@@ -22,7 +22,7 @@ constexpr uint32_t LONG_PRESS_MS = 3000;
 // short press ended and is held for LONG_PRESS_MS.
 constexpr uint32_t CLICK_HOLD_GAP_MS = 500;
 
-// Double click (the remote shutter): such a press that ends within this, while a longer hold
+// Double click (the shutter): such a press that ends within this, while a longer hold
 // stays what it is (ClickHold, or a short press).
 constexpr uint32_t DOUBLE_CLICK_MAX_MS = 1000;
 
@@ -32,7 +32,7 @@ void begin();
 
 // Call from loop(). Returns at most one event per call: ShortPress on release
 // before LONG_PRESS_MS, or DoubleClick instead when the press began within CLICK_HOLD_GAP_MS
-// after a short press (one of it, not a double click) and lasted at most DOUBLE_CLICK_MAX_MS;
+// after a short press (not the second one of a double click) and lasted at most DOUBLE_CLICK_MAX_MS;
 // once the hold reaches LONG_PRESS_MS, ClickHold if the press began within CLICK_HOLD_GAP_MS
 // after a short press, otherwise LongPress (the release that follows is not reported).
 Event poll();

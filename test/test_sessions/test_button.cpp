@@ -132,6 +132,31 @@ void test_a_third_press_starts_over()
     expectTypes({Type::ShortPress, Type::DoubleClick, Type::ShortPress});
 }
 
+// Pairing works after any number of clicks, as without the double click.
+void test_click_click_and_hold_is_pairing()
+{
+    start();
+    press(150);
+    wait(200);
+    press(150); // the double click
+    wait(200);
+    press(4000);
+    wait(1000);
+    expectTypes({Type::ShortPress, Type::DoubleClick, Type::ClickHold});
+}
+
+// Four quick presses: two double clicks, the third one no part of the first.
+void test_four_quick_presses_are_two_double_clicks()
+{
+    start();
+    for (int i = 0; i < 4; i++) {
+        press(150);
+        wait(200);
+    }
+    wait(1000);
+    expectTypes({Type::ShortPress, Type::DoubleClick, Type::ShortPress, Type::DoubleClick});
+}
+
 void test_bounces_do_not_count()
 {
     start();
@@ -151,5 +176,7 @@ void runButtonTests()
     RUN_TEST(test_the_second_press_must_begin_soon_enough);
     RUN_TEST(test_the_second_press_must_be_short);
     RUN_TEST(test_a_third_press_starts_over);
+    RUN_TEST(test_click_click_and_hold_is_pairing);
+    RUN_TEST(test_four_quick_presses_are_two_double_clicks);
     RUN_TEST(test_bounces_do_not_count);
 }
