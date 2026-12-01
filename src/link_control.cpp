@@ -67,6 +67,7 @@ int32_t lastLongitudeE7 = 0;
 bool cameraAsked = false;
 bool writePending = false;
 uint32_t writeStartMs = 0;
+bool lastRefused = false; // the camera refused the last location: the next one waits for the period
 int32_t pendingLatitudeE7 = 0;
 int32_t pendingLongitudeE7 = 0;
 link_policy::Send pendingReason = link_policy::Send::No;
@@ -75,6 +76,10 @@ bool waitingForTimeLogged = false; // "waiting for GPS time" said once per searc
 bool weakSignalLogged = false;     // "too weak" said once per search
 uint32_t lastScanStartMs = 0;      // retries of a scan that failed to (re)start
 constexpr uint32_t SCAN_RETRY_MS = 10000;
+// How long the search waits for the last connection to close: past its supervision timeout, 5 s (camera_link.cpp).
+// Then connecting goes on, which closes it (camera_connection::start()).
+constexpr uint32_t CLOSE_WAIT_MS = 6000;
+bool closeWaitLogged = false; // "waiting for the last connection" said once per search
 
 // The paired camera as the scan last saw it (kept when the camera list forgets it) and the
 // search mode that follows from it.
@@ -123,6 +128,7 @@ void startSearch()
         bluetooth::scanOn(bluetooth::LogTo::SerialOnly); // one per connection attempt: kept out of the history
     waitingForTimeLogged = false;
     weakSignalLogged = false;
+    closeWaitLogged = false;
     enter(Phase::Searching);
 }
 
@@ -325,6 +331,7 @@ void enterConnected()
     sentBefore = false;
     cameraAsked = false;
     writePending = false;
+    lastRefused = false;
     noFixLogged = false;
     enter(Phase::Connected);
 }
@@ -459,7 +466,8 @@ void onLocationWritten(const camera_link::Event &event)
         rejectedWhileConnected("first location", event.status);
         return;
     }
-    if (event.status != BLE_GATT_STATUS_SUCCESS) {
+    lastRefused = event.status != BLE_GATT_STATUS_SUCCESS;
+    if (lastRefused) {
         failedCount++;
         logger::transient("link: location refused (GATT 0x%04x), answer %lu ms", event.status, (unsigned long)answerMs);
         if (!olderLink)
@@ -483,9 +491,12 @@ void onLocationWritten(const camera_link::Event &event)
     cameraAsked = false; // whatever the reason, the camera has a fresh location
 }
 
-// Sends a location when one is due and there is a fix. The time is this moment.
+// Sends a location when one is due and there is a fix. The time is this moment. After a refused one nothing is due
+// before the period is over, as nothing has been sent that the timing could count from.
 void sendLocationIfDue(uint32_t now)
 {
+    if (lastRefused && now - writeStartMs < timing().periodMs)
+        return;
     int32_t latitudeE7 = 0;
     int32_t longitudeE7 = 0;
     int32_t altitudeDm = 0;
@@ -639,14 +650,19 @@ void search(uint32_t now)
                      link_policy::MIN_RSSI_DBM);
         weakSignalLogged = true;
     }
-    // A pairing that just ended closed its connection; the camera may take seconds to let it go (a tester's S5:
-    // over 2 s), until its supervision timeout at most. Connecting before its end would only find it open.
-    if (camera_link::connected())
-        return;
     for (size_t i = 0; i < camera_list::MAX_CAMERAS; i++) {
         const camera_list::Entry *camera = bluetooth::camera(i);
         if (camera == nullptr || !link_policy::shouldConnect(record, *camera, now))
             continue;
+        // A pairing that just ended closed its connection; the camera may take seconds to let it go (a tester's S5:
+        // over 2 s). Connecting before its end would only find it open.
+        if (camera_link::connected() && now - phaseStart < CLOSE_WAIT_MS) {
+            if (!closeWaitLogged)
+                logger::line("link: waiting for the last connection to close (up to %lu s)",
+                             (unsigned long)(CLOSE_WAIT_MS / 1000));
+            closeWaitLogged = true;
+            return;
+        }
         bluetooth::scanOff(bluetooth::LogTo::SerialOnly); // connecting needs the radio; one per attempt
         logger::transient("link: camera %s is on, %d dBm - connecting", serialText, camera->last.rssi);
         olderLink = pairing_record::isOlderDialect(record);

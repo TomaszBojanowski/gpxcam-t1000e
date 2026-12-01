@@ -61,8 +61,12 @@ void test_pairing_switches_to_the_older_dialect_and_waits_for_the_wifi_step()
 {
     fake::camera.dialect = fake::Dialect::Older;
     fake::camera.knowsCard = false; // until the computer's Wi-Fi step
-    startPairing();
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_PAIRING, -77);
+    pairing::start();
+    TEST_ASSERT_EQUAL(1, fake::pairingSounds);
     TEST_ASSERT_TRUE(fake::loopUntil(waitingForWifi, 30000));
+    TEST_ASSERT_EQUAL(-77, fake::connectedTo.rssi); // the camera that was found
     fake::loop(1000);
     TEST_ASSERT_TRUE(fake::logged("switching to the older dialect"));
     // The newer session ended after its connection had: the older one starts at once.
@@ -199,12 +203,13 @@ void test_an_older_pairing_lists_the_cameras_gatt_once()
     TEST_ASSERT_EQUAL(1, fake::loggedCount("gatt: service 0040 054ac620321411e6ac0d0002a5d5c51b"));
     TEST_ASSERT_TRUE(fake::kept("gatt: 0042 r---- 03e23a31a54c40faa668de9acdc910bb"));
     TEST_ASSERT_TRUE(fake::kept("gatt: 0052 ---n- 37701b8032a711e6bb830002a5d5c51b cccd"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount(" cccd")); // no other characteristic has one
     TEST_ASSERT_TRUE(fake::kept("gatt: 0056 -w--- 8d08a420321311e68aca0002a5d5c51b"));
     TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
     TEST_ASSERT_EQUAL(0, fake::longLines());
 }
 
-// The S5 of the tester in #2 today: neither identifier. The list says what it has before the attempt fails.
+// A camera with neither identifier: the list says what it has before the attempt fails.
 void test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails()
 {
     fake::camera.dialect = fake::Dialect::OlderPlain;
@@ -270,6 +275,150 @@ void test_01_during_the_gatt_list_gets_the_time_at_once_and_the_list_still_ends(
     TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
     TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
     TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 004c")); // the list went on without another time
+}
+
+// So also between the declarations, the second half of the list.
+void test_01_between_the_declarations_gets_the_time_at_once()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.knowsCard = false;
+    fake::answerMs = 200;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("gatt: 0042"); }, 60000));
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN);
+    fake::loop(1000);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 004c"));
+    TEST_ASSERT_FALSE(fake::logged("gatt: 1 service"));
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 004c"));
+}
+
+// The camera took the time: the card is paired, whatever becomes of the rest of the list.
+void startedListAfterTheTime()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("older: time written"); }, 60000));
+    fake::loop(2000);
+    TEST_ASSERT_TRUE(pairing::active());
+}
+
+void test_a_disconnect_in_the_list_after_the_time_takes_the_card()
+{
+    startedListAfterTheTime();
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 1000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: list cut short - the camera disconnected (HCI 0x13)"));
+}
+
+void test_a_list_without_an_answer_after_the_time_takes_the_card()
+{
+    startedListAfterTheTime();
+    fake::camera.silent = {fake::Request::Attributes, 0};
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 10000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: list cut short - no answer in 5 s"));
+}
+
+void test_an_att_timeout_in_the_list_after_the_time_takes_the_card()
+{
+    startedListAfterTheTime();
+    fake::gattTimeout();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 1000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_TRUE(fake::kept("gatt: list cut short - no ATT answer for 30 s"));
+}
+
+// Without an answer to one request of the list the connection is of no more use (ATT: one request at a time). Only
+// its attempt ends; the next one has no list, and the Wi-Fi step done meanwhile counts.
+void test_a_list_without_an_answer_ends_only_its_attempt()
+{
+    for (const fake::Request silent : {fake::Request::Attributes, fake::Request::Read}) {
+        fake::reset();
+        fake::camera.dialect = fake::Dialect::OlderPlain;
+        fake::camera.knowsCard = false;
+        fake::camera.silent = {silent, silent == fake::Request::Read ? fake::OLDER_SERVICE : (uint16_t)0};
+        startOlderPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("gatt: list cut short"); }, 60000));
+        fake::camera.silent = {};
+        fake::camera.knowsCard = true; // the Wi-Fi step is done: the camera knows the card from now on
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+        TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - GATT list: no answer in 5 s"));
+        TEST_ASSERT_FALSE(fake::logged("a session is running"));
+        TEST_ASSERT_EQUAL(1, fake::loggedCount("gatt: list cut short"));
+    }
+}
+
+void test_an_att_timeout_in_the_list_ends_only_its_attempt()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.knowsCard = false;
+    fake::camera.attributeAnswerMs = 1500;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("attributes 0001") == 1; }, 60000));
+    fake::gattTimeout();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 1000));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - no ATT answer for 30 s"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: list cut short - no ATT answer for 30 s"));
+    fake::camera.knowsCard = true;
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, THREE_ATTEMPTS_MS));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+}
+
+// What ends the list of a failed introduction does not become why the attempt failed.
+void test_a_list_that_ends_early_keeps_why_the_attempt_failed()
+{
+    for (const bool attTimeout : {false, true}) {
+        fake::reset();
+        fake::camera.dialect = fake::Dialect::OlderPlain;
+        fake::camera.plainIdentifier = false;
+        fake::camera.silent = {fake::Request::Attributes, 0};
+        startOlderPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("attributes 0001") == 1; }, 60000));
+        if (attTimeout)
+            fake::gattTimeout();
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 10000));
+        TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - identifier: not on this camera"));
+        TEST_ASSERT_TRUE(fake::kept(attTimeout ? "gatt: list cut short - no ATT answer for 30 s"
+                                               : "gatt: list cut short - no answer in 5 s"));
+    }
+}
+
+// The camera sent 01 and then refused the time: the rest of the list still comes, the time is not tried again at
+// every answer, and the refusal is why the attempt failed.
+void test_a_refused_time_goes_on_with_the_paused_list()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    fake::camera.knowsCard = false;
+    fake::camera.refuse = {fake::Request::Write, fake::OLDER_TIME};
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("attributes 0001") == 1; }, 60000));
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN);
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 60000));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - time: refused (GATT"));
+    TEST_ASSERT_TRUE(fake::kept("gatt: 1 service, 9 characteristics"));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 004c"));
+}
+
+// Copy log hides no bytes of a notification, so only its first 8 are logged.
+void test_only_the_first_8_bytes_of_a_notification_are_logged()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.knowsCard = false;
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(waitingForWifi, 30000));
+    fake::loop(1000);
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, {0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a});
+    fake::loop(100);
+    TEST_ASSERT_TRUE(fake::logged("(location notify), 10 bytes: 11 12 13 14 15 16 17 18"));
+    TEST_ASSERT_FALSE(fake::logged("17 18 19"));
 }
 
 // A camera that knows the card sends 01 right after the device name: the time first, the list after it.
@@ -314,6 +463,303 @@ void test_the_link_after_a_pairing_waits_for_the_pairings_connection_to_close()
     }
 }
 
+void test_pairing_without_gps_time_gives_up_after_two_minutes()
+{
+    fake::advertise(lumix::STATE_PAIRING);
+    pairing::start();
+    fake::loop(119000);
+    TEST_ASSERT_TRUE(pairing::active());
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 2000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NoGpsFix);
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
+}
+
+void test_pairing_looks_two_minutes_and_says_when_the_camera_was_not_in_pairing_mode()
+{
+    for (const bool there : {false, true}) {
+        fake::reset();
+        fake::gpsFix = true;
+        if (there)
+            fake::advertise(lumix::STATE_ON);
+        pairing::start();
+        fake::loop(119000);
+        TEST_ASSERT_TRUE(pairing::active());
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 2000));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == (there ? Result::NotInPairingMode : Result::NoCamera));
+        TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
+    }
+    pairing::start(); // the next session starts without that
+    fake::stopAdvertising();
+    fake::loop(40000);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 130000));
+}
+
+// A report older than REPORT_FRESH_MS says nothing about the camera now: it has left pairing mode.
+void test_pairing_connects_only_on_a_fresh_report()
+{
+    fake::advertise(lumix::STATE_PAIRING);
+    pairing::start();
+    fake::loop(100); // no GPS time yet
+    fake::scanning = true; // as a scan that was on before
+    fake::loop(100);
+    fake::stopAdvertising();
+    fake::loop(link_policy::REPORT_FRESH_MS + 500);
+    fake::gpsFix = true;
+    fake::loop(10000);
+    TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
+    fake::advertise(lumix::STATE_PAIRING);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 10000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+}
+
+// Radio: off for the connection; a scan that stops under the search is switched on again, at most every second.
+void test_pairing_keeps_the_scan_for_its_search_only()
+{
+    fake::gpsFix = true;
+    pairing::start();
+    fake::loop(3000);
+    TEST_ASSERT_TRUE(fake::scanning);
+    fake::scanning = false;
+    fake::loop(50);
+    TEST_ASSERT_TRUE(fake::scanning);
+    fake::scanning = false;
+    fake::loop(500);
+    TEST_ASSERT_FALSE(fake::scanning);
+    fake::loop(600);
+    TEST_ASSERT_TRUE(fake::scanning);
+    fake::camera.silent = {fake::Request::Read, 0};
+    fake::advertise(lumix::STATE_PAIRING);
+    fake::loop(500);
+    TEST_ASSERT_TRUE(fake::linkUp());
+    TEST_ASSERT_FALSE(fake::scanning);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fake::SERIAL, fake::connectedTo.camera.serial, lumix::SERIAL_LENGTH);
+}
+
+void test_pairing_that_cannot_be_saved_or_started_says_so()
+{
+    fake::saveOk = false;
+    startPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotSaved);
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    TEST_ASSERT_EQUAL(0, fake::pairedSounds);
+    TEST_ASSERT_FALSE(fake::record.paired);
+    for (bool *const part : {&fake::storeWritable, &fake::storeReady, &fake::bluetoothReady}) {
+        fake::reset();
+        *part = false;
+        startPairing();
+        TEST_ASSERT_FALSE(pairing::active());
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotPossible);
+        TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+        TEST_ASSERT_FALSE(fake::gpsOn);
+        *part = true;
+        startPairing(); // clears the result
+        pairing::stop();
+    }
+}
+
+// A cancelled session: the GPS stays for another try, or not before System OFF; the next session starts afresh.
+void test_pairing_cancelled_keeps_the_gps_only_for_another_try()
+{
+    startPairing();
+    pairing::stop();
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Cancelled);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(600, pairing::gpsHoldSeconds());
+    fake::loop(599000);
+    TEST_ASSERT_EQUAL(1, pairing::gpsHoldSeconds());
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    fake::loop(2000);
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    fake::stopAdvertising();
+    pairing::start();
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::None);
+    pairing::stop(false);
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+}
+
+// 'pair prepare' switches the GPS on for ten minutes; a session takes the hold over, and a GPS that was on for
+// something else stays on after it.
+void test_pairing_prepared_takes_over_the_gps()
+{
+    pairing::prepare();
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(600, pairing::gpsHoldSeconds());
+    fake::loop(300000);
+    TEST_ASSERT_EQUAL(300, pairing::gpsHoldSeconds());
+    pairing::start();
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+    pairing::prepare(); // not during a session
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+    pairing::stop(false);
+    TEST_ASSERT_FALSE(fake::gpsOn); // it was on for the pairing only
+    fake::reset();
+    fake::gpsOn = true;
+    startPairing();
+    pairing::stop(false);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    fake::reset();
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    link_control::start();
+    pairing::prepare(); // the link runs the GPS
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+    fake::reset();
+    pairing::prepare(); // then 'link on': the hold runs out without switching the link's GPS off
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    fake::loop(650000);
+    TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+    TEST_ASSERT_TRUE(fake::gpsOn);
+}
+
+// The link's GPS stays on for the pairing, and the link comes back only if it was on.
+void test_pairing_takes_the_links_gps_over()
+{
+    TEST_ASSERT_FALSE(pairing::keepLinkOff()); // no session
+    fake::gpsFix = true;
+    pairing::start();
+    TEST_ASSERT_FALSE(pairing::keepLinkOff()); // no link to keep off
+    pairing::stop();
+    fake::reset();
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    link_control::start();
+    pairing::start();
+    TEST_ASSERT_EQUAL(0, fake::gpsOffCount);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    pairing::stop();
+    TEST_ASSERT_TRUE(link_control::active());
+    TEST_ASSERT_EQUAL(0, pairing::progress().attempt); // idle
+}
+
+// A camera whose newer-dialect connection does not close in time: an attempt of its own, not the end of the pairing.
+void test_pairing_goes_on_when_the_switch_of_dialect_finds_the_connection_open()
+{
+    fake::camera.dialect = fake::Dialect::Older;
+    fake::camera.closeMs = 8000;
+    startPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 10000));
+    TEST_ASSERT_TRUE(fake::logged("pair: attempt 1/3 failed - an earlier connection was still open - closed now"));
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_EQUAL(pairing_record::DIALECT_OLDER, fake::record.dialect);
+}
+
+// A list request the SoftDevice does not make ends the list, not the pairing.
+void test_a_list_the_softdevice_refuses_does_not_stop_the_pairing()
+{
+    for (const fake::Trigger &trigger : {fake::Trigger{fake::Request::Attributes, 0},
+                                         fake::Trigger{fake::Request::Read, fake::OLDER_SERVICE}}) {
+        fake::reset();
+        fake::camera.dialect = fake::Dialect::OlderPlain;
+        fake::camera.knowsCard = false;
+        fake::camera.deny = trigger;
+        startOlderPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("refused by the SoftDevice"); }, 30000));
+        TEST_ASSERT_TRUE(pairing::active());
+        fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN);
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 5000));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    }
+}
+
+// A list paused in an attempt that then ended is not gone on with in the next one.
+void test_a_paused_list_ends_with_its_attempt()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.attributeAnswerMs = 1500;
+    fake::camera.knowsCard = false;
+    fake::camera.disconnectAt = {fake::Request::Write, fake::OLDER_TIME};
+    startOlderPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("attributes 0001") == 1; }, 60000));
+    fake::notify(fake::OLDER_LOCATION_NOTIFY, lumix::OLDER_KNOWN);
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: attempt 1/3 failed"); }, 10000));
+    fake::camera.disconnectAt = {};
+    fake::camera.knowsCard = true;
+    const int before = fake::loggedCount("gatt:");
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_EQUAL(before, fake::loggedCount("gatt:"));
+}
+
+// A camera without the characteristics of its name and text (in the clear: and the key) pairs all the same.
+void test_pairing_an_older_camera_without_its_name_and_text()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Older, fake::Dialect::OlderPlain}) {
+        fake::reset();
+        fake::camera.dialect = dialect;
+        fake::camera.cameraReads = false;
+        startOlderPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    }
+}
+
+// The scan goes back to how it was before the session.
+void test_pairing_puts_the_scan_back()
+{
+    for (const bool wasOn : {false, true}) {
+        fake::reset();
+        fake::gpsFix = true;
+        fake::scanning = wasOn;
+        pairing::start(); // no camera: cancelled while it searches
+        fake::loop(500);
+        TEST_ASSERT_TRUE(fake::scanning);
+        pairing::stop();
+        TEST_ASSERT_EQUAL(wasOn, fake::scanning);
+        fake::camera.silent = {fake::Request::Read, 0};
+        startPairing(); // cancelled in the connection, the scan off for it
+        fake::loop(500);
+        TEST_ASSERT_FALSE(fake::scanning);
+        pairing::stop();
+        TEST_ASSERT_EQUAL(wasOn, fake::scanning);
+    }
+}
+
+// A quick retry is no attempt, and an attempt that cannot start is one.
+void test_pairing_counts_only_attempts_that_reached_the_camera()
+{
+    fake::camera.answer = fake::Answer::NotEstablished;
+    startPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("pair: quick retry") == 2; }, 10000));
+    fake::camera.answer = fake::Answer::Connects;
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 10000));
+    TEST_ASSERT_EQUAL(0, fake::loggedCount("pair: attempt 2/3"));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    for (const bool older : {false, true}) {
+        fake::reset();
+        fake::camera.answer = fake::Answer::ConnectRefused;
+        if (older)
+            startOlderPairing();
+        else
+            startPairing();
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+        TEST_ASSERT_TRUE(fake::logged("pair: attempt 3/3 failed - connect: refused by the SoftDevice"));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Failed);
+    }
+}
+
+// A connection that does not close holds the link up for a limited time only, and the log says why it waits.
+void test_the_link_after_a_pairing_does_not_wait_forever_for_the_close()
+{
+    fake::camera.dialect = fake::Dialect::OlderPlain;
+    fake::camera.closeMs = 30000;
+    startOlderPairing(); // one connection: 'pair' would close a newer session's first
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 60000));
+    fake::advertise(lumix::STATE_ON);
+    fake::loop(1000);
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("link: waiting for the last connection to close (up to 6 s)"));
+    TEST_ASSERT_FALSE(fake::logged("an earlier connection was still open"));
+    fake::loop(6000);
+    TEST_ASSERT_TRUE(fake::logged("an earlier connection was still open"));
+    fake::loop(60000); // the connection closes meanwhile
+    TEST_ASSERT_TRUE(fake::logged("link: connected to camera"));
+}
+
 void runPairingTests()
 {
     RUN_TEST(test_pairing_pairs_a_newer_camera_and_starts_the_link);
@@ -331,7 +777,31 @@ void runPairingTests()
     RUN_TEST(test_a_disconnect_during_the_gatt_list_keeps_why_the_attempt_failed);
     RUN_TEST(test_three_older_attempts_with_the_gatt_list_of_a_camera_as_large_as_the_s5ii_stay_in_log);
     RUN_TEST(test_01_during_the_gatt_list_gets_the_time_at_once_and_the_list_still_ends);
+    RUN_TEST(test_01_between_the_declarations_gets_the_time_at_once);
+    RUN_TEST(test_a_disconnect_in_the_list_after_the_time_takes_the_card);
+    RUN_TEST(test_a_list_without_an_answer_after_the_time_takes_the_card);
+    RUN_TEST(test_an_att_timeout_in_the_list_after_the_time_takes_the_card);
+    RUN_TEST(test_a_list_without_an_answer_ends_only_its_attempt);
+    RUN_TEST(test_an_att_timeout_in_the_list_ends_only_its_attempt);
+    RUN_TEST(test_a_list_that_ends_early_keeps_why_the_attempt_failed);
+    RUN_TEST(test_a_refused_time_goes_on_with_the_paused_list);
+    RUN_TEST(test_only_the_first_8_bytes_of_a_notification_are_logged);
     RUN_TEST(test_a_camera_that_knows_the_card_gets_the_time_before_the_gatt_list);
     RUN_TEST(test_a_refused_introduction_lists_the_gatt_before_the_attempt_ends);
     RUN_TEST(test_the_link_after_a_pairing_waits_for_the_pairings_connection_to_close);
+    RUN_TEST(test_the_link_after_a_pairing_does_not_wait_forever_for_the_close);
+    RUN_TEST(test_pairing_without_gps_time_gives_up_after_two_minutes);
+    RUN_TEST(test_pairing_looks_two_minutes_and_says_when_the_camera_was_not_in_pairing_mode);
+    RUN_TEST(test_pairing_connects_only_on_a_fresh_report);
+    RUN_TEST(test_pairing_keeps_the_scan_for_its_search_only);
+    RUN_TEST(test_pairing_that_cannot_be_saved_or_started_says_so);
+    RUN_TEST(test_pairing_cancelled_keeps_the_gps_only_for_another_try);
+    RUN_TEST(test_pairing_prepared_takes_over_the_gps);
+    RUN_TEST(test_pairing_puts_the_scan_back);
+    RUN_TEST(test_pairing_takes_the_links_gps_over);
+    RUN_TEST(test_pairing_goes_on_when_the_switch_of_dialect_finds_the_connection_open);
+    RUN_TEST(test_a_list_the_softdevice_refuses_does_not_stop_the_pairing);
+    RUN_TEST(test_a_paused_list_ends_with_its_attempt);
+    RUN_TEST(test_pairing_an_older_camera_without_its_name_and_text);
+    RUN_TEST(test_pairing_counts_only_attempts_that_reached_the_camera);
 }

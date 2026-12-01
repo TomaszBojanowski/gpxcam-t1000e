@@ -30,8 +30,6 @@ constexpr uint32_t TIME_FROM_FIX_MAX_MS = 600000;
 constexpr uint16_t FIRST_HANDLE = 0x0001;
 constexpr uint16_t LAST_HANDLE = 0xFFFF;
 
-// The name the camera shows and the computer registers over Wi-Fi; the same on both channels.
-
 enum class Step { Idle, Connecting, Mtu, Characteristics, Descriptors, Notifications, Key, DeviceId, DeviceName,
                   CameraName, CameraText, ListAttributes, ListDeclarations, WaitKnown, Time, TimeAgain, Done };
 
@@ -280,6 +278,8 @@ uint16_t listResumeFrom = 0; // the next attribute search; 0: the declarations, 
 bool timeWritten = false;    // pairing: the camera has the time, so the list's end accepts the card
 session_end::Reason endAfterListReason = session_end::Reason::Failed;
 char endAfterList[48] = ""; // why the attempt ends once listed; empty: it goes on
+// Of a notification, what goes into the log: Copy log does not hide its bytes.
+constexpr uint8_t LOGGED_NOTIFICATION_BYTES = 8;
 
 // A UUID as ATT sends it (little-endian), in the usual order without dashes: 4 or 32 hex digits.
 void formatUuid(const uint8_t *data, size_t length, char *out, size_t size)
@@ -299,17 +299,26 @@ bool hasCccd(uint16_t valueHandle)
     return false;
 }
 
+// How the list's end ends the attempt too: a failed introduction with why it failed, or a camera that has the
+// time with the card accepted. False when the attempt goes on.
+bool listEndEndsAttempt()
+{
+    if (endAfterList[0] != '\0')
+        endWith(endAfterListReason, "%s", endAfterList);
+    else if (timeWritten)
+        accept();
+    else
+        return false;
+    return true;
+}
+
 void endList(const char *cutShort)
 {
     if (cutShort != nullptr)
         logStep("gatt: list cut short - %s", cutShort);
     logStep("gatt: %u service%s, %u characteristic%s", listedServices, listedServices == 1 ? "" : "s",
             listedCharacteristics, listedCharacteristics == 1 ? "" : "s");
-    if (endAfterList[0] != '\0')
-        endWith(endAfterListReason, "%s", endAfterList);
-    else if (timeWritten)
-        accept();
-    else
+    if (!listEndEndsAttempt())
         continueAfterIntroduction();
 }
 
@@ -375,22 +384,22 @@ void afterTimeWritten()
         accept();
 }
 
-// A failed introduction: the list first if this pairing has none yet (or it paused), then the end.
-bool endAfterListing(session_end::Reason reason, const char *format, ...) __attribute__((format(printf, 2, 3)));
-bool endAfterListing(session_end::Reason reason, const char *format, ...)
+// Ends the attempt for this reason, after the list if this pairing has none yet (or it paused): the list shows what
+// the camera has instead.
+void endIntroduction(session_end::Reason reason, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void endIntroduction(session_end::Reason reason, const char *format, ...)
 {
-    if (keepOpen || (!listArmed && !listPaused))
-        return false;
     va_list args;
     va_start(args, format);
     vsnprintf(endAfterList, sizeof(endAfterList), format, args);
     va_end(args);
     endAfterListReason = reason;
-    if (listPaused)
+    if (!keepOpen && listPaused)
         resumeList();
-    else
+    else if (!keepOpen && listArmed)
         startList();
-    return true;
+    else
+        endWith(reason, "%s", endAfterList);
 }
 
 // ATT "attribute not found" ends the search; so does reaching the last handle, or a full list.
@@ -623,12 +632,8 @@ void onCharacteristics(const camera_link::Event &event)
     const size_t neededCount = inTheClear ? sizeof(clear) / sizeof(clear[0]) : sizeof(withKey) / sizeof(withKey[0]);
     for (size_t i = 0; i < neededCount; i++) {
         const camera_link::OlderCharacteristic which = inTheClear ? clear[i] : withKey[i];
-        // The list shows what the camera has instead.
-        if (!found(which) && endAfterListing(session_end::Reason::Failed, "%s: not on this camera",
-                                             CHARACTERISTIC_NAMES[which]))
-            return;
         if (!found(which)) {
-            fail("%s: not on this camera", CHARACTERISTIC_NAMES[which]);
+            endIntroduction(session_end::Reason::Failed, "%s: not on this camera", CHARACTERISTIC_NAMES[which]);
             return;
         }
     }
@@ -667,9 +672,8 @@ bool writeAccepted(const camera_link::Event &event, camera_link::OlderCharacteri
         logStep("older: %s written", CHARACTERISTIC_NAMES[which]);
         return true;
     }
-    if (!endAfterListing(session_end::Reason::Refused, "%s: refused (GATT 0x%04x)", CHARACTERISTIC_NAMES[which],
-                         event.status))
-        endWith(session_end::Reason::Refused, "%s: refused (GATT 0x%04x)", CHARACTERISTIC_NAMES[which], event.status);
+    endIntroduction(session_end::Reason::Refused, "%s: refused (GATT 0x%04x)", CHARACTERISTIC_NAMES[which],
+                    event.status);
     return false;
 }
 
@@ -683,7 +687,7 @@ void onCameraRead(const camera_link::Event &event, camera_link::OlderCharacteris
         logStep("older: %s not read (GATT 0x%04x) - going on", CHARACTERISTIC_NAMES[which], event.status);
 }
 
-// A notification: its handle and up to 8 bytes. 01 on either notify characteristic means the
+// A notification: its handle and its first bytes. 01 on either notify characteristic means the
 // camera knows the card.
 void onNotified(const camera_link::Event &event)
 {
@@ -691,8 +695,8 @@ void onNotified(const camera_link::Event &event)
     for (uint8_t i = 0; i < camera_link::OLDER_CHARACTERISTIC_COUNT; i++)
         if (handles[i] != 0 && handles[i] == event.read.handle)
             name = CHARACTERISTIC_NAMES[i];
-    char bytes[3 * camera_link::MAX_READ_LENGTH + 1] = "";
-    for (uint8_t i = 0; i < event.read.length; i++)
+    char bytes[3 * LOGGED_NOTIFICATION_BYTES + 1] = "";
+    for (uint8_t i = 0; i < event.read.length && i < LOGGED_NOTIFICATION_BYTES; i++)
         snprintf(bytes + 3 * i, sizeof(bytes) - 3 * i, "%02x ", event.read.data[i]);
     logStep("older: notification 0x%04x (%s), %u bytes: %s", event.read.handle, name, event.read.length, bytes);
     if (event.read.length == 0)
@@ -758,14 +762,8 @@ void handleEvent(const camera_link::Event &event)
             logStep("gatt: list cut short - the camera disconnected (HCI 0x%02x)", event.status);
         else
             logStep("gatt: list cut short - no ATT answer for 30 s");
-        if (endAfterList[0] != '\0') { // why the attempt failed is still why the list ran
-            endWith(endAfterListReason, "%s", endAfterList);
+        if (listEndEndsAttempt())
             return;
-        }
-        if (timeWritten) { // the camera knew the card and took the time
-            accept();
-            return;
-        }
     }
     if (handleCommonEvent(event))
         return;
@@ -837,7 +835,6 @@ void handleEvent(const camera_link::Event &event)
         if (event.type == EventType::WriteDone && writeAccepted(event, camera_link::OLDER_TIME))
             accept();
         break;
-    case Step::Idle:
     case Step::ListAttributes:
         if (event.type == EventType::AttributesFound)
             onAttributes(event);
@@ -846,18 +843,21 @@ void handleEvent(const camera_link::Event &event)
         if (event.type == EventType::ReadDone)
             onDeclaration(event);
         break;
+    case Step::Idle:
     case Step::WaitKnown:
     case Step::Done:
         break;
     }
 }
 
+// Ends the session: after a request without an answer the connection takes no other one (ATT: one at a time).
 void handleTimeout()
 {
     if (step == Step::ListAttributes || step == Step::ListDeclarations) {
-        char why[32];
-        snprintf(why, sizeof(why), "no answer in %lu s", (unsigned long)camera_connection::limitSeconds());
-        endList(why);
+        const unsigned long seconds = camera_connection::limitSeconds();
+        logStep("gatt: list cut short - no answer in %lu s", seconds);
+        if (!listEndEndsAttempt())
+            fail("GATT list: no answer in %lu s", seconds);
         return;
     }
     if (step == Step::WaitKnown) { // a camera may be slow; the link counts it (link_policy)

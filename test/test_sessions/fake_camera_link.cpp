@@ -11,6 +11,7 @@
 #include <iterator>
 #include <map>
 
+#include <Arduino.h>
 #include <ble_hci.h>
 
 #include "camera_link.h"
@@ -33,6 +34,10 @@ bool dropNext = false;       // loseNextEvent()
 bool dieOnFirstRequest = false; // Answer::NotEstablished: the camera sends nothing after connecting
 bool cccdAsked = false;      // Descriptors::CccdInSecondAnswer: the first answer had none
 uint32_t lost = 0;
+// The GATT request under way, as the SoftDevice has it: until its answer comes (a silent camera's never does).
+bool requestOpen = false;
+bool requestAnswered = false;
+uint32_t requestDoneMs = 0; // with requestAnswered: when the answer comes
 std::map<uint16_t, std::vector<uint8_t>> writtenData; // the last write to each value handle
 
 void ask(const char *what, uint16_t handle = 0)
@@ -46,8 +51,19 @@ void ask(const char *what, uint16_t handle = 0)
     requests.push_back(text);
 }
 
+bool answersRequest(camera_link::EventType type)
+{
+    using camera_link::EventType;
+    return type != EventType::Connected && type != EventType::Disconnected && type != EventType::Notified &&
+           type != EventType::SecurityRequest && type != EventType::GattTimeout;
+}
+
 void queueAt(uint32_t readableAtMs, const camera_link::Event &event)
 {
+    if (answersRequest(event.type)) {
+        requestAnswered = true;
+        requestDoneMs = readableAtMs;
+    }
     if (dropNext) {
         dropNext = false;
         lost++;
@@ -84,13 +100,29 @@ bool matches(const Trigger &trigger, Request request, uint16_t handle)
     return trigger.request == request && (trigger.handle == 0 || trigger.handle == handle);
 }
 
-// What every request does first: refused without a connection; the camera may end the
-// connection or stay silent. True if the request gets its answer.
-bool answers(Request request, uint16_t handle, bool *accepted)
+bool requestUnderWay()
 {
-    *accepted = open() && !closing;
+    return requestOpen && !(requestAnswered && (int32_t)(now() - requestDoneMs) >= 0);
+}
+
+// What every request does first: refused without a connection, and while another one has no answer yet (NRF_ERROR_BUSY,
+// ble_gattc.h; not a write command, which is no request); the camera may end the connection or stay silent. True if
+// the request gets its answer.
+bool answers(Request request, uint16_t handle, bool *accepted, bool command = false)
+{
+    *accepted = open() && !closing && (command || !requestUnderWay());
+    if (*accepted && matches(camera.deny, request, handle)) {
+        if (camera.deny.skip == 0)
+            *accepted = false;
+        else
+            camera.deny.skip--;
+    }
     if (!*accepted)
         return false;
+    if (!command) {
+        requestOpen = true;
+        requestAnswered = false;
+    }
     if (dieOnFirstRequest) {
         dieOnFirstRequest = false;
         endConnection(BLE_HCI_CONN_FAILED_TO_BE_ESTABLISHED);
@@ -122,6 +154,22 @@ void addNewer(camera_link::Event *event, camera_link::NewerCharacteristic which,
 void addOlder(camera_link::Event *event, camera_link::OlderCharacteristic which, uint16_t handle, uint8_t properties)
 {
     event->characteristics.olderList[event->characteristics.olderCount++] = {which, properties, handle};
+}
+
+// With characteristicsInParts: the answer keeps the first three from startHandle on, none is "attribute not found".
+template <class Found>
+void inParts(camera_link::Event *event, Found *list, uint8_t *count, uint16_t startHandle)
+{
+    if (!camera.characteristicsInParts)
+        return;
+    uint8_t kept = 0;
+    for (uint8_t i = 0; i < *count && kept < 3; i++)
+        if (list[i].valueHandle >= startHandle)
+            list[kept++] = list[i];
+    *count = kept;
+    event->characteristics.lastHandle = kept > 0 ? list[kept - 1].valueHandle : 0;
+    if (kept == 0)
+        event->status = BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND;
 }
 
 // The test camera's attributes for its GATT list, in handle order: what findAttributes() keeps (camera_link.h)
@@ -205,11 +253,13 @@ Camera camera;
 uint32_t requestMs = 0;
 uint32_t answerMs = 0;
 std::vector<std::string> requests;
+camera_list::Report connectedTo = {};
 
 void resetCameraLink()
 {
     events.clear();
     linkOpen = false;
+    requestOpen = false;
     closing = false;
     wanted = false;
     dropNext = false;
@@ -220,6 +270,7 @@ void resetCameraLink()
     requestMs = 0;
     answerMs = 0;
     requests.clear();
+    connectedTo = {};
 }
 
 std::vector<uint8_t> written(uint16_t handle)
@@ -258,17 +309,30 @@ camera_list::Report cameraIn(uint8_t state)
 
 void notify(uint16_t handle, uint8_t value)
 {
+    notify(handle, std::vector<uint8_t>{value});
+}
+
+void notify(uint16_t handle, const std::vector<uint8_t> &data)
+{
     camera_link::Event event = made(camera_link::EventType::Notified);
     event.read.handle = handle;
-    event.read.length = 1;
-    event.read.data[0] = value;
+    event.read.length = (uint8_t)min(data.size(), camera_link::MAX_READ_LENGTH);
+    memcpy(event.read.data, data.data(), event.read.length);
     queue(event);
+}
+
+// The answers the camera has not sent yet do not come any more.
+void dropUnsentAnswers()
+{
+    while (!events.empty() && (int32_t)(events.back().readableAtMs - now()) > 0)
+        events.pop_back();
 }
 
 void endConnection(uint8_t reason)
 {
     if (!open())
         return;
+    dropUnsentAnswers();
     linkOpen = false; // camera_link clears its handle before it queues the event
     closing = false;
     queue(made(camera_link::EventType::Disconnected, reason));
@@ -286,6 +350,7 @@ void askForEncryption()
 
 void gattTimeout()
 {
+    dropUnsentAnswers();
     queue(made(camera_link::EventType::GattTimeout));
 }
 
@@ -304,12 +369,16 @@ bool nextEvent(Event *event)
     return true;
 }
 
-bool connect(const camera_list::Report &)
+bool connect(const camera_list::Report &report)
 {
     fake::ask("connect");
+    fake::connectedTo = report;
     if (fake::open())
         return false;
     fake::events.clear(); // answers from an earlier connection
+    fake::requestOpen = false;
+    if (fake::camera.answer == fake::Answer::ConnectRefused)
+        return false;
     fake::wanted = true;
     switch (fake::camera.answer) {
     case fake::Answer::Connects:
@@ -319,6 +388,7 @@ bool connect(const camera_list::Report &)
         fake::queue(fake::made(EventType::Connected));
         break;
     case fake::Answer::NoAnswer:
+    case fake::Answer::ConnectRefused:
         break;
     }
     return true;
@@ -348,7 +418,7 @@ bool exchangeMtu(uint16_t)
     bool accepted = false;
     if (fake::answers(Request::Mtu, 0, &accepted)) {
         Event event = fake::made(EventType::MtuExchanged);
-        event.mtu = 57; // what the S5II grants
+        event.mtu = fake::camera.mtu;
         fake::queue(event);
     }
     return accepted;
@@ -372,7 +442,7 @@ bool findService()
     return accepted;
 }
 
-bool findNewerCharacteristics(uint16_t, uint16_t)
+bool findNewerCharacteristics(uint16_t startHandle, uint16_t)
 {
     fake::ask("characteristics");
     bool accepted = false;
@@ -383,29 +453,33 @@ bool findNewerCharacteristics(uint16_t, uint16_t)
         fake::addNewer(&event, APP_NAME, fake::APP_NAME, PROPERTY_WRITE);
         fake::addNewer(&event, DEVICE_NAME, fake::DEVICE_NAME, PROPERTY_WRITE);
         fake::addNewer(&event, TIME, fake::TIME, PROPERTY_WRITE);
-        fake::addNewer(&event, GPS_MODE, fake::GPS_MODE, PROPERTY_WRITE);
-        fake::addNewer(&event, GPS_NOTIFY, fake::GPS_NOTIFY, PROPERTY_NOTIFY);
-        fake::addNewer(&event, LOCATION, fake::LOCATION, PROPERTY_WRITE);
+        fake::addNewer(&event, GPS_MODE, fake::GPS_MODE, fake::camera.gpsMode);
+        fake::addNewer(&event, GPS_NOTIFY, fake::GPS_NOTIFY, fake::camera.gpsNotify);
+        fake::addNewer(&event, LOCATION, fake::LOCATION, fake::camera.location);
         event.characteristics.lastHandle = fake::SERVICE_END; // the end of the service ends the discovery
+        fake::inParts(&event, event.characteristics.list, &event.characteristics.count, startHandle);
         fake::queue(event);
     }
     return accepted;
 }
 
-bool findOlderCharacteristics(uint16_t, uint16_t)
+bool findOlderCharacteristics(uint16_t startHandle, uint16_t)
 {
     fake::ask("older characteristics");
     bool accepted = false;
     if (fake::answers(Request::Characteristics, 0, &accepted)) {
         Event event = fake::made(EventType::CharacteristicsFound);
         const bool plain = fake::camera.dialect == fake::Dialect::OlderPlain;
-        fake::addOlder(&event, OLDER_KEY, fake::OLDER_KEY, PROPERTY_READ);
+        if (fake::camera.cameraReads || !plain)
+            fake::addOlder(&event, OLDER_KEY, fake::OLDER_KEY, PROPERTY_READ);
         if (!plain) {
             fake::addOlder(&event, OLDER_DEVICE_ID, fake::OLDER_DEVICE_ID, PROPERTY_WRITE);
             fake::addOlder(&event, OLDER_DEVICE_NAME, fake::OLDER_DEVICE_NAME, PROPERTY_WRITE);
         }
-        fake::addOlder(&event, OLDER_CAMERA_NAME, fake::OLDER_CAMERA_NAME, PROPERTY_READ);
-        fake::addOlder(&event, OLDER_CAMERA_TEXT, fake::OLDER_CAMERA_TEXT, PROPERTY_READ);
+        if (fake::camera.cameraReads) {
+            fake::addOlder(&event, OLDER_CAMERA_NAME, fake::OLDER_CAMERA_NAME, PROPERTY_READ);
+            fake::addOlder(&event, OLDER_CAMERA_TEXT, fake::OLDER_CAMERA_TEXT, PROPERTY_READ);
+        }
         fake::addOlder(&event, OLDER_TIME, fake::OLDER_TIME, PROPERTY_WRITE);
         fake::addOlder(&event, OLDER_TIME_NOTIFY, fake::OLDER_TIME_NOTIFY, PROPERTY_NOTIFY);
         fake::addOlder(&event, OLDER_LOCATION, fake::OLDER_LOCATION, PROPERTY_WRITE);
@@ -417,6 +491,7 @@ bool findOlderCharacteristics(uint16_t, uint16_t)
             fake::addOlder(&event, OLDER_PLAIN_DEVICE_NAME, fake::OLDER_PLAIN_DEVICE_NAME, write);
         }
         event.characteristics.lastHandle = 0xFFFF; // the last handle ends the discovery
+        fake::inParts(&event, event.characteristics.olderList, &event.characteristics.olderCount, startHandle);
         fake::queue(event);
     }
     return accepted;
@@ -505,7 +580,7 @@ bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withRespo
     bool accepted = false;
     // A write command gets no answer: the SoftDevice reports it sent (a success) as long as the connection lasts.
     const bool answered =
-        fake::answers(Request::Write, handle, &accepted) || (accepted && !withResponse && fake::open());
+        fake::answers(Request::Write, handle, &accepted, !withResponse) || (accepted && !withResponse && fake::open());
     if (answered) {
         fake::writtenData[handle] = std::vector<uint8_t>(data, data + length);
         const uint16_t status = withResponse ? fake::status(Request::Write, handle) : BLE_GATT_STATUS_SUCCESS;

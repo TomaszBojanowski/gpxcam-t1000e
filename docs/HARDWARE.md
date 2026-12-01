@@ -703,7 +703,8 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   file and writes the byte back as 0 (Normal) when it saves.
 - **Guard:** the camera answers a location write in 1–2 connection events (about 50–100 ms); an answer later than 1 s
   counts as late, and after two in one connection the card uses Normal to its end. A connection that did not end by the
-  camera's own close (`HCI 0x13`) makes the next one Normal too. `status: updates_now` shows the timing in effect.
+  camera's own close (`HCI 0x13`) makes the next one Normal too. `status: updates_now` shows the timing in effect. After a
+  refused location the next one goes a whole period later (25 s or 5 s), whatever asks for it sooner.
 - **Night test** (test build, 2026-10-23/24): one connection for 8 h 11 min, about 5,950 locations, answers 58–244 ms
   (average 86, 99 % within 156 ms), no late answer, refusal or disconnection.
 - **Walk** (Frequent, 2026-10-24): 32 photos, the age of the position in EXIF at most 7 s (median 3 s), its distance to

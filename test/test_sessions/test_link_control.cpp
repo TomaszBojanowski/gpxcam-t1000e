@@ -4,6 +4,7 @@
 #include <ble_hci.h>
 
 #include "fake.h"
+#include "gps.h"
 #include "link_control.h"
 
 using link_control::State;
@@ -361,6 +362,541 @@ void test_older_link_counts_refusals_only_in_a_row()
     TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 70000)); // the third in a row
 }
 
+void startLink(uint8_t dialect = pairing_record::DIALECT_NEWER)
+{
+    fake::pairCamera(dialect);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+}
+
+void test_link_begins_by_itself_only_when_a_camera_is_paired()
+{
+    link_control::begin();
+    TEST_ASSERT_FALSE(link_control::active());
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    link_control::begin();
+    TEST_ASSERT_TRUE(link_control::active());
+    TEST_ASSERT_TRUE(fake::gpsOn);
+}
+
+void test_link_sends_the_position_and_the_time_of_this_moment()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        fake::reset();
+        if (dialect == pairing_record::DIALECT_NEWER)
+            connectLink();
+        else
+            connectOlderLink();
+        fake::loop(50);
+        const std::vector<uint8_t> sent =
+            fake::written(dialect == pairing_record::DIALECT_NEWER ? fake::LOCATION : fake::OLDER_LOCATION);
+        int64_t utcNow = 0;
+        TEST_ASSERT_TRUE(gps::utcNow(&utcNow));
+        uint8_t expected[lumix::LOCATION_LENGTH];
+        lumix::locationData(utcNow, 546000000, 190000000, 100, expected); // the position of fake_hardware.cpp
+        TEST_ASSERT_EQUAL(sizeof(expected), sent.size());
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(expected + 1, sent.data() + 1, sizeof(expected) - 1);
+        TEST_ASSERT_UINT8_WITHIN(1, expected[0], sent[0]); // the second may have changed meanwhile
+    }
+}
+
+void test_link_answers_the_camera_asking_for_a_location()
+{
+    connectLink();
+    fake::loop(6000); // past the shortest gap, long before the period
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 0022"));
+    fake::notify(fake::GPS_NOTIFY, 0x01);
+    fake::loop(1000);
+    TEST_ASSERT_EQUAL(2, fake::askedCount("write 0022"));
+    fake::loop(10000); // answered: not asked for again
+    TEST_ASSERT_EQUAL(2, fake::askedCount("write 0022"));
+    fake::notify(fake::LOCATION, 0x01); // another characteristic's notification asks for nothing
+    fake::loop(1000);
+    TEST_ASSERT_EQUAL(2, fake::askedCount("write 0022"));
+}
+
+void test_link_waits_in_standby_and_connects_when_the_camera_is_on_again()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_STANDBY);
+    link_control::start();
+    fake::loop(1000);
+    TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Standby);
+    TEST_ASSERT_EQUAL(1000, fake::scanIntervalMs);
+    TEST_ASSERT_TRUE(fake::gpsOn); // the fix is there when the camera wakes
+    fake::loop(link_policy::LONG_STANDBY_AFTER_MS - 10000);
+    TEST_ASSERT_EQUAL(1000, fake::scanIntervalMs);
+    fake::loop(10000);
+    TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::LongStandby);
+    TEST_ASSERT_EQUAL(10000, fake::scanIntervalMs);
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(0, fake::askedCount("connect")); // connecting would wake the camera
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+}
+
+void test_link_comes_back_from_the_rare_search()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    link_control::start();
+    fake::loop(link_policy::RARE_AFTER_MS + 1000);
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+}
+
+// The camera was there until the connection was lost: the card looks for it as usual, not rarely.
+void test_link_searches_normally_after_a_long_connection()
+{
+    connectLink();
+    fake::loop(link_policy::RARE_AFTER_MS + 60000);
+    fake::stopAdvertising();
+    fake::endConnection(BLE_HCI_CONNECTION_TIMEOUT);
+    fake::loop(60000);
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    fake::loop(link_policy::RARE_AFTER_MS);
+    TEST_ASSERT_EQUAL(2000, fake::scanIntervalMs);
+}
+
+void test_link_leaves_other_cameras_alone()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertiseOther(lumix::STATE_ON);
+    link_control::start();
+    fake::loop(link_policy::RARE_AFTER_MS + 1000);
+    TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
+    TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Rare); // not taken for the paired one
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(fake::SERIAL, fake::connectedTo.camera.serial, lumix::SERIAL_LENGTH);
+    TEST_ASSERT_FALSE(fake::scanning); // the radio is the connection's
+}
+
+// No answer in a step of the link, or a request the SoftDevice does not make: the connection is closed and the link
+// pauses, instead of waiting for nothing.
+void test_link_ends_a_connection_that_stops_answering()
+{
+    struct Case {
+        fake::Descriptors descriptors;
+        fake::Step at;
+        const char *silentText;
+        const char *deniedText;
+    };
+    const Case CASES[] = {
+        {fake::Descriptors::NoCccd, {fake::Request::Write, fake::GPS_MODE, ""}, "GPS mode: no answer in time",
+         "GPS mode: write refused by the SoftDevice"},
+        {fake::Descriptors::NoCccd, {fake::Request::Descriptors, 0, ""}, "notifications: no answer in time",
+         "notifications: descriptor search refused"},
+        {fake::Descriptors::Cccd, {fake::Request::Write, 0x001F, ""}, "notifications: no answer in time",
+         "notifications: write refused by the SoftDevice"},
+        {fake::Descriptors::NoCccd, {fake::Request::Write, fake::LOCATION, ""}, "location: no answer in time",
+         "location: write refused by the SoftDevice"},
+    };
+    for (const Case &one : CASES) {
+        for (const bool denied : {false, true}) {
+            fake::reset();
+            fake::camera.descriptors = one.descriptors;
+            (denied ? fake::camera.deny : fake::camera.silent) = {one.at.request, one.at.handle};
+            startLink();
+            TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkPausing, 8000), one.silentText);
+            TEST_ASSERT_TRUE_MESSAGE(fake::logged(denied ? one.deniedText : one.silentText), one.silentText);
+            TEST_ASSERT_FALSE(fake::connectionWanted());
+            fake::camera.deny = fake::camera.silent = {};
+            TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkConnected, 10000), one.silentText);
+        }
+    }
+    fake::reset();
+    connectLink();
+    fake::gattTimeout();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 1000));
+    TEST_ASSERT_TRUE(fake::logged("no ATT answer for 30 s"));
+    TEST_ASSERT_FALSE(fake::connectionWanted());
+}
+
+// While the link is set up too, a connection gone with its event lost ends at once, not at the time limit.
+void test_link_ends_a_setup_whose_disconnect_was_lost()
+{
+    fake::camera.silent = {fake::Request::Write, fake::GPS_MODE};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("write 001c") == 1; }, 5000));
+    fake::loseNextEvent();
+    fake::endConnection(BLE_HCI_CONNECTION_TIMEOUT);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 1000));
+    TEST_ASSERT_TRUE(fake::logged("the connection ended without its event"));
+}
+
+// The camera's notifications: indications are enabled as such, a refusal does not end the link, none are not enabled.
+void test_link_enables_what_the_camera_offers()
+{
+    fake::camera.descriptors = fake::Descriptors::Cccd;
+    fake::camera.gpsNotify = camera_link::PROPERTY_INDICATE;
+    connectLink();
+    TEST_ASSERT_TRUE(fake::written(0x001F) == (std::vector<uint8_t>{0x02, 0x00}));
+    fake::reset();
+    fake::camera.descriptors = fake::Descriptors::Cccd;
+    connectLink();
+    TEST_ASSERT_TRUE(fake::written(0x001F) == (std::vector<uint8_t>{0x01, 0x00}));
+    fake::reset();
+    fake::camera.descriptors = fake::Descriptors::Cccd;
+    fake::camera.refuse = {fake::Request::Write, 0x001F};
+    connectLink();
+    fake::loop(100);
+    TEST_ASSERT_TRUE(fake::askedCount("write 0022") >= 1);
+    fake::reset();
+    fake::camera.gpsNotify = camera_link::PROPERTY_READ;
+    connectLink();
+    TEST_ASSERT_EQUAL(0, fake::askedCount("descriptors 001f"));
+    fake::loop(100);
+    TEST_ASSERT_TRUE(fake::askedCount("write 0022") >= 1);
+}
+
+// A refusal of the GPS mode or the first location means an unknown card only with the clock off.
+void test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock()
+{
+    for (const uint16_t handle : {fake::GPS_MODE, fake::LOCATION}) {
+        for (const bool clockOn : {true, false}) {
+            fake::reset();
+            fake::clockOn = clockOn;
+            fake::camera.refuse = {fake::Request::Write, handle};
+            startLink();
+            fake::loop(3000);
+            TEST_ASSERT_EQUAL(!clockOn, linkStopped());
+            TEST_ASSERT_EQUAL(clockOn, linkConnected());
+            TEST_ASSERT_EQUAL(clockOn, fake::connectionWanted());
+            TEST_ASSERT_EQUAL(clockOn ? 0 : 1, fake::refuseSounds);
+        }
+    }
+}
+
+// Once the camera has refused the card nothing runs on: radio, GPS, connection; 'link on' starts again.
+void test_link_is_off_after_a_refusal_until_link_on()
+{
+    fake::camera.refuse = {fake::Request::Write, fake::TIME};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    TEST_ASSERT_FALSE(fake::scanning);
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    fake::loop(120000);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("connect"));
+    fake::camera.refuse = {};
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+}
+
+void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
+{
+    fake::clockOn = false;
+    fake::camera.disconnectAt = {fake::Request::Write, fake::LOCATION};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
+    fake::reset();
+    fake::clockOn = false;
+    connectLink();
+    for (int i = 0; i < 4; i++) {
+        fake::loop(1000); // each connection takes a location
+        endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    }
+    TEST_ASSERT_TRUE(linkConnected());
+}
+
+// The handles kept from the last connection are not trusted after an error that may mean a wrong one.
+void test_link_looks_the_handles_up_again_after_an_error()
+{
+    connectLink();
+    endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("service")); // kept
+    for (const fake::Trigger &trouble : {fake::Trigger{fake::Request::Write, fake::LOCATION},
+                                         fake::Trigger{fake::Request::Write, fake::GPS_MODE}}) {
+        fake::reset();
+        connectLink();
+        fake::camera.refuse = trouble;
+        endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+        fake::loop(1000);
+        fake::camera.refuse = {};
+        endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+        TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+    }
+    for (const bool refused : {true, false}) { // in the introduction
+        fake::reset();
+        connectLink();
+        (refused ? fake::camera.refuse : fake::camera.disconnectAt) = {fake::Request::Read, fake::KEY};
+        fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+        fake::loop(7000);
+        fake::camera.refuse = fake::camera.disconnectAt = {};
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
+        TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+    }
+    fake::reset(); // but not when no connection was made
+    connectLink();
+    fake::camera.answer = fake::Answer::NotEstablished;
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    fake::loop(7000);
+    fake::camera.answer = fake::Answer::Connects;
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
+    TEST_ASSERT_EQUAL(1, fake::askedCount("service"));
+    fake::reset();
+    fake::camera.descriptors = fake::Descriptors::Cccd;
+    fake::camera.refuse = {fake::Request::Write, 0x001F}; // notifications refused
+    connectLink();
+    fake::camera.refuse = {};
+    endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+    fake::reset(); // kept also with the clock off, and good for the notifications
+    fake::clockOn = false;
+    fake::camera.descriptors = fake::Descriptors::Cccd;
+    connectLink();
+    endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("service"));
+    TEST_ASSERT_EQUAL(2, fake::askedCount("write 001f"));
+    fake::reset();
+    connectLink();
+    fake::camera.disconnectAt = {fake::Request::Write, fake::GPS_MODE}; // in the setup
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    fake::loop(7000);
+    fake::camera.disconnectAt = {};
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
+    TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+    fake::reset();
+    connectLink();
+    fake::gattTimeout();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 1000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+}
+
+void test_link_gives_every_connection_its_quick_retry()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        fake::reset();
+        if (dialect == pairing_record::DIALECT_OLDER)
+            fake::camera.dialect = fake::Dialect::Older;
+        fake::camera.answer = fake::Answer::NotEstablished;
+        startLink(dialect);
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("trying again in 1 s") == 1; }, 5000));
+        fake::camera.answer = fake::Answer::Connects;
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+        fake::camera.answer = fake::Answer::NotEstablished;
+        fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("trying again in 1 s") == 2; }, 10000));
+    }
+}
+
+// 'link off' in the middle of an introduction, then 'link on': nothing of the first is left.
+void test_link_starts_afresh_after_link_off()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        fake::reset();
+        if (dialect == pairing_record::DIALECT_OLDER)
+            fake::camera.dialect = fake::Dialect::Older;
+        fake::camera.silent = {fake::Request::Read, 0};
+        startLink(dialect);
+        fake::loop(1000);
+        link_control::stop(false);
+        fake::camera.silent = {};
+        fake::loop(1000); // the connection closes
+        link_control::start();
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 3000));
+        TEST_ASSERT_FALSE(fake::logged("a session is running"));
+    }
+    fake::reset(); // from the rare search
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    link_control::start();
+    fake::loop(link_policy::RARE_AFTER_MS + 1000);
+    link_control::stop(false);
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    link_control::start();
+    fake::loop(1000);
+    TEST_ASSERT_TRUE(fake::gpsOn);
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Normal);
+}
+
+void test_link_shows_what_it_does()
+{
+    TEST_ASSERT_TRUE(link_control::indication() == link_control::Indication::Off);
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    link_control::start();
+    fake::loop(100);
+    TEST_ASSERT_TRUE(link_control::indication() == link_control::Indication::Searching);
+    link_control::stop(false);
+    connectLink();
+    TEST_ASSERT_TRUE(link_control::indication() == link_control::Indication::Connected);
+}
+
+// A standby counts from its own start, not from one before the camera was on in between.
+void test_link_counts_each_standby_from_its_start()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_STANDBY);
+    link_control::start();
+    fake::loop(link_policy::LONG_STANDBY_AFTER_MS - 60000);
+    fake::advertise(lumix::STATE_ON, link_policy::MIN_RSSI_DBM - 1); // on, too far away to connect
+    fake::loop(5000);
+    fake::advertise(lumix::STATE_STANDBY);
+    fake::loop(120000);
+    TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Standby);
+}
+
+// The first location of a connection goes at once, whatever the last connection's was.
+void test_link_sends_the_first_location_at_once_after_a_refusal_in_the_connection_before()
+{
+    connectLink();
+    fake::loop(1000);
+    fake::camera.refuse = {fake::Request::Write, fake::LOCATION};
+    fake::loop(26000); // one refused
+    fake::camera.refuse = {};
+    endAndReconnect(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    fake::clearLog();
+    fake::loop(500);
+    TEST_ASSERT_TRUE(fake::logged("link: first location sent"));
+}
+
+// With the clock off an early end counts although a connection before it took locations.
+void test_link_counts_early_ends_after_a_connection_with_locations()
+{
+    fake::clockOn = false;
+    connectLink();
+    fake::loop(1000);
+    fake::camera.disconnectAt = {fake::Request::Write, fake::GPS_MODE};
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_EQUAL(4, fake::askedCount("connect"));
+}
+
+void test_link_needs_a_gps_mode_and_location_it_can_write()
+{
+    for (const bool location : {false, true}) {
+        fake::reset();
+        (location ? fake::camera.location : fake::camera.gpsMode) = camera_link::PROPERTY_READ;
+        startLink();
+        TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 5000));
+        TEST_ASSERT_TRUE(fake::logged("no writable GPS mode or location characteristic"));
+        TEST_ASSERT_FALSE(fake::connectionWanted());
+    }
+}
+
+void test_link_pauses_when_the_softdevice_does_not_connect()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        fake::reset();
+        if (dialect == pairing_record::DIALECT_OLDER)
+            fake::camera.dialect = fake::Dialect::Older;
+        fake::camera.answer = fake::Answer::ConnectRefused;
+        startLink(dialect);
+        fake::loop(1000);
+        TEST_ASSERT_TRUE(linkPausing());
+        TEST_ASSERT_EQUAL(1, fake::askedCount("connect"));
+        fake::camera.answer = fake::Answer::Connects;
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    }
+}
+
+void test_link_starts_only_with_bluetooth_and_the_pairing_file()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    for (bool *const part : {&fake::bluetoothReady, &fake::storeReady}) {
+        *part = false;
+        link_control::start();
+        TEST_ASSERT_FALSE(link_control::active());
+        link_control::begin();
+        TEST_ASSERT_FALSE(link_control::active());
+        *part = true;
+    }
+    link_control::stop(false); // off already: nothing to do
+    TEST_ASSERT_EQUAL(0, fake::gpsOffCount);
+    fake::camera.refuse = {fake::Request::Write, fake::TIME};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    link_control::stop(false);
+    TEST_ASSERT_TRUE(link_control::state() == State::Off);
+}
+
+// Small answers: the characteristics come in several.
+void test_link_finds_the_characteristics_in_several_answers()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::Older, fake::Dialect::OlderPlain}) {
+        fake::reset();
+        fake::camera.dialect = dialect;
+        fake::camera.characteristicsInParts = true;
+        startLink(dialect == fake::Dialect::Newer ? pairing_record::DIALECT_NEWER : pairing_record::DIALECT_OLDER);
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+        const char *const search = dialect == fake::Dialect::Newer ? "characteristics" : "older characteristics";
+        TEST_ASSERT_TRUE(fake::askedCount(search) >= 3);
+    }
+}
+
+void test_link_switches_a_stopped_scan_on_again()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    link_control::start();
+    fake::loop(20000);
+    fake::scanning = false; // a restart with new timing failed
+    fake::loop(1000);
+    TEST_ASSERT_TRUE(fake::scanning);
+    fake::scanning = false;
+    fake::loop(5000);
+    TEST_ASSERT_FALSE(fake::scanning); // at most every 10 s
+    fake::loop(6000);
+    TEST_ASSERT_TRUE(fake::scanning);
+}
+
+// A camera that refuses locations gets the next one by the timing, not at once again and again; whatever asks for
+// one sooner waits too, and one it takes starts the usual rhythm.
+void checkRefusedLocations(uint8_t dialect, bool fromTheFirst, link_policy::Updates updates, int perMinute)
+{
+    const bool newer = dialect == pairing_record::DIALECT_NEWER;
+    const char *const write = newer ? "write 0022" : "write 0050";
+    const fake::Trigger refuse = {fake::Request::Write, newer ? fake::LOCATION : fake::OLDER_LOCATION};
+    fake::reset();
+    fake::updates = updates;
+    fake::answerMs = 60; // a connection event or two
+    if (fromTheFirst)
+        fake::camera.refuse = refuse;
+    if (newer)
+        connectLink();
+    else
+        connectOlderLink();
+    fake::loop(1000);
+    fake::camera.refuse = refuse;
+    const int before = fake::askedCount(write);
+    fake::loop(60000);
+    TEST_ASSERT_INT_WITHIN(1, perMinute, fake::askedCount(write) - before);
+    if (newer) { // the camera asks: still by the timing
+        const int asked = fake::askedCount(write);
+        fake::notify(fake::GPS_NOTIFY, 0x01);
+        fake::loop(1000);
+        TEST_ASSERT_INT_WITHIN(1, asked, fake::askedCount(write));
+    }
+    TEST_ASSERT_TRUE(linkConnected());
+    fake::camera.refuse = {};
+    fake::clearLog();
+    fake::loop(26000);
+    TEST_ASSERT_TRUE(fake::logged(fromTheFirst ? "link: first location sent" : "link: location 2 sent (period)"));
+}
+
+void test_a_refused_location_is_tried_again_by_the_timing()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        for (const bool fromTheFirst : {true, false}) {
+            checkRefusedLocations(dialect, fromTheFirst, link_policy::Updates::Normal, 2);
+            checkRefusedLocations(dialect, fromTheFirst, link_policy::Updates::Frequent, 12);
+        }
+    }
+}
+
 void runLinkTests()
 {
     RUN_TEST(test_link_connects_and_sends_the_first_location);
@@ -386,4 +922,30 @@ void runLinkTests()
     RUN_TEST(test_older_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_stops_after_three_connections_without_01);
     RUN_TEST(test_older_link_counts_refusals_only_in_a_row);
+    RUN_TEST(test_a_refused_location_is_tried_again_by_the_timing);
+    RUN_TEST(test_link_begins_by_itself_only_when_a_camera_is_paired);
+    RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
+    RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
+    RUN_TEST(test_link_waits_in_standby_and_connects_when_the_camera_is_on_again);
+    RUN_TEST(test_link_comes_back_from_the_rare_search);
+    RUN_TEST(test_link_searches_normally_after_a_long_connection);
+    RUN_TEST(test_link_leaves_other_cameras_alone);
+    RUN_TEST(test_link_ends_a_connection_that_stops_answering);
+    RUN_TEST(test_link_ends_a_setup_whose_disconnect_was_lost);
+    RUN_TEST(test_link_enables_what_the_camera_offers);
+    RUN_TEST(test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock);
+    RUN_TEST(test_link_is_off_after_a_refusal_until_link_on);
+    RUN_TEST(test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off);
+    RUN_TEST(test_link_looks_the_handles_up_again_after_an_error);
+    RUN_TEST(test_link_gives_every_connection_its_quick_retry);
+    RUN_TEST(test_link_starts_afresh_after_link_off);
+    RUN_TEST(test_link_switches_a_stopped_scan_on_again);
+    RUN_TEST(test_link_shows_what_it_does);
+    RUN_TEST(test_link_counts_each_standby_from_its_start);
+    RUN_TEST(test_link_sends_the_first_location_at_once_after_a_refusal_in_the_connection_before);
+    RUN_TEST(test_link_counts_early_ends_after_a_connection_with_locations);
+    RUN_TEST(test_link_needs_a_gps_mode_and_location_it_can_write);
+    RUN_TEST(test_link_pauses_when_the_softdevice_does_not_connect);
+    RUN_TEST(test_link_starts_only_with_bluetooth_and_the_pairing_file);
+    RUN_TEST(test_link_finds_the_characteristics_in_several_answers);
 }

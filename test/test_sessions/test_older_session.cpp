@@ -6,7 +6,9 @@
 #include <vector>
 
 #include "camera_connection.h"
+#include "device_identity.h"
 #include "fake.h"
+#include "gps.h"
 #include "older_session.h"
 
 using fake::Request;
@@ -54,6 +56,57 @@ void assertWritten(uint16_t handle, const std::vector<uint8_t> &expected)
 }
 
 } // namespace
+
+// The bytes of its identity, name and time, for the key the fake camera gives (the encodings themselves:
+// test/test_device_identity, test/test_lumix).
+void test_older_session_writes_the_cards_identity_name_and_time()
+{
+    const uint8_t key[lumix::KEY_LENGTH] = {0x01, 0x02, 0x03, 0x04};
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting());
+    uint8_t seed[device_identity::SEED_LENGTH];
+    device_identity::cardSeed(fake::record.uuid, seed);
+    uint8_t identity[device_identity::IDENTITY_LENGTH];
+    device_identity::identityBytes(seed, identity);
+    uint8_t field[device_identity::FIELD_LENGTH];
+    device_identity::identityField(identity, key, field);
+    assertWritten(fake::OLDER_DEVICE_ID, std::vector<uint8_t>(field, field + sizeof(field)));
+    TEST_ASSERT_TRUE(device_identity::nameField("T1000-E", key, field));
+    assertWritten(fake::OLDER_DEVICE_NAME, std::vector<uint8_t>(field, field + sizeof(field)));
+    uint8_t time[lumix::TIME_LENGTH];
+    int64_t utcNow = 0;
+    TEST_ASSERT_TRUE(gps::utcNow(&utcNow));
+    lumix::timeData(utc::fromUnixSeconds(utcNow), 0, false, time);
+    assertWritten(fake::OLDER_TIME, std::vector<uint8_t>(time, time + sizeof(time)));
+}
+
+void test_older_session_with_the_clock_off_writes_no_time()
+{
+    fake::clockOn = false;
+    TEST_ASSERT_EQUAL(Reason::Accepted, runLasting());
+    TEST_ASSERT_EQUAL(0, fake::askedCount("write 004c"));
+    TEST_ASSERT_TRUE(fake::linkUp());
+}
+
+void test_older_session_without_any_gps_time_ends()
+{
+    fake::gpsOn = true; // no fix since it was switched on
+    fake::camera.dialect = fake::Dialect::Older;
+    TEST_ASSERT_TRUE(older_session::start(fake::cameraIn(lumix::STATE_ON), fake::record.uuid, true));
+    TEST_ASSERT_TRUE(fake::runSession(older_session::poll));
+    TEST_ASSERT_EQUAL(Reason::Failed, camera_connection::endReason());
+    TEST_ASSERT_EQUAL_STRING("time: no GPS time any more", camera_connection::failure());
+    TEST_ASSERT_EQUAL(0, fake::askedCount("write 004c"));
+}
+
+// The key protects the identity, so the session needs it; in the clear it serves the camera's text only.
+void test_older_session_needs_the_key_only_for_the_identifier()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Older, fake::Dialect::OlderPlain}) {
+        fake::reset();
+        fake::camera.refuse = {Request::Read, fake::OLDER_KEY};
+        TEST_ASSERT_EQUAL(dialect == fake::Dialect::Older ? Reason::Failed : Reason::Accepted, runLasting(dialect));
+    }
+}
 
 // The S5II has the identifier the key protects: its introduction stays as it is, without the requests of a camera
 // that takes the identity in the clear. A lasting connection writes the time twice (the zone, as the newer dialect).
@@ -180,6 +233,10 @@ void test_older_session_keeps_the_steps_of_a_pairing()
 
 void runOlderSessionTests()
 {
+    RUN_TEST(test_older_session_writes_the_cards_identity_name_and_time);
+    RUN_TEST(test_older_session_with_the_clock_off_writes_no_time);
+    RUN_TEST(test_older_session_without_any_gps_time_ends);
+    RUN_TEST(test_older_session_needs_the_key_only_for_the_identifier);
     RUN_TEST(test_older_session_takes_01_after_the_device_name);
     RUN_TEST(test_older_session_takes_01_that_comes_before_the_device_name);
     RUN_TEST(test_older_session_takes_01_on_the_time_notify);
