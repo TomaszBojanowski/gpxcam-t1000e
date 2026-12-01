@@ -267,7 +267,8 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
   32 hex digits, and `cccd` where the characteristic has one), without any value: after the introduction while
   the camera waits for the Wi-Fi step. It waits for nothing the camera needs: when the camera's `01` comes, the
   card writes the time first and lists the rest before the pairing ends. A failed introduction (a characteristic
-  not there, a refused write) is listed before the attempt ends. Copy log in the card page keeps these lines as
+  not there, a refused write) is listed before the attempt ends. A request of the list without an answer ends the
+  attempt (no other request goes through then), and the next one has no list; with the time written it pairs. Copy log in the card page keeps these lines as
   they are, for adding a camera that does not pair yet.
 - **The time when pairing:** the camera sends its `01`, and the card writes the time, up to 300 s after the card
   introduced itself, while the user joins the camera's Wi-Fi network on a computer, often indoors, where the GPS

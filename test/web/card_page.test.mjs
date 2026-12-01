@@ -1336,7 +1336,7 @@ function firmwareLine(file, start, ...values) {
 // Why a pairing attempt failed, in the card's words: the reason its sessions give to setFailure(), endWith()
 // or fail(), made as firmwareLine() makes a line.
 function firmwareReason(file, start, ...values) {
-  return firmwareFormat(file, "setFailure|endWith|fail", start, values);
+  return firmwareFormat(file, "setFailure|endWith|endIntroduction|fail", start, values);
 }
 
 // The format string passed to one of `calls` that starts with `start`, each conversion filled with the next value.
@@ -1579,7 +1579,8 @@ test("a pairing whose attempts failed says how the last one ended, in either dia
     ["the camera refused the card", [firmwareReason(older, "%s: refused (GATT", "time", "0480"),
       firmwareReason(newer, "%s: refused (GATT", "time", "0480")]],
     ["the camera stopped answering", [firmwareReason(older, "no ATT answer"),
-      firmwareReason(older, "no answer in step", "time", 10), firmwareReason(newer, "%s: no ATT answer", "key"),
+      firmwareReason(older, "no answer in step", "time", 10), firmwareReason(older, "GATT list: no answer", 5),
+      firmwareReason(newer, "%s: no ATT answer", "key"),
       firmwareReason(newer, "%s: no answer in", "key", 10)]],
     ["the camera did not confirm the card within 5 minutes", [firmwareReason(older, "no 01 from the camera", 300)]],
   ];

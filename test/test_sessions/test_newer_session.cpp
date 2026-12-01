@@ -7,6 +7,7 @@
 
 #include "camera_connection.h"
 #include "fake.h"
+#include "gps.h"
 #include "newer_session.h"
 
 using fake::Request;
@@ -44,6 +45,52 @@ void test_session_introduces_the_card_and_closes_the_connection()
     TEST_ASSERT_EQUAL(1, fake::askedCount("write 001a")); // the time, once when pairing
     TEST_ASSERT_EQUAL(1, fake::askedCount("close"));
     TEST_ASSERT_FALSE(fake::linkUp());
+}
+
+// The bytes of each write, for the key the fake camera gives (the encodings themselves: test/test_lumix).
+void test_session_writes_the_cards_identity_names_and_time()
+{
+    const uint8_t key[lumix::KEY_LENGTH] = {0x01, 0x02, 0x03, 0x04};
+    TEST_ASSERT_TRUE(startSession(false));
+    TEST_ASSERT_EQUAL(Reason::Accepted, run());
+    uint8_t id[lumix::DEVICE_ID_LENGTH];
+    lumix::deviceIdPlain(fake::record.uuid, id);
+    lumix::applyKey(id, sizeof(id), key);
+    TEST_ASSERT_TRUE(fake::written(fake::DEVICE_ID) == std::vector<uint8_t>(id, id + sizeof(id)));
+    uint8_t name[lumix::DEVICE_NAME_MAX_LENGTH];
+    const size_t length = lumix::deviceNamePlain("T1000-E", name);
+    lumix::applyKey(name, length, key);
+    TEST_ASSERT_TRUE(fake::written(fake::DEVICE_NAME) == std::vector<uint8_t>(name, name + length));
+    const std::vector<uint8_t> app = fake::written(fake::APP_NAME);
+    TEST_ASSERT_EQUAL(lumix::APP_NAME_LENGTH, app.size());
+    TEST_ASSERT_EQUAL_STRING_LEN("gpxcam T1000-E ", (const char *)app.data(), 15);
+    uint8_t time[lumix::TIME_LENGTH];
+    int64_t utcNow = 0;
+    TEST_ASSERT_TRUE(gps::utcNow(&utcNow));
+    lumix::timeData(utc::fromUnixSeconds(utcNow), 0, false, time);
+    TEST_ASSERT_TRUE(fake::written(fake::TIME) == std::vector<uint8_t>(time, time + sizeof(time)));
+}
+
+// The app name needs an MTU of 35; a smaller one ends the session before anything is written.
+void test_session_needs_an_mtu_for_its_longest_write()
+{
+    fake::camera.mtu = 34;
+    TEST_ASSERT_TRUE(startSession(false));
+    TEST_ASSERT_EQUAL(Reason::Failed, run());
+    TEST_ASSERT_EQUAL_STRING("MTU: 34, writes of 32 bytes need 35", camera_connection::failure());
+    fake::reset();
+    fake::camera.mtu = 35;
+    TEST_ASSERT_TRUE(startSession(false));
+    TEST_ASSERT_EQUAL(Reason::Accepted, run());
+}
+
+// The second time write only makes the zone count: what keeps it from being sent does not end the connection.
+void test_session_goes_on_without_the_second_time()
+{
+    fake::camera.deny = {Request::Write, fake::TIME, 1};
+    TEST_ASSERT_TRUE(startSession(true));
+    TEST_ASSERT_EQUAL(Reason::Accepted, run());
+    TEST_ASSERT_TRUE(fake::linkUp());
 }
 
 void test_session_of_a_lasting_connection_writes_the_time_twice_and_stays()
@@ -134,6 +181,9 @@ void test_session_refused_time_means_an_unknown_card_but_other_refusals_do_not()
 void runNewerSessionTests()
 {
     RUN_TEST(test_session_introduces_the_card_and_closes_the_connection);
+    RUN_TEST(test_session_writes_the_cards_identity_names_and_time);
+    RUN_TEST(test_session_needs_an_mtu_for_its_longest_write);
+    RUN_TEST(test_session_goes_on_without_the_second_time);
     RUN_TEST(test_session_of_a_lasting_connection_writes_the_time_twice_and_stays);
     RUN_TEST(test_session_with_the_clock_off_writes_no_time);
     RUN_TEST(test_session_ends_when_the_camera_disconnects_in_any_step);

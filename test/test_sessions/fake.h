@@ -80,6 +80,7 @@ extern int gpsOffCount;
 
 // ---- Sounds (sound.h)
 
+extern int pairingSounds;
 extern int pairedSounds;
 extern int refuseSounds;
 extern int connectedSounds;
@@ -87,6 +88,7 @@ extern int disconnectedSounds;
 
 // ---- Scanner (bluetooth.h)
 
+extern bool bluetoothReady;
 extern bool scanning;
 extern bool scanForDump; // the scan is on only for a 'diag scan' run
 extern int keptScanLines; // scan on/off lines that go into the history
@@ -94,10 +96,13 @@ extern uint16_t scanIntervalMs;
 // The test camera advertises in this state: the scan sees it at every loop step while it is on.
 void advertise(uint8_t state, int8_t rssi = -50);
 void stopAdvertising();
+// Another LUMIX camera (its serial number ends in 9b) advertises too, until reset().
+void advertiseOther(uint8_t state);
 
 // ---- Stores (pairing_store.h, settings_store.h, tz_store.h)
 
 extern pairing_record::Record record;
+extern bool storeReady;
 extern bool storeWritable;
 extern bool saveOk;
 extern link_policy::Updates updates;
@@ -113,7 +118,7 @@ extern const uint8_t SERIAL[lumix::SERIAL_LENGTH];
 // identifier and name of the S5II's older dialect, with those it takes in the clear instead (lumix.h), and a
 // CCCD after the location notify only (the time's next characteristic follows its value at once).
 enum class Dialect { Newer, Older, OlderPlain };
-enum class Answer { Connects, NoAnswer, NotEstablished }; // to a connect
+enum class Answer { Connects, NoAnswer, NotEstablished, ConnectRefused }; // to a connect; the last: the SoftDevice's
 enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes };
 enum class Descriptors { NoCccd, Cccd, CccdInSecondAnswer }; // after the GPS notify characteristic
 
@@ -131,6 +136,7 @@ struct Camera {
     Trigger disconnectAt; // the camera ends the connection on it, with disconnectReason
     uint8_t disconnectReason = 0x13;
     Trigger refuse; // a refused Write, Read or Service search, with refuseStatus
+    Trigger deny;   // a request the SoftDevice does not make: camera_link returns false
     uint16_t refuseStatus = BLE_GATT_STATUS_ATTERR_WRITE_NOT_PERMITTED;
     bool knowsCard = true; // older dialect: 01 once the card wrote knownAfter, on knownOn
     uint16_t knownAfter = 0;       // 0: the device name of the camera's introduction (fake.h's value handles, below)
@@ -143,6 +149,12 @@ struct Camera {
     uint32_t attributeAnswerMs = 0;
     uint32_t closeMs = 0; // how long a close() takes to end the connection, at least CLOSE_MS (a tester's S5: over 2 s)
     Descriptors descriptors = Descriptors::NoCccd;
+    uint8_t gpsNotify = camera_link::PROPERTY_NOTIFY; // the properties of its GPS notify characteristic
+    uint8_t gpsMode = camera_link::PROPERTY_WRITE;    // of its GPS mode and location characteristics
+    uint8_t location = camera_link::PROPERTY_WRITE;
+    bool cameraReads = true; // older: has the camera's name and text (OlderPlain: and the key)
+    uint16_t mtu = 57;       // what the S5II grants
+    bool characteristicsInParts = false; // three in an answer, as a small MTU holds them
 };
 extern Camera camera;
 // A report of this camera (SERIAL) in the given state, at -50 dBm, connectable: what a session starts with.
@@ -230,6 +242,8 @@ static_assert(Camera().knownAfter == 0 && Camera().knownOn == OLDER_LOCATION_NOT
 // "older characteristics", "descriptors 001f", "attributes 0001", "read 0012", "write 001a", "write command 0056"
 // (without response).
 extern std::vector<std::string> requests;
+// The camera the last connect() was for.
+extern camera_list::Report connectedTo;
 // The bytes of the last write to a value handle (empty: none).
 std::vector<uint8_t> written(uint16_t handle);
 int askedCount(const char *request);
@@ -239,6 +253,7 @@ bool linkUp(); // a connection is open
 bool connectionWanted();
 // The camera sends a notification, ends the connection, or an event does not fit camera_link's queue.
 void notify(uint16_t handle, uint8_t value);
+void notify(uint16_t handle, const std::vector<uint8_t> &data);
 void endConnection(uint8_t reason);
 void loseNextEvent();
 // The camera asks for encryption (SecurityRequest), or a request gets no ATT answer for 30 s (GattTimeout).

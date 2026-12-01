@@ -36,8 +36,11 @@ constexpr size_t CARD_TEXT_MAX = logger::TEXT_MAX;
 
 // The test camera as the scan sees it.
 camera_list::Entry seen = {};
+camera_list::Entry other = {}; // advertiseOther()
 bool advertising = false;
+bool otherAdvertising = false;
 uint8_t advertState = 0;
+uint8_t otherState = 0;
 int8_t advertRssi = 0;
 
 // The card UUID of test/device_identity_vectors.txt (made up).
@@ -46,6 +49,12 @@ const uint8_t CARD_UUID[lumix::UUID_LENGTH] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x5
 
 void refreshScan()
 {
+    if (scanning && otherAdvertising) {
+        other.used = true;
+        other.last = cameraIn(otherState);
+        other.last.camera.serial[lumix::SERIAL_LENGTH - 1]++;
+        other.lastSeenMs = nowMs;
+    }
     if (seen.used && nowMs - seen.lastSeenMs >= camera_list::LOST_AFTER_MS)
         seen.used = false; // as camera_list: not seen for 30 s
     if (!scanning || !advertising)
@@ -72,15 +81,18 @@ void addLine(const char *format, va_list args, bool kept)
 bool gpsOn = false;
 bool gpsFix = false;
 int gpsOffCount = 0;
+int pairingSounds = 0;
 int pairedSounds = 0;
 int refuseSounds = 0;
 int connectedSounds = 0;
 int disconnectedSounds = 0;
+bool bluetoothReady = true;
 bool scanning = false;
 bool scanForDump = false;
 int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
 pairing_record::Record record = {};
+bool storeReady = true;
 bool storeWritable = true;
 bool saveOk = true;
 link_policy::Updates updates = link_policy::Updates::Normal;
@@ -134,21 +146,26 @@ void reset()
     logLines.clear();
     tooLong = 0;
     seen = {};
+    other = {};
     advertising = false;
+    otherAdvertising = false;
     gpsOn = false;
     gpsFix = false;
     fixSeen = false;
     gpsOffCount = 0;
+    pairingSounds = 0;
     pairedSounds = 0;
     refuseSounds = 0;
     connectedSounds = 0;
     disconnectedSounds = 0;
+    bluetoothReady = true;
     scanning = false;
     scanForDump = false;
     keptScanLines = 0;
     scanIntervalMs = 100;
     record = {};
     memcpy(record.uuid, CARD_UUID, sizeof(record.uuid));
+    storeReady = true;
     storeWritable = true;
     saveOk = true;
     updates = link_policy::Updates::Normal;
@@ -206,6 +223,12 @@ void advertise(uint8_t state, int8_t rssi)
     advertising = true;
     advertState = state;
     advertRssi = rssi;
+}
+
+void advertiseOther(uint8_t state)
+{
+    otherAdvertising = true;
+    otherState = state;
 }
 
 void stopAdvertising()
@@ -303,7 +326,10 @@ void playRefuse(Kind)
     fake::refuseSounds++;
 }
 
-void playPairing() {}
+void playPairing()
+{
+    fake::pairingSounds++;
+}
 
 void playPaired()
 {
@@ -326,7 +352,7 @@ namespace bluetooth {
 
 bool ready()
 {
-    return true;
+    return fake::bluetoothReady;
 }
 
 void scanOn(LogTo logTo)
@@ -336,6 +362,7 @@ void scanOn(LogTo logTo)
     fake::scanning = true;
     fake::scanForDump = false;
     fake::seen.used = false; // as bluetooth::scanOn(): the camera list starts empty
+    fake::other.used = false;
 }
 
 void scanOff(LogTo logTo)
@@ -368,7 +395,9 @@ void setNormalScanTiming()
 
 const camera_list::Entry *camera(size_t i)
 {
-    return i == 0 && fake::seen.used ? &fake::seen : nullptr;
+    if (i == 0 && fake::seen.used)
+        return &fake::seen;
+    return i == 1 && fake::other.used ? &fake::other : nullptr;
 }
 
 } // namespace bluetooth
@@ -403,7 +432,7 @@ namespace pairing_store {
 
 bool ready()
 {
-    return true;
+    return fake::storeReady;
 }
 
 bool writable()

@@ -139,9 +139,34 @@ void test_pairing_closes_the_connection_when_cancelled_or_done()
     TEST_ASSERT_FALSE(fake::connectionWanted());
 }
 
+// The SoftDevice makes one GATT request at a time and refuses another until the answer (ble_gattc.h,
+// NRF_ERROR_BUSY); a write command is no such request. The fake camera link does the same, so that a test fails when
+// two parts of the card use the connection at once.
+void test_a_second_request_before_the_answer_is_refused()
+{
+    fake::answerMs = 100;
+    TEST_ASSERT_TRUE(camera_link::connect(fake::cameraIn(lumix::STATE_ON)));
+    fake::advance(100);
+    const uint8_t data[] = {0x01};
+    TEST_ASSERT_TRUE(camera_link::write(fake::GPS_MODE, data, sizeof(data)));
+    TEST_ASSERT_FALSE(camera_link::read(fake::KEY));
+    TEST_ASSERT_FALSE(camera_link::write(fake::LOCATION, data, sizeof(data)));
+    TEST_ASSERT_FALSE(camera_link::findAttributes(0x0001, 0xFFFF));
+    TEST_ASSERT_TRUE(camera_link::write(fake::OLDER_PLAIN_DEVICE_ID, data, sizeof(data), false)); // a write command
+    fake::advance(100);
+    TEST_ASSERT_TRUE(camera_link::read(fake::KEY)); // the write is answered
+    fake::camera.silent = {fake::Request::Read, fake::KEY};
+    fake::advance(100);
+    TEST_ASSERT_TRUE(camera_link::read(fake::KEY)); // gets no answer
+    fake::advance(60000);
+    TEST_ASSERT_FALSE(camera_link::exchangeMtu(camera_link::MAX_MTU));
+    camera_link::close();
+}
+
 void runInvariantTests()
 {
     RUN_TEST(test_cancel_while_connecting_or_waiting_for_01_closes_the_connection);
     RUN_TEST(test_link_off_closes_the_connection_in_every_phase);
     RUN_TEST(test_pairing_closes_the_connection_when_cancelled_or_done);
+    RUN_TEST(test_a_second_request_before_the_answer_is_refused);
 }

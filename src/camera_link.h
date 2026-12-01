@@ -138,8 +138,9 @@ struct Event {
 // after Bluefruit.begin() (which must raise the vendor-UUID count first).
 bool begin();
 
-// How many 128-bit vendor UUIDs begin() registered: the newer dialect's service and 8
-// characteristics plus the older dialect's 11 characteristics, so 20 when all succeed.
+// The 128-bit vendor UUIDs begin() registers: the newer dialect's service, and both dialects' characteristics.
+constexpr uint8_t VENDOR_UUID_COUNT = 1 + NEWER_CHARACTERISTIC_COUNT + OLDER_CHARACTERISTIC_COUNT;
+// How many of them it has registered.
 uint8_t registeredUuidCount();
 
 // For bluetooth.cpp, in Bluefruit's BLE task: turns the events of the camera connection
