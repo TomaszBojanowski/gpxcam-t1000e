@@ -160,6 +160,12 @@ struct Camera {
     bool shutter = true;
     uint8_t shutterAnswers[2] = {lumix::SHUTTER_ANSWER_OK, lumix::SHUTTER_ANSWER_OK};
     bool shutterNeedsCccd = false;
+    bool shutterCccdLate = false;        // the CCCD comes with the second descriptor answer
+    bool shutterInParts = false;         // one characteristic of it in an answer
+    bool shutterAnswerFirst = false;     // its answer arrives before the write response
+    uint16_t shutterEnd = 0;             // the last handle of its service (0: SHUTTER_SERVICE_END)
+    uint8_t shutterCommandProperties = camera_link::PROPERTY_WRITE;
+    uint8_t shutterAnswerProperties = camera_link::PROPERTY_NOTIFY;
     uint8_t gpsNotify = camera_link::PROPERTY_NOTIFY; // the properties of its GPS notify characteristic
     uint8_t gpsMode = camera_link::PROPERTY_WRITE;    // of its GPS mode and location characteristics
     uint8_t location = camera_link::PROPERTY_WRITE;
@@ -210,6 +216,7 @@ constexpr uint16_t SHUTTER_COMMAND = 0x0062;
 constexpr uint16_t SHUTTER_ANSWER = 0x0064;
 constexpr uint16_t SHUTTER_ANSWER_CCCD = 0x0065;
 constexpr uint16_t SHUTTER_SERVICE_END = 0x0066;
+constexpr uint16_t SHUTTER_LATE_CCCD = 0x0066; // shutterCccdLate
 
 // The steps of an introduction after connecting, each started by its request: the camera can stay silent,
 // disconnect or refuse at it.

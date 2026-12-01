@@ -77,6 +77,19 @@ void test_a_long_press_is_reported_once()
     press(5000);
     wait(1000);
     expectTypes({Type::LongPress});
+    TEST_ASSERT_UINT32_WITHIN(20, button::LONG_PRESS_MS, events[0].heldMs);
+}
+
+void test_a_hold_that_began_before_the_start_is_not_a_long_press()
+{
+    fake::buttonPressed = true;
+    button::begin();
+    fake::advance(10000);
+    events.clear();
+    wait(5000);
+    expectTypes({});
+    fake::buttonPressed = false;
+    wait(1000);
 }
 
 void test_click_and_hold_is_pairing()
@@ -171,6 +184,7 @@ void runButtonTests()
 {
     RUN_TEST(test_a_short_press_is_one_event);
     RUN_TEST(test_a_long_press_is_reported_once);
+    RUN_TEST(test_a_hold_that_began_before_the_start_is_not_a_long_press);
     RUN_TEST(test_click_and_hold_is_pairing);
     RUN_TEST(test_two_quick_presses_are_a_short_press_then_a_double_click);
     RUN_TEST(test_the_second_press_must_begin_soon_enough);

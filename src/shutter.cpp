@@ -45,7 +45,6 @@ void enter(Step next)
 {
     step = next;
     stepStart = millis();
-    writing = false;
     answered = false;
 }
 
@@ -139,7 +138,6 @@ void onServiceFound(const camera_link::Event &event)
                             : "the service search failed");
         return;
     }
-    commandHandle = answerHandle = 0;
     serviceEnd = event.service.endHandle;
     enter(Step::Characteristics);
     findCharacteristics(event.service.startHandle);

@@ -255,6 +255,7 @@ uint32_t answerMs = 0;
 std::vector<std::string> requests;
 camera_list::Report connectedTo = {};
 std::vector<uint8_t> shutterWrites;
+bool shutterEnabled = false; // its CCCD, of the connection
 
 void resetCameraLink()
 {
@@ -273,6 +274,7 @@ void resetCameraLink()
     requests.clear();
     connectedTo = {};
     shutterWrites.clear();
+    shutterEnabled = false;
 }
 
 std::vector<uint8_t> written(uint16_t handle)
@@ -335,8 +337,7 @@ void dropUnsentAnswers()
 void shutterCommand(uint8_t command)
 {
     shutterWrites.push_back(command);
-    const bool enabled = !camera.shutterNeedsCccd ||
-                         written(SHUTTER_ANSWER_CCCD) == std::vector<uint8_t>{0x01, 0x00};
+    const bool enabled = !camera.shutterNeedsCccd || shutterEnabled;
     if (!enabled || (command != lumix::SHUTTER_ENTER_FIRST && command != lumix::SHUTTER_ENTER_SECOND))
         return;
     const uint8_t answer = camera.shutterAnswers[command == lumix::SHUTTER_ENTER_FIRST ? 0 : 1];
@@ -393,6 +394,7 @@ bool connect(const camera_list::Report &report)
         return false;
     fake::events.clear(); // answers from an earlier connection
     fake::requestOpen = false;
+    fake::shutterEnabled = false;
     if (fake::camera.answer == fake::Answer::ConnectRefused)
         return false;
     fake::wanted = true;
@@ -524,24 +526,36 @@ bool findShutterService()
             fake::queue(fake::made(EventType::ServiceFound, BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND));
         } else {
             Event event = fake::made(EventType::ServiceFound);
-            event.service = {true, fake::SHUTTER_SERVICE, fake::SHUTTER_SERVICE_END};
+            event.service = {true, fake::SHUTTER_SERVICE,
+                             fake::camera.shutterEnd != 0 ? fake::camera.shutterEnd : fake::SHUTTER_SERVICE_END};
             fake::queue(event);
         }
     }
     return accepted;
 }
 
-bool findShutterCharacteristics(uint16_t, uint16_t)
+bool findShutterCharacteristics(uint16_t startHandle, uint16_t)
 {
     fake::ask("shutter characteristics");
     bool accepted = false;
     if (fake::answers(Request::ShutterCharacteristics, 0, &accepted)) {
         Event event = fake::made(EventType::CharacteristicsFound);
-        event.characteristics.shutterList[event.characteristics.shutterCount++] = {SHUTTER_COMMAND, PROPERTY_WRITE,
-                                                                                   fake::SHUTTER_COMMAND};
-        event.characteristics.shutterList[event.characteristics.shutterCount++] = {SHUTTER_ANSWER, PROPERTY_NOTIFY,
-                                                                                   fake::SHUTTER_ANSWER};
-        event.characteristics.lastHandle = fake::SHUTTER_SERVICE_END; // the end of the service ends the discovery
+        const FoundShutterCharacteristic all[] = {
+            {SHUTTER_COMMAND, fake::camera.shutterCommandProperties, fake::SHUTTER_COMMAND},
+            {SHUTTER_ANSWER, fake::camera.shutterAnswerProperties, fake::SHUTTER_ANSWER}};
+        event.characteristics.lastHandle = fake::camera.shutterEnd != 0 ? fake::camera.shutterEnd
+                                                                        : fake::SHUTTER_SERVICE_END;
+        for (const FoundShutterCharacteristic &entry : all) {
+            if (!fake::camera.shutterInParts || (entry.valueHandle >= startHandle && event.characteristics.shutterCount == 0)) {
+                event.characteristics.shutterList[event.characteristics.shutterCount++] = entry;
+                if (fake::camera.shutterInParts)
+                    event.characteristics.lastHandle = entry.valueHandle;
+            }
+        }
+        if (fake::camera.shutterInParts && event.characteristics.shutterCount == 0) {
+            event.characteristics.lastHandle = 0;
+            event.status = BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND;
+        }
         fake::queue(event);
     }
     return accepted;
@@ -555,10 +569,17 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
         Event event = fake::made(EventType::DescriptorsFound);
         event.descriptors.lastHandle = startHandle;
         if (startHandle == fake::SHUTTER_ANSWER_CCCD) { // the shutter's answers
-            if (fake::camera.shutterNeedsCccd)
+            if (fake::camera.shutterCccdLate)
+                ; // another descriptor first
+            else if (fake::camera.shutterNeedsCccd)
                 event.descriptors.cccdHandle = startHandle;
             else
                 event.descriptors.nextCharacteristic = true;
+            fake::queue(event);
+            return accepted;
+        }
+        if (startHandle == fake::SHUTTER_LATE_CCCD && fake::camera.shutterCccdLate) {
+            event.descriptors.cccdHandle = startHandle;
             fake::queue(event);
             return accepted;
         }
@@ -642,10 +663,16 @@ bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withRespo
     if (answered) {
         fake::writtenData[handle] = std::vector<uint8_t>(data, data + length);
         const uint16_t status = withResponse ? fake::status(Request::Write, handle) : BLE_GATT_STATUS_SUCCESS;
+        const uint16_t cccd = fake::camera.shutterCccdLate ? fake::SHUTTER_LATE_CCCD : fake::SHUTTER_ANSWER_CCCD;
+        if (handle == cccd && status == BLE_GATT_STATUS_SUCCESS)
+            fake::shutterEnabled = length == 2 && data[0] == 0x01 && data[1] == 0x00;
+        const bool shutterWrite = handle == fake::SHUTTER_COMMAND && status == BLE_GATT_STATUS_SUCCESS && length == 1;
+        if (shutterWrite && fake::camera.shutterAnswerFirst)
+            fake::shutterCommand(data[0]);
         fake::queue(fake::made(EventType::WriteDone, status));
         if (handle == fake::knownAfter() && status == BLE_GATT_STATUS_SUCCESS && fake::camera.knowsCard)
             fake::notify(fake::camera.knownOn, lumix::OLDER_KNOWN);
-        if (handle == fake::SHUTTER_COMMAND && status == BLE_GATT_STATUS_SUCCESS && length == 1)
+        if (shutterWrite && !fake::camera.shutterAnswerFirst)
             fake::shutterCommand(data[0]);
     }
     return accepted;
