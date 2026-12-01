@@ -47,8 +47,8 @@ enum OlderCharacteristic : uint8_t {
     OLDER_CHARACTERISTIC_COUNT
 };
 
-// The remote control's characteristics (lumix.h), in the order camera_link registers them. Found only on
-// demand (findShutterService), in its own service.
+// The shutter's characteristics (lumix.h), in the order camera_link registers them. Found only on demand
+// (findShutterService), in their own service.
 enum ShutterCharacteristic : uint8_t { SHUTTER_COMMAND, SHUTTER_ANSWER, SHUTTER_CHARACTERISTIC_COUNT };
 
 enum class EventType : uint8_t {
@@ -125,7 +125,7 @@ struct Event {
         FoundNewerCharacteristic list[NEWER_CHARACTERISTIC_COUNT];
         uint8_t olderCount; // older-dialect ones in this response (only after findOlderCharacteristics)
         FoundOlderCharacteristic olderList[OLDER_CHARACTERISTIC_COUNT];
-        uint8_t shutterCount; // remote-control ones in this response (only after findShutterCharacteristics)
+        uint8_t shutterCount; // shutter ones in this response (only after findShutterCharacteristics)
         FoundShutterCharacteristic shutterList[SHUTTER_CHARACTERISTIC_COUNT];
         uint16_t lastHandle; // the last value handle in this response
     } characteristics;
@@ -151,7 +151,7 @@ struct Event {
 bool begin();
 
 // The 128-bit vendor UUIDs begin() registers: the newer dialect's service, both dialects' characteristics, and the
-// base of the remote control's (its service and characteristics).
+// base of the shutter's (its service and characteristics).
 constexpr uint8_t VENDOR_UUID_COUNT = 2 + NEWER_CHARACTERISTIC_COUNT + OLDER_CHARACTERISTIC_COUNT;
 // How many of them it has registered.
 uint8_t registeredUuidCount();
@@ -198,7 +198,7 @@ bool findNewerCharacteristics(uint16_t startHandle, uint16_t endHandle);
 // Event::characteristics::olderList instead. For the older-dialect session, which has no service
 // to search within and so reads across the whole handle range. Reset by connect().
 bool findOlderCharacteristics(uint16_t startHandle, uint16_t endHandle);
-// The remote control's service, and its characteristics in the service's range (CharacteristicsFound events with
+// The shutter service, and its characteristics in the service's range (CharacteristicsFound events with
 // Event::characteristics::shutterList); in either dialect.
 bool findShutterService();
 bool findShutterCharacteristics(uint16_t startHandle, uint16_t endHandle);

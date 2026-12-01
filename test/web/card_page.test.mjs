@@ -1235,7 +1235,7 @@ test("the shutter's times in the documentation are the firmware's", () => {
   assert.ok(guide.includes(`the second begun at most ${gap} s after the first and let go within ${max} s`));
   assert.ok(guide.includes(`holds the shutter down for ${down} ms`));
   const protocol = readFileSync(new URL("../../docs/PROTOCOL.md", import.meta.url), "utf8").replace(/\n\s+/g, " ");
-  assert.ok(protocol.includes(`the down for ${down} ms`));
+  assert.ok(protocol.includes(`The down lasts ${down} ms`));
 });
 
 test("the location updates are explained with the firmware's timings", () => {

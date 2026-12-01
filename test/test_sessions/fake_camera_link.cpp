@@ -330,7 +330,7 @@ void dropUnsentAnswers()
         events.pop_back();
 }
 
-// What the camera does with a command of the remote control: the enter commands get an answer, the others none
+// What the camera does with a command of the shutter: the enter commands get an answer, the others none
 // (docs/PROTOCOL.md). Without its CCCD the camera that needs one answers nothing.
 void shutterCommand(uint8_t command)
 {
@@ -554,8 +554,8 @@ bool findDescriptors(uint16_t startHandle, uint16_t)
     if (fake::answers(Request::Descriptors, startHandle, &accepted)) {
         Event event = fake::made(EventType::DescriptorsFound);
         event.descriptors.lastHandle = startHandle;
-        if (startHandle == fake::SHUTTER_ANSWER_CCCD) { // the remote control's answers
-            if (fake::camera.shutterCccd || fake::camera.shutterNeedsCccd)
+        if (startHandle == fake::SHUTTER_ANSWER_CCCD) { // the shutter's answers
+            if (fake::camera.shutterNeedsCccd)
                 event.descriptors.cccdHandle = startHandle;
             else
                 event.descriptors.nextCharacteristic = true;

@@ -17,18 +17,16 @@ constexpr uint32_t ANSWER_TIMEOUT_MS = 2000;
 // with the camera's autofocus).
 constexpr uint32_t DOWN_MS = 100;
 
-// Whether this camera has the remote control, in this connection.
+// Whether this camera has the shutter service, in this connection.
 enum class Found : uint8_t { Unknown, No, Yes };
 
-// The steps of a photo, in order after finding the remote control; Leave after the last one.
+// The steps of a photo, in order after finding the service; Leave after the last one.
 enum class Step : uint8_t { Idle, Service, Characteristics, Descriptors, EnableAnswers, EnterFirst, EnterSecond,
                             Down, Held, Up, Leave };
 
 Found found = Found::Unknown;
-uint16_t commandHandle = 0;
-uint8_t commandProperties = 0; // camera_link::PROPERTY_*
-uint16_t answerHandle = 0;
-uint8_t answerProperties = 0;
+uint16_t commandHandle = 0; // writable with response
+uint16_t answerHandle = 0;  // notifies
 uint16_t serviceEnd = 0;
 
 Step step = Step::Idle;
@@ -57,21 +55,22 @@ void finishWith(Outcome result)
     outcome = result;
 }
 
-// Tells the camera to leave the remote control, if it took the first enter. Whether it goes through does not
-// change the outcome.
+// Writes one command and moves to the step that waits for it; false when the SoftDevice does not make it.
+bool writeCommand(uint8_t command, Step next)
+{
+    txData[0] = command;
+    enter(next);
+    writing = camera_link::write(commandHandle, txData, 1);
+    return writing;
+}
+
+// Tells the camera to leave, if it took the first enter. Whether it goes through does not change the outcome.
 void leave()
 {
-    if (!entered) {
-        enter(Step::Idle);
-        return;
-    }
+    const bool tell = entered;
     entered = false;
-    txData[0] = lumix::SHUTTER_LEAVE;
-    enter(Step::Leave);
-    if (!camera_link::write(commandHandle, txData, 1, (commandProperties & camera_link::PROPERTY_WRITE) != 0))
+    if (!tell || !writeCommand(lumix::SHUTTER_LEAVE, Step::Leave))
         enter(Step::Idle);
-    else
-        writing = true;
 }
 
 // The photo ends with Refused.
@@ -82,29 +81,23 @@ void fail(const char *why)
     leave();
 }
 
-// Writes one command and moves to the step that waits for it.
 void sendCommand(uint8_t command, Step next)
 {
-    txData[0] = command;
-    enter(next);
-    if (!camera_link::write(commandHandle, txData, 1, (commandProperties & camera_link::PROPERTY_WRITE) != 0)) {
+    if (!writeCommand(command, next))
         fail("the SoftDevice refused the write");
-        return;
-    }
-    writing = true;
 }
 
 void notOnThisCamera(const char *why)
 {
     found = Found::No;
-    logger::transient("shutter: no remote control on this camera - %s", why);
+    logger::transient("shutter: not on this camera - %s", why);
     enter(Step::Idle);
 }
 
 void ready()
 {
     found = Found::Yes;
-    logger::transient("shutter: remote control ready");
+    logger::transient("shutter: ready");
     enter(Step::Idle);
 }
 
@@ -117,15 +110,11 @@ void findService()
 
 void enableAnswers(uint16_t cccdHandle)
 {
-    const uint8_t *value = (answerProperties & camera_link::PROPERTY_NOTIFY) != 0 ? camera_link::CCCD_NOTIFICATIONS
-                                                                                 : camera_link::CCCD_INDICATIONS;
-    txData[0] = value[0];
-    txData[1] = value[1];
+    memcpy(txData, camera_link::CCCD_NOTIFICATIONS, sizeof(txData));
     enter(Step::EnableAnswers);
-    if (!camera_link::write(cccdHandle, txData, sizeof(txData)))
+    writing = camera_link::write(cccdHandle, txData, sizeof(txData));
+    if (!writing)
         ready(); // the camera may answer without it, as the S5II does (docs/PROTOCOL.md)
-    else
-        writing = true;
 }
 
 void searchDescriptors(uint16_t from)
@@ -135,43 +124,42 @@ void searchDescriptors(uint16_t from)
         ready(); // as enableAnswers()
 }
 
+void findCharacteristics(uint16_t from)
+{
+    if (!camera_link::findShutterCharacteristics(from, serviceEnd))
+        notOnThisCamera("characteristic search refused by the SoftDevice");
+}
+
 void onServiceFound(const camera_link::Event &event)
 {
     if (!event.service.found) {
-        notOnThisCamera(event.status == BLE_GATT_STATUS_SUCCESS ? "no such service"
-                        : event.status == BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND ? "no such service"
-                                                                                     : "the service search failed");
+        notOnThisCamera(event.status == BLE_GATT_STATUS_SUCCESS ||
+                                event.status == BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND
+                            ? "no such service"
+                            : "the service search failed");
         return;
     }
     commandHandle = answerHandle = 0;
     serviceEnd = event.service.endHandle;
     enter(Step::Characteristics);
-    if (!camera_link::findShutterCharacteristics(event.service.startHandle, serviceEnd))
-        notOnThisCamera("characteristic search refused by the SoftDevice");
+    findCharacteristics(event.service.startHandle);
 }
 
 void onCharacteristicsFound(const camera_link::Event &event)
 {
     for (uint8_t i = 0; i < event.characteristics.shutterCount; i++) {
         const camera_link::FoundShutterCharacteristic &entry = event.characteristics.shutterList[i];
-        if (entry.which == camera_link::SHUTTER_COMMAND) {
+        if (entry.which == camera_link::SHUTTER_COMMAND && (entry.properties & camera_link::PROPERTY_WRITE) != 0)
             commandHandle = entry.valueHandle;
-            commandProperties = entry.properties;
-        } else {
+        else if (entry.which == camera_link::SHUTTER_ANSWER && (entry.properties & camera_link::PROPERTY_NOTIFY) != 0)
             answerHandle = entry.valueHandle;
-            answerProperties = entry.properties;
-        }
     }
     const uint16_t last = event.characteristics.lastHandle;
     if (event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < serviceEnd) {
-        if (!camera_link::findShutterCharacteristics(last + 1, serviceEnd))
-            notOnThisCamera("characteristic search refused by the SoftDevice");
+        findCharacteristics(last + 1);
         return;
     }
-    const uint8_t writable = camera_link::PROPERTY_WRITE | camera_link::PROPERTY_WRITE_NO_RESPONSE;
-    const uint8_t notifying = camera_link::PROPERTY_NOTIFY | camera_link::PROPERTY_INDICATE;
-    if (commandHandle == 0 || (commandProperties & writable) == 0 || answerHandle == 0 ||
-        (answerProperties & notifying) == 0)
+    if (commandHandle == 0 || answerHandle == 0)
         notOnThisCamera("its characteristics are not there or not as expected");
     else if (answerHandle < serviceEnd)
         searchDescriptors(answerHandle + 1);
@@ -191,31 +179,30 @@ void onDescriptorsFound(const camera_link::Event &event)
         ready();
 }
 
-// Whether the enter command has both its answers: the write response and the notification.
-bool enterDone()
+// Moves on once an enter has both its write response and its answer: 00 goes on, another one ends the photo.
+void afterEnter()
 {
-    return !writing && answered;
-}
-
-// Moves on once an enter is answered; the answer 00 goes on, another one ends the photo.
-void afterEnter(Step next)
-{
-    if (!enterDone())
+    if (writing || !answered)
         return;
     if (answer != lumix::SHUTTER_ANSWER_OK) {
         char why[48];
         snprintf(why, sizeof(why), "the camera answered 0x%02x", answer);
         fail(why);
-        return;
+    } else if (step == Step::EnterFirst) {
+        sendCommand(lumix::SHUTTER_ENTER_SECOND, Step::EnterSecond);
+    } else {
+        sendCommand(lumix::SHUTTER_DOWN, Step::Down);
     }
-    if (next == Step::EnterSecond)
-        sendCommand(lumix::SHUTTER_ENTER_SECOND, next);
-    else
-        sendCommand(lumix::SHUTTER_DOWN, next);
 }
 
 void onWritten(uint16_t status)
 {
+    if (status != BLE_GATT_STATUS_SUCCESS && step != Step::EnableAnswers && step != Step::Leave) {
+        char why[48];
+        snprintf(why, sizeof(why), "refused (GATT 0x%04x)", status);
+        fail(why);
+        return;
+    }
     switch (step) {
     case Step::EnableAnswers:
         if (status != BLE_GATT_STATUS_SUCCESS)
@@ -223,25 +210,17 @@ void onWritten(uint16_t status)
         ready();
         return;
     case Step::EnterFirst:
-        if (status != BLE_GATT_STATUS_SUCCESS)
-            break;
         entered = true; // the camera took it: leave it at the end of the photo
-        afterEnter(Step::EnterSecond);
+        afterEnter();
         return;
     case Step::EnterSecond:
-        if (status != BLE_GATT_STATUS_SUCCESS)
-            break;
-        afterEnter(Step::Down);
+        afterEnter();
         return;
     case Step::Down:
-        if (status != BLE_GATT_STATUS_SUCCESS)
-            break;
         enter(Step::Held);
         return;
     case Step::Up:
-        if (status != BLE_GATT_STATUS_SUCCESS)
-            break;
-        logger::line("shutter: the camera took it");
+        logger::transient("shutter: the camera took it");
         finishWith(Outcome::Taken);
         leave();
         return;
@@ -253,15 +232,13 @@ void onWritten(uint16_t status)
     default:
         return;
     }
-    char why[48];
-    snprintf(why, sizeof(why), "refused (GATT 0x%04x)", status);
-    fail(why);
 }
 
-// The steps that wait for the camera's answer to a request: its limit, and whether the wait is over.
+// Whether a request without an answer has used up its limit.
 bool overdue(uint32_t now)
 {
-    return now - stepStart >= camera_link::REQUEST_TIMEOUT_MS;
+    const bool searching = step == Step::Service || step == Step::Characteristics || step == Step::Descriptors;
+    return (writing || searching) && now - stepStart >= camera_link::REQUEST_TIMEOUT_MS;
 }
 
 } // namespace
@@ -272,7 +249,6 @@ void connectionStarted()
 {
     found = Found::Unknown;
     commandHandle = answerHandle = serviceEnd = 0;
-    commandProperties = answerProperties = 0;
     step = Step::Idle;
     writing = answered = entered = false;
     wanted = false;
@@ -298,32 +274,24 @@ void refuse(const char *why)
     outcome = Outcome::Refused;
 }
 
-Status poll(uint32_t now, bool prepare)
+Status poll(uint32_t now)
 {
-    if (step == Step::Idle && wanted && found == Found::No) {
-        fail("no remote control on this camera");
-        return Status::Free;
-    }
-    if (step == Step::Idle && wanted && found == Found::Yes)
-        sendCommand(lumix::SHUTTER_ENTER_FIRST, Step::EnterFirst);
-    else if (step == Step::Idle && found == Found::Unknown && (wanted || prepare))
-        findService();
-    else if (step == Step::EnterFirst || step == Step::EnterSecond) {
-        if (!writing && answered) { // both came while the link read the events
-            afterEnter(step == Step::EnterFirst ? Step::EnterSecond : Step::Down);
-        } else if (!writing && now - stepStart >= ANSWER_TIMEOUT_MS) {
-            fail("the camera does not answer");
-        }
+    if (step == Step::Idle && wanted) {
+        if (found == Found::Unknown)
+            findService();
+        else if (found == Found::Yes)
+            sendCommand(lumix::SHUTTER_ENTER_FIRST, Step::EnterFirst);
+        else
+            fail("not on this camera");
+    } else if ((step == Step::EnterFirst || step == Step::EnterSecond) && !writing &&
+               now - stepStart >= ANSWER_TIMEOUT_MS) {
+        fail("the camera does not answer");
     } else if (step == Step::Held && now - stepStart >= DOWN_MS) {
         sendCommand(lumix::SHUTTER_UP, Step::Up);
     }
     if (step == Step::Idle)
         return Status::Free;
-    if (writing && overdue(now))
-        return Status::NoAnswer;
-    if ((step == Step::Service || step == Step::Characteristics || step == Step::Descriptors) && overdue(now))
-        return Status::NoAnswer;
-    return Status::Busy;
+    return overdue(now) ? Status::NoAnswer : Status::Busy;
 }
 
 bool handle(const camera_link::Event &event)
@@ -356,10 +324,8 @@ bool handle(const camera_link::Event &event)
             return false;
         answered = true;
         answer = event.read.length > 0 ? event.read.data[0] : 0xFF;
-        if (step == Step::EnterFirst && !writing)
-            afterEnter(Step::EnterSecond);
-        else if (step == Step::EnterSecond && !writing)
-            afterEnter(Step::Down);
+        if (step == Step::EnterFirst || step == Step::EnterSecond)
+            afterEnter();
         return true;
     default:
         return false;

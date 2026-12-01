@@ -164,14 +164,9 @@ power. It never wakes a camera that is switched off. How long it waits, and how 
 
 ### The shutter on the card's button
 
-Off by default and **experimental** (gpxcam 1.8.0 or newer). Switch it on under **Shutter on the card's button** on
-the card page, or send `shutter on`. Then a double click of the button – two quick presses – takes a photo
-while the camera is connected. It uses the remote control of the older LUMIX app, which the camera has to have
-(the S5II has it).
-
-The card answers with a high note (as loud as the sound setting) and a long LED flash when the camera took the
-release; the card cannot tell whether a photo was made. Three short flashes and two clicks: refused. More in
-[docs/GUIDE.md](docs/GUIDE.md#the-shutter-on-the-cards-button).
+Off by default and **experimental** (gpxcam 1.8.0 or newer): switch it on under **Shutter on the card's button** on
+the card page, or send `shutter on`, and a double click of the button takes a photo while the camera is connected.
+How it works and what its sounds and flashes mean: [docs/GUIDE.md](docs/GUIDE.md#the-shutter-on-the-cards-button).
 
 ### Set the time zone
 

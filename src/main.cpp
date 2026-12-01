@@ -45,8 +45,8 @@ constexpr uint32_t LINK_FLASH_MS = 50;
 constexpr uint32_t SEARCH_LED_PERIOD_MS = 2000;
 constexpr uint32_t SEARCH_SECOND_FLASH_MS = 200; // the second flash starts here
 constexpr uint32_t CONNECTED_LED_PERIOD_MS = 4000;
-// The answer to a double click (shutter): one flash of this length when the camera took the shutter's
-// release; for a refusal three short flashes, the period of each.
+// The answer to a double click (shutter): one flash of this length when the camera took the shutter press;
+// for a refusal three short flashes, the period of each.
 constexpr uint32_t SHUTTER_TAKEN_FLASH_MS = 500;
 constexpr uint32_t SHUTTER_REFUSED_PERIOD_MS = 160;
 constexpr uint32_t SHUTTER_REFUSED_FLASH_MS = 80;
@@ -390,11 +390,6 @@ void setUpdates(const char *name)
     logUpdates();
 }
 
-void logShutter()
-{
-    settings_store::logShutter();
-}
-
 // "shutter on|off": saved at once; a double click means it from then on.
 void setShutter(bool on)
 {
@@ -409,7 +404,7 @@ void setShutter(bool on)
         logger::line("shutter: could not write the settings file");
         return;
     }
-    logShutter();
+    settings_store::logShutter();
 }
 
 // The camera's answer to a double click: the sound and the LED (not whether it took a photo).
@@ -430,13 +425,14 @@ void handleButton()
 {
     const button::Event event = button::poll();
     if (event.type == button::Type::DoubleClick && settings_store::shutter()) {
-        logger::line("button: double click (%lu ms) - shutter", (unsigned long)event.heldMs);
+        logger::transient("button: double click (%lu ms) - shutter", (unsigned long)event.heldMs);
         link_control::requestShutter();
         return;
     }
     if (event.type == button::Type::ShortPress || event.type == button::Type::DoubleClick) {
-        logger::line("button: %s (%lu ms)", event.type == button::Type::DoubleClick ? "double click" : "short press",
-                     (unsigned long)event.heldMs);
+        const bool doubleClick = event.type == button::Type::DoubleClick;
+        logger::transient("button: %s (%lu ms)", doubleClick ? "double click" : "short press",
+                          (unsigned long)event.heldMs);
         power::cancelCountdown(); // does nothing without a countdown
         sound::playClick();
         pairing::stop();          // does nothing without a session
@@ -559,7 +555,7 @@ void runCommand(char *line)
         setUpdates(found.argument);
         break;
     case Id::Shutter:
-        logShutter();
+        settings_store::logShutter();
         break;
     case Id::AllowShutter:
         setShutter(true);

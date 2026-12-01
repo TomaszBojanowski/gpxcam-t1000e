@@ -559,11 +559,11 @@ void connected(uint32_t now)
             connectionFailed("location: no answer in time");
         return;
     }
-    switch (shutter::poll(now, settings_store::shutter() && sentBefore)) {
+    switch (shutter::poll(now)) {
     case shutter::Status::Busy:
         return;
     case shutter::Status::NoAnswer:
-        connectionFailed("remote control: no answer in time");
+        connectionFailed("shutter: no answer in time");
         return;
     case shutter::Status::Free:
         break;

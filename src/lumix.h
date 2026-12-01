@@ -121,7 +121,7 @@ constexpr uint8_t LOCATION_UUID[UUID_LENGTH] = {0x56, 0x5b, 0x42, 0x53, 0x8b, 0x
 
 constexpr uint8_t GPS_MODE_ON = 0x01;
 
-// ---- Remote shutter: the remote control of the older LUMIX app over Bluetooth (docs/PROTOCOL.md) -----------
+// ---- Shutter: the service the older LUMIX app takes photos with over Bluetooth (docs/PROTOCOL.md) ---------
 // On the S5II next to the newer service too. 7BE5FAAE-475B-11E7-A919-92EBCB67FE33, its characteristics
 // 7BE5FD56 (the card writes one byte) and 7BE5FE6E (the camera answers, notifications); all of one base.
 constexpr uint8_t SHUTTER_SERVICE_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfa, 0xae, 0x47, 0x5b, 0x11, 0xe7,
@@ -132,8 +132,8 @@ constexpr uint8_t SHUTTER_ANSWER_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfe, 0x6e, 0x
                                                       0xa9, 0x19, 0x92, 0xeb, 0xcb, 0x67, 0xfe, 0x33};
 
 // The commands, one byte each: in the recording the app enters (01), waits for the answer 00, enters on (02,
-// answered 00 too), holds the shutter down (04) and lets it up (05), and leaves (03). The answer 00 is all ok,
-// another one a refusal (the camera then says why).
+// answered 00 too), holds the shutter down (04) and lets it up (05), and leaves (03). The card goes on only after
+// the answer 00, the only one the recording has.
 constexpr uint8_t SHUTTER_ENTER_FIRST = 0x01;
 constexpr uint8_t SHUTTER_ENTER_SECOND = 0x02;
 constexpr uint8_t SHUTTER_LEAVE = 0x03;

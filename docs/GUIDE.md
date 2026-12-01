@@ -87,10 +87,11 @@ setting is kept through restarts and firmware updates.
 - A double click: two quick presses, the second begun at most 0.5 s after the first and let go within 1 s. One press
   and a click + hold stay what they are (a short press cancels pairing; click + hold 3 s starts it).
 - Only while the camera is connected: without a connection it is refused at once. Locations go on before and after.
-- The camera has to have the remote control of the older LUMIX app (`shutter` in the log says when it does not); the
-  S5II has it, other cameras are untried.
+- The camera has to have the shutter service of the older LUMIX app (the log says when it does not). The S5II has it;
+  other cameras are untried. The card looks for it at the first double click of a connection, so the first photo takes
+  a little longer.
 - The card holds the shutter down for 100 ms and lets it up, once per double click. Video is not supported.
-- A high note and a long LED flash mean the camera took the release – not that it took a photo: it says nothing
+- A high note and a long LED flash mean the camera took the shutter press – not that it took a photo: it says nothing
   about it. Three short flashes and two clicks mean it was refused. With Sound off only the LED answers.
 - Not tried: a camera in playback, in a menu, asleep or with its Wi-Fi on.
 
@@ -106,7 +107,7 @@ setting is kept through restarts and firmware updates.
 | rising melody | paired |
 | two short rising beeps | connected to the camera |
 | two short falling beeps | connection ended |
-| one high note | the camera took the release of the shutter |
+| one high note | the camera took the shutter press |
 
 **Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on
 [the card page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps only
@@ -120,7 +121,7 @@ keeps the setting through restarts and firmware updates.
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |
-| one long flash | the camera took the release of the shutter |
+| one long flash | the camera took the shutter press |
 | three short flashes | the shutter was refused |
 
 ## If the card forgot its settings

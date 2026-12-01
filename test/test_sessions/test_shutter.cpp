@@ -1,5 +1,5 @@
-// The remote shutter (shutter.cpp) over the link, against the fake camera (fake.h): the remote control of the
-// S5II (docs/PROTOCOL.md), in both dialects.
+// The shutter (shutter.cpp) over the link, against the fake camera (fake.h): its service as on the S5II
+// (docs/PROTOCOL.md), in both dialects.
 #include <unity.h>
 
 #include <ble_hci.h>
@@ -24,10 +24,10 @@ bool linkPausing()
 }
 
 // 'link on' with the paired camera on, a fix and 'shutter on'; connected in this dialect.
-void connect(uint8_t dialect = pairing_record::DIALECT_NEWER)
+void connect(fake::Dialect dialect = fake::Dialect::Newer)
 {
-    fake::pairCamera(dialect);
-    fake::camera.dialect = dialect == pairing_record::DIALECT_NEWER ? fake::Dialect::Newer : fake::Dialect::Older;
+    fake::pairCamera(dialect == fake::Dialect::Newer ? pairing_record::DIALECT_NEWER : pairing_record::DIALECT_OLDER);
+    fake::camera.dialect = dialect;
     fake::gpsFix = true;
     fake::shutter = true;
     fake::advertise(lumix::STATE_ON);
@@ -61,65 +61,96 @@ void expectWrites(std::initializer_list<uint8_t> expected)
 }
 
 // One photo in this dialect: the commands in order, the outcome, the locations before and after.
-void checkPhoto(uint8_t dialect)
+void checkPhoto(fake::Dialect dialect)
 {
+    const char *const location = dialect == fake::Dialect::Newer ? "write 0022" : "write 0050";
     connect(dialect);
-    fake::loop(200); // the first location, and the remote control found before any request
-    TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service"));
-    const int before = fake::askedCount(dialect == pairing_record::DIALECT_NEWER ? "write 0022" : "write 0050");
+    fake::loop(200); // the first location
+    const int before = fake::askedCount(location);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
     fake::loop(1000); // the leave has been sent
     expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
     TEST_ASSERT_TRUE(linkConnected());
     fake::loop(30000);
-    TEST_ASSERT_TRUE(fake::askedCount(dialect == pairing_record::DIALECT_NEWER ? "write 0022" : "write 0050") > before);
+    TEST_ASSERT_TRUE(fake::askedCount(location) > before);
 }
 
 } // namespace
 
 void test_a_photo_in_the_newer_dialect()
 {
-    checkPhoto(pairing_record::DIALECT_NEWER);
+    checkPhoto(fake::Dialect::Newer);
 }
 
+// The S5II with the key, and the S5 in the clear.
 void test_a_photo_in_the_older_dialect()
 {
-    checkPhoto(pairing_record::DIALECT_OLDER);
+    checkPhoto(fake::Dialect::Older);
+    fake::reset();
+    checkPhoto(fake::Dialect::OlderPlain);
 }
 
-void test_the_remote_control_is_found_once_per_connection_when_on()
+// The search goes to the camera only for a double click; the next photo of the connection needs none.
+void test_the_first_double_click_of_a_connection_finds_the_shutter()
 {
     connect();
-    fake::loop(3000);
-    TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service"));
+    fake::loop(60000);
+    TEST_ASSERT_EQUAL(0, fake::askedCount("shutter service"));
+    for (int photo = 0; photo < 2; photo++) {
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1000);
+        TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service"));
+    }
+    expectWrites({0x01, 0x02, 0x04, 0x05, 0x03, 0x01, 0x02, 0x04, 0x05, 0x03});
     fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
     reconnect();
-    fake::loop(3000);
-    TEST_ASSERT_EQUAL(2, fake::askedCount("shutter service"));
-
-    fake::reset();
-    fake::pairCamera(pairing_record::DIALECT_NEWER);
-    fake::gpsFix = true;
-    fake::advertise(lumix::STATE_ON); // off
-    link_control::start();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
-    fake::loop(5000);
-    TEST_ASSERT_EQUAL(0, fake::askedCount("shutter service"));
-}
-
-void test_a_request_before_the_remote_control_is_found_finds_it_first()
-{
-    connect();
-    fake::loop(50); // the first location may not have gone yet
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
-    TEST_ASSERT_EQUAL(1, fake::askedCount("shutter service"));
-    fake::loop(1000);
-    expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
+    TEST_ASSERT_EQUAL(2, fake::askedCount("shutter service"));
 }
 
-void test_a_camera_without_the_remote_control_refuses()
+// A camera that answers none of the searches: the connection lasts until a double click asks it.
+void test_a_camera_that_does_not_answer_the_search()
+{
+    for (const fake::Request search : {fake::Request::ShutterService, fake::Request::ShutterCharacteristics,
+                                       fake::Request::Descriptors}) {
+        fake::reset();
+        connect();
+        fake::camera.silent = {search, search == fake::Request::Descriptors ? fake::SHUTTER_ANSWER_CCCD : (uint16_t)0};
+        fake::loop(180000);
+        TEST_ASSERT_TRUE(linkConnected());
+        TEST_ASSERT_TRUE(fake::askedCount("write 0022") >= 6); // every 25 s
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
+        TEST_ASSERT_TRUE(fake::logged("shutter: no answer in time"));
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
+    }
+}
+
+void test_link_off_ends_the_photo()
+{
+    for (size_t after = 0; after < 4; after++) {
+        fake::reset();
+        connect();
+        fake::loop(200);
+        fake::answerMs = 50;
+        link_control::requestShutter();
+        for (int i = 0; i < 200 && fake::shutterWrites.size() < after; i++)
+            fake::loop(10);
+        link_control::stop(false);
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
+        fake::loop(5000);
+        TEST_ASSERT_EQUAL(after, fake::shutterWrites.size());
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::None);
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
+    }
+}
+
+void test_a_camera_without_the_shutter_service_refuses()
 {
     connect();
     fake::camera.shutter = false;
@@ -129,7 +160,7 @@ void test_a_camera_without_the_remote_control_refuses()
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
     TEST_ASSERT_TRUE(fake::shutterWrites.empty());
-    TEST_ASSERT_TRUE(fake::logged("no remote control on this camera"));
+    TEST_ASSERT_TRUE(fake::logged("shutter: refused - not on this camera"));
     fake::loop(2000);
     TEST_ASSERT_TRUE(linkConnected());
 }
@@ -187,7 +218,7 @@ void test_a_camera_that_stops_answering_ends_the_connection()
     link_control::requestShutter();
     TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
     TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Refused);
-    TEST_ASSERT_TRUE(fake::logged("remote control: no answer in time"));
+    TEST_ASSERT_TRUE(fake::logged("shutter: no answer in time"));
 }
 
 // A disconnect after each number of writes: refused, the next connection starts over, a new photo works.
@@ -237,7 +268,7 @@ void test_answers_are_enabled_when_the_camera_asks_for_that()
 
     fake::reset();
     connect();
-    fake::camera.shutterCccd = false; // the S5II: no CCCD after the answers; it answers all the same
+    // the S5II: no CCCD after the answers; it answers all the same
     fake::loop(200);
     link_control::requestShutter();
     TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
@@ -289,9 +320,10 @@ void runShutterTests()
 {
     RUN_TEST(test_a_photo_in_the_newer_dialect);
     RUN_TEST(test_a_photo_in_the_older_dialect);
-    RUN_TEST(test_the_remote_control_is_found_once_per_connection_when_on);
-    RUN_TEST(test_a_request_before_the_remote_control_is_found_finds_it_first);
-    RUN_TEST(test_a_camera_without_the_remote_control_refuses);
+    RUN_TEST(test_the_first_double_click_of_a_connection_finds_the_shutter);
+    RUN_TEST(test_a_camera_that_does_not_answer_the_search);
+    RUN_TEST(test_link_off_ends_the_photo);
+    RUN_TEST(test_a_camera_without_the_shutter_service_refuses);
     RUN_TEST(test_a_refused_enter_is_a_refusal);
     RUN_TEST(test_a_refused_second_enter_is_a_refusal);
     RUN_TEST(test_a_camera_that_does_not_answer_the_enter);

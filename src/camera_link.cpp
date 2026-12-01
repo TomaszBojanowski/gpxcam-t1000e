@@ -100,7 +100,7 @@ static_assert(camera_link::OLDER_CHARACTERISTIC_COUNT == lumix::OLDER_CHARACTERI
 enum class Discovery : uint8_t { Newer, Older, Shutter };
 volatile Discovery discovery = Discovery::Newer;
 
-// The remote control's service and its characteristics. Their 128-bit UUIDs share a base (bytes 0..1 and
+// The shutter service and its characteristics. Their 128-bit UUIDs share a base (bytes 0..1 and
 // 4..15 as written), so the SoftDevice keeps one entry for all three.
 ble_uuid_t shutterServiceUuid = {};
 ble_uuid_t shutterCharacteristicUuids[camera_link::SHUTTER_CHARACTERISTIC_COUNT] = {};
@@ -116,7 +116,7 @@ constexpr bool sameBase(const uint8_t (&a)[lumix::UUID_LENGTH], const uint8_t (&
 }
 static_assert(sameBase(lumix::SHUTTER_SERVICE_UUID, lumix::SHUTTER_COMMAND_UUID) &&
                   sameBase(lumix::SHUTTER_SERVICE_UUID, lumix::SHUTTER_ANSWER_UUID),
-              "one vendor UUID for the remote control");
+              "one vendor UUID for the shutter");
 
 bool registerUuid(const uint8_t bigEndian[lumix::UUID_LENGTH], ble_uuid_t *out)
 {
@@ -159,13 +159,10 @@ void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_li
                 camera_link::FoundShutterCharacteristic &entry =
                     out->characteristics.shutterList[out->characteristics.shutterCount++];
                 entry.which = (camera_link::ShutterCharacteristic)which;
-                entry.properties = (found.char_props.write ? camera_link::PROPERTY_WRITE : 0) |
-                                   (found.char_props.notify ? camera_link::PROPERTY_NOTIFY : 0) |
-                                   (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0) |
-                                   (found.char_props.write_wo_resp ? camera_link::PROPERTY_WRITE_NO_RESPONSE : 0);
+                entry.properties = propertiesOf(found.char_props);
                 entry.valueHandle = found.handle_value;
             }
-            continue; // the remote control: nothing of the dialects here
+            continue; // the shutter: nothing of the dialects here
         }
         if (discovery == Discovery::Older) {
             for (uint8_t which = 0; which < camera_link::OLDER_CHARACTERISTIC_COUNT; which++) {

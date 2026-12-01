@@ -304,7 +304,7 @@ function updatesNoteText(version = null) {
 function shutterNoteText(on, version = null) {
   if (version) return `gpxcam ${version} cannot take a photo with the card's button. It needs version 1.8.0.`;
   return "A double click of the card's button takes a photo while the camera is connected. A high note and a long " +
-    "flash: the camera took the release (not that it took a photo). Three short flashes: refused." +
+    "flash: the camera took the shutter press (not that it took a photo). Three short flashes: refused." +
     (on ? "" : " Off until you switch it on.");
 }
 
