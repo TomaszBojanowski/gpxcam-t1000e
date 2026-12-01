@@ -90,8 +90,8 @@ setting is kept through restarts and firmware updates.
 - The camera has to have the shutter service of the older LUMIX app (the log says when it does not). The S5II has it;
   other cameras are untried. The card looks for it at the first double click of a connection, so the first photo takes
   a little longer.
-- The card holds the shutter down for 800 ms and lets it up, once per double click. Another double click during the
-  photo (about 3 s) is ignored. Video is not supported.
+- The card holds the shutter down for 800 ms and lets it up, once per double click. A double click during that
+  press is ignored; one after it takes the next photo at once. Video is not supported.
 - A high note and a long LED flash mean the camera took the shutter press – not that it took a photo: it says nothing
   about it. Three short flashes and two clicks mean it was refused. With Sound off only the LED answers.
 - Not tried: a camera in playback, in a menu, asleep or with its Wi-Fi on.

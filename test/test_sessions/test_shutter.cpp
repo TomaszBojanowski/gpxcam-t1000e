@@ -573,24 +573,115 @@ void test_a_write_the_softdevice_refuses_ends_the_photo()
     expectWrites({0x01, 0x02, 0x04, 0x05});
 }
 
-// Another double click while a photo runs, until the card has left, is ignored; none waits for it.
-void test_a_double_click_during_a_photo_is_ignored()
+// Only a double click during the press itself (04 to 05) is ignored.
+void test_a_double_click_during_the_press_is_ignored()
 {
-    for (const uint32_t after : {30u, 700u, 1500u, 2500u}) {
+    for (const uint32_t after : {250u, 700u}) { // the down is held from about 0.1 to 0.9 s
         fake::reset();
         connect();
         fake::loop(200);
         link_control::requestShutter();
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken); // finds the shutter
+        fake::loop(LEFT_MS);
+        fake::shutterWrites.clear();
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::shutterWrites.size() >= 3; }, 5000)); // 04 written
         fake::loop(after);
         link_control::requestShutter();
-        TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: ignored - the last photo is not over"));
+        TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: ignored - the shutter is down"));
         fake::loop(6000);
         expectWrites({0x01, 0x02, 0x04, 0x05, 0x03});
         TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::Taken);
         TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::None);
-        link_control::requestShutter(); // over: a photo of its own
-        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
     }
+}
+
+// While the card waits to leave, the camera is still entered: another double click presses at once, without entering
+// again, and the 2 s to the leave start over.
+void test_a_double_click_before_the_leave_takes_another_photo_at_once()
+{
+    for (const fake::Dialect dialect : {fake::Dialect::Newer, fake::Dialect::Older}) {
+        fake::reset();
+        connect(dialect);
+        fake::loop(200);
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1500); // after the up, before the leave
+        fake::shutterWrites.clear();
+        link_control::requestShutter();
+        fake::loop(100);
+        expectWrites({0x04}); // at once, and no 01, 02
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1900);
+        expectWrites({0x04, 0x05}); // the 2 s start over
+        fake::loop(400);
+        expectWrites({0x04, 0x05, 0x03});
+    }
+}
+
+// The natural rhythm of one photo after another: one entry and one leave for all of them.
+void test_five_photos_in_a_row()
+{
+    connect();
+    fake::loop(200);
+    for (int photo = 0; photo < 5; photo++) {
+        link_control::requestShutter();
+        TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+        fake::loop(1500);
+    }
+    fake::loop(LEFT_MS);
+    expectWrites({0x01, 0x02, 0x04, 0x05, 0x04, 0x05, 0x04, 0x05, 0x04, 0x05, 0x04, 0x05, 0x03});
+    TEST_ASSERT_EQUAL(0, fake::loggedCount("shutter: ignored"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: 01 +0 ms (")); // the times: a line for each photo
+    TEST_ASSERT_EQUAL(4, fake::loggedCount("shutter: 04 +0 ms ("));
+    TEST_ASSERT_TRUE(fake::logged("03 +"));
+    TEST_ASSERT_TRUE(linkConnected());
+}
+
+// Clicks before the press (the search, the enters): one more photo after it, the next ones ignored.
+void test_double_clicks_before_the_press()
+{
+    connect();
+    fake::loop(200);
+    link_control::requestShutter(); // the search and the enters come first
+    fake::loop(20);
+    link_control::requestShutter();
+    link_control::requestShutter();
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("shutter: ignored - another photo waits already"));
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(LEFT_MS);
+    expectWrites({0x01, 0x02, 0x04, 0x05, 0x04, 0x05, 0x03});
+
+    fake::reset(); // a photo that is refused takes the waiting one with it
+    connect();
+    fake::loop(200);
+    fake::camera.shutterAnswers[1] = 0xFF;
+    link_control::requestShutter();
+    fake::loop(20);
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
+    fake::loop(LEFT_MS);
+    expectWrites({0x01, 0x02, 0x03});
+    TEST_ASSERT_TRUE(shutter::takeOutcome() == Outcome::None);
+}
+
+// A press that fails after others: refused, and the card leaves.
+void test_a_refused_press_after_a_photo_leaves()
+{
+    connect();
+    fake::loop(200);
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
+    fake::loop(500);
+    fake::camera.refuse = {fake::Request::Write, fake::shutterCommandHandle()};
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Refused);
+    TEST_ASSERT_TRUE(fake::logged("refused (GATT 0x"));
+    fake::camera.refuse = {};
+    fake::loop(LEFT_MS);
+    link_control::requestShutter(); // and a photo of its own after that
+    TEST_ASSERT_TRUE(waitForOutcome() == Outcome::Taken);
 }
 
 // Down for 0.8 s, and 2 s from the up to the leave. The outcome, for the sound and the LED, comes with the up.
@@ -714,7 +805,11 @@ void runShutterTests()
     RUN_TEST(test_a_request_without_a_connection_is_refused);
     RUN_TEST(test_answers_are_enabled_when_the_camera_asks_for_that);
     RUN_TEST(test_a_write_the_softdevice_refuses_ends_the_photo);
-    RUN_TEST(test_a_double_click_during_a_photo_is_ignored);
+    RUN_TEST(test_a_double_click_during_the_press_is_ignored);
+    RUN_TEST(test_a_double_click_before_the_leave_takes_another_photo_at_once);
+    RUN_TEST(test_five_photos_in_a_row);
+    RUN_TEST(test_double_clicks_before_the_press);
+    RUN_TEST(test_a_refused_press_after_a_photo_leaves);
     RUN_TEST(test_the_times_of_a_photo);
     RUN_TEST(test_locations_go_on_during_a_photo);
     RUN_TEST(test_the_times_are_logged_live_only);

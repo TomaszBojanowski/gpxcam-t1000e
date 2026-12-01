@@ -30,8 +30,8 @@ void connectionStarted(camera_link::ShutterPlace place);
 // The connection ended, or the link gave it up: whatever ran is over (a request under way: Refused).
 void connectionEnded();
 
-// One photo, please: starts now, or after the location being written. Until the card has left the camera, another one
-// is ignored, with a line in the log.
+// One photo, please: starts now, or after the location being written. Before the card has left the camera it presses
+// at once. While the shutter is down it is ignored, and before that at most one more waits, with a line in the log.
 void request();
 // The request cannot run (no connection): Refused, with why for the log.
 void refuse(const char *why);

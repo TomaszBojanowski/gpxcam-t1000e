@@ -34,6 +34,7 @@ uint16_t serviceEnd = 0;
 Step step = Step::Idle;
 uint32_t stepStart = 0;
 bool wanted = false;   // a photo is wanted or under way, until its outcome is known
+bool again = false;    // and one more after it, clicked before its press
 bool entered = false;  // the camera took the first enter: leave it again
 bool writing = false;  // a write of ours is under way; its WriteDone has not come
 bool answered = false; // the answer to an enter has come
@@ -62,7 +63,8 @@ void enter(Step next)
 
 void finishWith(Outcome result)
 {
-    wanted = false;
+    wanted = result == Outcome::Taken && again; // the one that waits, if the camera took this one
+    again = false;
     outcome = result;
 }
 
@@ -299,7 +301,7 @@ void reset()
     commandHandle = answerHandle = serviceEnd = 0;
     step = Step::Idle;
     writing = answered = entered = false;
-    wanted = false;
+    wanted = again = false;
     timesCount = 0;
 }
 
@@ -323,11 +325,15 @@ void connectionEnded()
 
 void request()
 {
-    if (wanted || step != Step::Idle) {
-        logger::line("shutter: ignored - the last photo is not over");
-        return;
+    if (step == Step::Down || step == Step::Held || step == Step::Up) {
+        logger::line("shutter: ignored - the shutter is down");
+    } else if (!wanted) {
+        wanted = true; // also before the leave: the camera is still entered
+    } else if (!again) {
+        again = true;
+    } else {
+        logger::line("shutter: ignored - another photo waits already");
     }
-    wanted = true;
 }
 
 void refuse(const char *why)
@@ -352,6 +358,9 @@ Status poll(uint32_t now)
         failAtStep("the camera does not answer");
     } else if (step == Step::Held && now - stepStart >= DOWN_MS) {
         sendCommand(lumix::SHUTTER_UP, Step::Up);
+    } else if (step == Step::Settling && wanted) { // the camera is entered: press at once
+        logTimes();
+        sendCommand(lumix::SHUTTER_DOWN, Step::Down);
     } else if (step == Step::Settling && now - stepStart >= LEAVE_AFTER_MS) {
         leave();
     }
