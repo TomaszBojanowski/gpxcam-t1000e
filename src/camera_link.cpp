@@ -23,10 +23,11 @@ QueueHandle_t eventQueue = nullptr;
 volatile uint16_t connHandle = BLE_CONN_HANDLE_INVALID; // written by the BLE task
 volatile uint32_t lost = 0;
 
-// Whether a connection is wanted: set by connect(), cleared by close() (loop task). A connection can come up just as the loop task gives it up: sd_ble_gap_connect_cancel() then
-// fails ("connection completed occurred", ble_gap.h) and the Connected event is still on its way, so a
-// session that ends sees no connection and closes none. The BLE task closes such a connection at once
-// instead of handing it to nobody (it would stay open, the camera showing a connection without locations).
+// Whether a connection is wanted: set by connect(), cleared by close() (loop task). A connection can come
+// up just as the loop task gives it up: sd_ble_gap_connect_cancel() then fails ("connection completed
+// occurred", ble_gap.h) and the Connected event is still on its way, so a session that ends sees no
+// connection and closes none. The BLE task closes such a connection at once instead of handing it to
+// nobody (it would stay open, the camera showing a connection without locations).
 volatile bool connectionWanted = false;
 volatile uint32_t unwantedClosed = 0; // written by the BLE task
 uint32_t unwantedLogged = 0;          // loop task
@@ -118,6 +119,14 @@ void queueEvent(const camera_link::Event &event)
         lost++;
 }
 
+uint8_t propertiesOf(const ble_gatt_char_props_t &properties)
+{
+    return (properties.read ? camera_link::PROPERTY_READ : 0) | (properties.write ? camera_link::PROPERTY_WRITE : 0) |
+           (properties.notify ? camera_link::PROPERTY_NOTIFY : 0) |
+           (properties.indicate ? camera_link::PROPERTY_INDICATE : 0) |
+           (properties.write_wo_resp ? camera_link::PROPERTY_WRITE_NO_RESPONSE : 0);
+}
+
 void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_link::Event *out)
 {
     for (uint16_t i = 0; i < response.count; i++) {
@@ -132,11 +141,7 @@ void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_li
                 camera_link::FoundOlderCharacteristic &entry =
                     out->characteristics.olderList[out->characteristics.olderCount++];
                 entry.which = (camera_link::OlderCharacteristic)which;
-                entry.properties = (found.char_props.read ? camera_link::PROPERTY_READ : 0) |
-                                   (found.char_props.write ? camera_link::PROPERTY_WRITE : 0) |
-                                   (found.char_props.notify ? camera_link::PROPERTY_NOTIFY : 0) |
-                                   (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0) |
-                                   (found.char_props.write_wo_resp ? camera_link::PROPERTY_WRITE_NO_RESPONSE : 0);
+                entry.properties = propertiesOf(found.char_props);
                 entry.valueHandle = found.handle_value;
             }
             continue; // older: do not also match the newer list
@@ -148,10 +153,7 @@ void addCharacteristics(const ble_gattc_evt_char_disc_rsp_t &response, camera_li
                 continue;
             camera_link::FoundNewerCharacteristic &entry = out->characteristics.list[out->characteristics.count++];
             entry.which = (camera_link::NewerCharacteristic)which;
-            entry.properties = (found.char_props.read ? camera_link::PROPERTY_READ : 0) |
-                               (found.char_props.write ? camera_link::PROPERTY_WRITE : 0) |
-                               (found.char_props.notify ? camera_link::PROPERTY_NOTIFY : 0) |
-                               (found.char_props.indicate ? camera_link::PROPERTY_INDICATE : 0);
+            entry.properties = propertiesOf(found.char_props);
             entry.valueHandle = found.handle_value;
         }
     }
