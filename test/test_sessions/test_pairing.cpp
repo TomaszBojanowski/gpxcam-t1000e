@@ -111,7 +111,10 @@ void test_pairing_pauses_between_three_attempts_then_gives_up()
     fake::camera.disconnectAt = {fake::Request::Mtu, 0};
     fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
     startPairing();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: next attempt in 30 s"); }, 60000));
+    TEST_ASSERT_EQUAL(2, pairing::progress().attempt);
     TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 120000));
+    TEST_ASSERT_EQUAL(0, pairing::progress().attempt); // none runs
     TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
     TEST_ASSERT_TRUE(fake::logged("pair: next attempt in 10 s"));
     TEST_ASSERT_TRUE(fake::logged("pair: next attempt in 30 s"));

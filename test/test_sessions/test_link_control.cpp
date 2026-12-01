@@ -509,6 +509,8 @@ void test_link_ends_a_connection_that_stops_answering()
             startLink();
             TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkPausing, 8000), one.silentText);
             TEST_ASSERT_TRUE_MESSAGE(fake::logged(denied ? one.deniedText : one.silentText), one.silentText);
+            if (!denied) // connected, and the end of it
+                TEST_ASSERT_EQUAL_MESSAGE(fake::connectedSounds, fake::disconnectedSounds, one.silentText);
             TEST_ASSERT_FALSE(fake::connectionWanted());
             fake::camera.deny = fake::camera.silent = {};
             TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkConnected, 10000), one.silentText);
