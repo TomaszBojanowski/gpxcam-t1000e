@@ -131,8 +131,8 @@ constexpr uint8_t SHUTTER_COMMAND_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfd, 0x56, 0
 constexpr uint8_t SHUTTER_ANSWER_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfe, 0x6e, 0x47, 0x5b, 0x11, 0xe7,
                                                       0xa9, 0x19, 0x92, 0xeb, 0xcb, 0x67, 0xfe, 0x33};
 
-// What the card uses for it in the newer dialect: two characteristics of its service (SERVICE_UUID), on the S5II's
-// GATT list one to write with a response and one that notifies.
+// The same in the newer dialect: two characteristics of its service (SERVICE_UUID), one written with a response and
+// one that notifies; the S5II answers them as the older ones (docs/PROTOCOL.md, "Shutter").
 constexpr uint8_t NEWER_SHUTTER_COMMAND_UUID[UUID_LENGTH] = {0xbd, 0x20, 0x14, 0xd1, 0xbe, 0x15, 0x4f, 0xab,
                                                              0x9f, 0x47, 0x4d, 0x10, 0x43, 0x7f, 0x3a, 0x89};
 constexpr uint8_t NEWER_SHUTTER_ANSWER_UUID[UUID_LENGTH] = {0x21, 0xbd, 0x70, 0x79, 0x2f, 0x9a, 0x40, 0xac,

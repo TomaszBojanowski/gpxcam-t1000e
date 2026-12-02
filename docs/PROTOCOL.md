@@ -297,10 +297,18 @@ services the camera has the one the app takes photos with: service `7BE5FAAE-475
 
 - The answers came with the CCCD of 7BE5FE6E never written; the card writes it where there is one.
 - Locations went on: 99 location writes in the 110 s, and every photo the app took has its position in the EXIF.
-- **On the card** (`src/shutter.cpp`): it looks for the service by its UUID at the first double click of a connection,
-  when the shutter setting is on. It goes on only after `00`, the only answer the recording has; with another one it
-  leaves and logs the byte. The down lasts 800 ms, and the card leaves 2 s after the up. An entered camera is left with
-  `03` also when the rest fails.
+- **In the newer dialect** (the card's tests with an S5II, 2026-12): the camera takes the writes to 7BE5FD56 but answers
+  none of them (7 tries of 2 s). It answers on two characteristics of the newer dialect's service 1FE71B85 instead:
+  command `BD2014D1-BE15-4FAB-9F47-4D10437F3A89` (write with response) and answer
+  `21BD7079-2F9A-40AC-91FD-89871A4AC364` (notifications, no CCCD), with the same commands and `00` to `01` and `02`
+  after 58–98 ms. In the older dialect the S5II answers on 7BE5FE6E as in the recording. Both ways the photos have their
+  position.
+- **On the card** (`src/shutter.cpp`): it looks for the shutter by its UUIDs at the first double click of a connection,
+  when the shutter setting is on: in the newer dialect the two characteristics in its service, in the older one the
+  service 7BE5FAAE; without them it says "shutter: not supported by this camera". It goes on only after `00`; with
+  another answer it leaves and logs the byte. The down lasts 800 ms, and the card leaves 2 s after the up; a double
+  click before that presses again at once (`04`, `05`), without entering again. An entered camera is left with `03`
+  also when the rest fails.
 
 ## Camera behaviour worth knowing
 

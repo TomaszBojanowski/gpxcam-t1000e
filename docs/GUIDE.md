@@ -87,9 +87,9 @@ setting is kept through restarts and firmware updates.
 - A double click: two quick presses, the second begun at most 0.5 s after the first and let go within 1 s. One press
   and a click + hold stay what they are (a short press cancels pairing; click + hold 3 s starts it).
 - Only while the camera is connected: without a connection it is refused at once. Locations go on before and after.
-- The camera has to have the shutter service of the older LUMIX app (the log says when it does not). The S5II has it;
-  other cameras are untried. The card looks for it at the first double click of a connection, so the first photo takes
-  a little longer.
+- The camera has to take photos over Bluetooth ("shutter: not supported by this camera" in the log when it does not).
+  The S5II does, in both kinds of pairing; other cameras are untried. The card looks for it at the first double click of
+  a connection, so the first photo takes a little longer.
 - The card holds the shutter down for 800 ms and lets it up, once per double click. A double click during that
   press is ignored; one after it takes the next photo at once. Video is not supported.
 - A high note and a long LED flash mean the camera took the shutter press – not that it took a photo: it says nothing
