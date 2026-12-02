@@ -45,7 +45,7 @@ constexpr uint32_t LINK_FLASH_MS = 50;
 constexpr uint32_t SEARCH_LED_PERIOD_MS = 2000;
 constexpr uint32_t SEARCH_SECOND_FLASH_MS = 200; // the second flash starts here
 constexpr uint32_t CONNECTED_LED_PERIOD_MS = 4000;
-// The answer to a double click (shutter): one flash of this length when the camera took the shutter press;
+// The answer to a double click (shutter): one flash of this length when the camera accepted the press;
 // for a refusal three short flashes, the period of each.
 constexpr uint32_t SHUTTER_TAKEN_FLASH_MS = 500;
 constexpr uint32_t SHUTTER_REFUSED_PERIOD_MS = 160;

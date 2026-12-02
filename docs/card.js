@@ -300,13 +300,11 @@ function updatesNoteText(version = null) {
   return "The camera keeps the last position it got: on the move, Frequent puts photos closer to where you took them.";
 }
 
-// What the shutter setting means; null: none shown yet. version: the card's gpxcam when it has no shutter (before 1.8.0),
-// or null.
-function shutterNoteText(on, version = null) {
+// What the shutter setting means. version: the card's gpxcam when it has no shutter (before 1.8.0), or null.
+function shutterNoteText(version = null) {
   if (version) return `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`;
-  return "A double click of the card's button takes a photo while the camera is connected. A high note and a long " +
-    "flash: the camera took the shutter press (not that it took a photo). Three short flashes: refused." +
-    (on ? "" : " Off until you switch it on.");
+  return "Works while the camera is connected. A high note and a long flash: the camera accepted the press. " +
+    "Three short flashes: it refused. Tested on the LUMIX S5II.";
 }
 
 // While the card's guard holds a connection at the normal timing (src/link_policy.h RateGuard):

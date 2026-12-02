@@ -770,7 +770,7 @@ function startPage() {
     const old = oldVersion !== null ? oldVersion
       : card !== null && lastState !== null && lastState.shutter === null ? lastState.version : null;
     ui.shutter.checked = shutterSetting === true;
-    ui.shutterNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : shutterNoteText(shutterSetting, old);
+    ui.shutterNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : shutterNoteText(old);
     refreshButtons();
   };
 

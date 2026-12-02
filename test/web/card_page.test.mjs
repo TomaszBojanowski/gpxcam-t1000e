@@ -1126,7 +1126,9 @@ test("the shutter switch is off and locked until the card has it, then follows i
   await ui.connect.fire("click");
   assert.equal(ui.shutter.disabled, false);
   assert.equal(ui.shutter.checked, false);
-  assert.match(ui["shutter-note"].textContent, /^A double click of the card's button takes a photo while the camera is connected\./);
+  const note = "Works while the camera is connected. A high note and a long flash: the camera accepted the press. " +
+    "Three short flashes: it refused. Tested on the LUMIX S5II.";
+  assert.equal(ui["shutter-note"].textContent, note);
 
   answers["shutter on"] = ["shutter: on saved\r\n"];
   answers.status = statusWith({ shutter: "on" }, STATUS_1_8);
@@ -1135,6 +1137,7 @@ test("the shutter switch is off and locked until the card has it, then follows i
   assert.deepEqual(port.written.slice(-2), ["shutter on\n", "status\n"]);
   assert.equal(ui["shutter-answer"].className, "good");
   assert.equal(ui.shutter.checked, true);
+  assert.equal(ui["shutter-note"].textContent, note); // the same, on or off
 
   answers["shutter off"] = ["shutter: could not write the settings file\r\n"]; // the card keeps it on
   ui.shutter.checked = false;

@@ -29,7 +29,7 @@ void playPairing();  // two short high beeps: pairing started (answers a hold)
 void playPaired();   // rising melody: the camera accepted the card
 void playConnected();    // two short rising beeps: connected to the camera
 void playDisconnected(); // two short falling beeps: the connection ended
-void playShutter();   // one high note: the camera took the shutter press
+void playShutter();   // one high note: the camera accepted the press
 
 // Plays all sounds (click, start, shutdown, pairing, paired, connected, disconnected, shutter) at the given PWM duty
 // (1..50 %), whatever the setting, so the volume can be chosen by ear. Returns false for a duty outside

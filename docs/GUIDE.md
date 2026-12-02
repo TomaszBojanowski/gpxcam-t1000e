@@ -92,7 +92,7 @@ setting is kept through restarts and firmware updates.
   a connection, so the first photo takes a little longer.
 - The card holds the shutter down for 800 ms and lets it up, once per double click. A double click during that
   press is ignored; one after it takes the next photo at once. Video is not supported.
-- A high note and a long LED flash mean the camera took the shutter press – not that it took a photo: it says nothing
+- A high note and a long LED flash mean the camera accepted the press – not that it took a photo: it says nothing
   about it. Three short flashes and two clicks mean it was refused. With Sound off only the LED answers.
 - Not tried: a camera in playback, in a menu, asleep or with its Wi-Fi on.
 
@@ -108,7 +108,7 @@ setting is kept through restarts and firmware updates.
 | rising melody | paired |
 | two short rising beeps | connected to the camera |
 | two short falling beeps | connection ended |
-| one high note | the camera took the shutter press |
+| one high note | the camera accepted the press |
 
 **Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on
 [the card page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps only
@@ -122,7 +122,7 @@ keeps the setting through restarts and firmware updates.
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |
-| one long flash | the camera took the shutter press |
+| one long flash | the camera accepted the press |
 | three short flashes | the shutter was refused |
 
 ## If the card forgot its settings

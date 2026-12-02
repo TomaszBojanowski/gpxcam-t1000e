@@ -15,7 +15,7 @@ namespace shutter {
 
 enum class Outcome : uint8_t {
     None,
-    Taken,   // the camera took the shutter press (not that it took a photo: it says nothing about it)
+    Taken,   // the camera accepted the press (not that it took a photo: it says nothing about it)
     Refused, // not possible or refused; the log says why
 };
 

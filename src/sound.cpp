@@ -41,7 +41,7 @@ constexpr Note PAIRING_NOTES[] = {{NOTE_CS4, 60}, {PAUSE, 60}, {NOTE_CS4, 60}};
 constexpr Note PAIRED_NOTES[] = {{NOTE_AS3, 100}, {NOTE_CS4, 100}, {NOTE_FS4, 200}};
 constexpr Note CONNECTED_NOTES[] = {{NOTE_CS4, 60}, {NOTE_FS4, 60}};
 constexpr Note DISCONNECTED_NOTES[] = {{NOTE_FS4, 60}, {NOTE_CS4, 60}};
-constexpr Note SHUTTER_NOTES[] = {{NOTE_FS4, 80}}; // one high note: the camera took the shutter press
+constexpr Note SHUTTER_NOTES[] = {{NOTE_FS4, 80}}; // one high note: the camera accepted the press
 constexpr Note TEST_PAUSE_NOTES[] = {{PAUSE, 700}};
 
 // Volume = PWM duty (sound_rules.h).
