@@ -829,6 +829,34 @@ mod tests {
         assert_eq!(run(&unreachable_camera(), true).0, Outcome::Cancelled);
     }
 
+    // The whole reply, its headers included, may be 64 KiB; a byte more is refused.
+    #[test]
+    fn reads_a_reply_of_64_kib_and_refuses_a_byte_more() {
+        const LIMIT: usize = 64 * 1024;
+        for (total, read) in [(LIMIT, true), (LIMIT + 1, false)] {
+            let mut body = total;
+            let header = |body: usize| format!("HTTP/1.1 200 OK\r\nContent-Length: {body}\r\n\r\n");
+            while header(body).len() + body != total {
+                body = total - header(body).len();
+            }
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let reply = format!("{}{}", header(body), "x".repeat(body));
+            thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = read_request(&mut stream);
+                let _ = stream.write_all(reply.as_bytes());
+                thread::sleep(Duration::from_secs(2));
+            });
+            let mut stream = TcpStream::connect(address).unwrap();
+            let result = http_get(&mut stream, "127.0.0.1", "/", Duration::from_secs(2));
+            assert_eq!(result.is_ok(), read, "a reply of {total} bytes");
+            if read {
+                assert_eq!(result.unwrap().1.len(), body);
+            }
+        }
+    }
+
     #[test]
     fn fails_on_a_reply_longer_than_the_cameras() {
         let long = format!("ok,deadbeef,{}", "x".repeat(MAX_REPLY));
