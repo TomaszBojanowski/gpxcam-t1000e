@@ -47,7 +47,7 @@ constexpr uint32_t SEARCH_SECOND_FLASH_MS = 200; // the second flash starts here
 constexpr uint32_t CONNECTED_LED_PERIOD_MS = 4000;
 // The answer to a double click (shutter): one flash of this length when the camera accepted the press;
 // for a refusal three short flashes, the period of each.
-constexpr uint32_t SHUTTER_TAKEN_FLASH_MS = 500;
+constexpr uint32_t SHUTTER_ACCEPTED_FLASH_MS = 500;
 constexpr uint32_t SHUTTER_REFUSED_PERIOD_MS = 160;
 constexpr uint32_t SHUTTER_REFUSED_FLASH_MS = 80;
 constexpr uint32_t SHUTTER_REFUSED_FLASHES = 3;
@@ -106,8 +106,8 @@ bool answerLit(uint32_t now, bool *lit)
 {
     const uint32_t age = now - answerStart;
     switch (answerShown) {
-    case shutter::Outcome::Taken:
-        *lit = age < SHUTTER_TAKEN_FLASH_MS;
+    case shutter::Outcome::Accepted:
+        *lit = age < SHUTTER_ACCEPTED_FLASH_MS;
         break;
     case shutter::Outcome::Refused:
         *lit = age < SHUTTER_REFUSED_PERIOD_MS * SHUTTER_REFUSED_FLASHES &&
@@ -116,7 +116,7 @@ bool answerLit(uint32_t now, bool *lit)
     case shutter::Outcome::None:
         return false;
     }
-    if (age >= max(SHUTTER_TAKEN_FLASH_MS, SHUTTER_REFUSED_PERIOD_MS * SHUTTER_REFUSED_FLASHES))
+    if (age >= max(SHUTTER_ACCEPTED_FLASH_MS, SHUTTER_REFUSED_PERIOD_MS * SHUTTER_REFUSED_FLASHES))
         answerShown = shutter::Outcome::None; // the next loop shows the state again
     return true;
 }
@@ -413,7 +413,7 @@ void showShutterOutcome()
     const shutter::Outcome outcome = shutter::takeOutcome();
     if (outcome == shutter::Outcome::None)
         return;
-    if (outcome == shutter::Outcome::Taken)
+    if (outcome == shutter::Outcome::Accepted)
         sound::playShutter();
     else
         sound::playRefuse(sound::Kind::Event);

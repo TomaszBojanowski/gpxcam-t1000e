@@ -35,7 +35,7 @@ Step step = Step::Idle;
 uint32_t stepStart = 0;
 bool wanted = false;   // a photo is wanted or under way, until its outcome is known
 bool again = false;    // and one more after it, clicked before its press
-bool entered = false;  // the camera took the first enter: leave it again
+bool entered = false;  // the camera accepted the first enter: leave it again
 bool writing = false;  // a write of ours is under way; its WriteDone has not come
 bool answered = false; // the answer to an enter has come
 uint8_t answer = 0;
@@ -63,7 +63,7 @@ void enter(Step next)
 
 void finishWith(Outcome result)
 {
-    wanted = result == Outcome::Taken && again; // the one that waits, if the camera took this one
+    wanted = result == Outcome::Accepted && again; // the one that waits, if the camera accepted this one
     again = false;
     outcome = result;
 }
@@ -101,7 +101,7 @@ void logTimes()
     timesCount = 0;
 }
 
-// Tells the camera to leave, if it took the first enter. Whether it goes through does not change the outcome.
+// Tells the camera to leave, if it accepted the first enter. Whether it goes through does not change the outcome.
 void leave()
 {
     const bool tell = entered;
@@ -259,7 +259,7 @@ void onWritten(uint16_t status)
         ready();
         return;
     case Step::EnterFirst:
-        entered = true; // the camera took it: leave it at the end of the photo
+        entered = true; // the camera accepted it: leave it at the end of the photo
         afterEnter();
         return;
     case Step::EnterSecond:
@@ -269,8 +269,8 @@ void onWritten(uint16_t status)
         enter(Step::Held);
         return;
     case Step::Up:
-        logger::transient("shutter: the camera took it");
-        finishWith(Outcome::Taken);
+        logger::transient("shutter: the camera accepted it");
+        finishWith(Outcome::Accepted);
         enter(Step::Settling);
         return;
     case Step::Leave:
