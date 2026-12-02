@@ -57,6 +57,18 @@ function batteryTile(state) {
   }
 }
 
+// The battery icon as classes for page.css: the body filled green when charged, the bolt while charging, else bars by
+// the percent, and the outline in the tile's warning colour when the tile warns.
+const BATTERY_BARS_FROM = [75, 50, 25]; // 4, 3 and 2 bars from these percents, 1 below
+function batteryIcon(state) {
+  if (state.charger === "charged") return "battery-charged";
+  if (state.charger === "charging") return "battery-charging";
+  const bars = 4 - BATTERY_BARS_FROM.filter((from) => state.batteryPercent < from).length;
+  const [level] = batteryTile(state);
+  const tone = level === "warn" ? " battery-warn" : level === "bad" ? " battery-bad" : "";
+  return `battery-bars-${bars}${tone}`;
+}
+
 // The zone may break after a "/" (zero-width space); its offset now when the browser knows the name.
 function zoneTile(state) {
   const name = state.timeZone.replaceAll("/", "/\u200b");
@@ -781,6 +793,7 @@ function startPage() {
     showTile("camera", cameraTile(state));
     showTile("gps", gpsTile(state));
     showTile("battery", batteryTile(state));
+    element("battery-icon").setAttribute("class", `icon battery-icon ${batteryIcon(state)}`);
     showTile("zone", zoneTile(state));
     const storage = storageNoteText(state);
     ui.storageNote.textContent = storage || "";

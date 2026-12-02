@@ -527,6 +527,28 @@ function contrast(a, b) {
   return (high + 0.05) / (low + 0.05);
 }
 
+test("the battery icon shows the state: full and green when charged, the bolt while charging, else bars", () => {
+  const icon = (fields) => page.batteryIcon({ ...STATE, ...fields });
+  assert.equal(icon({ charger: "charged", batteryPercent: 98 }), "battery-charged");
+  assert.equal(icon({ charger: "charging", batteryPercent: 30 }), "battery-charging");
+  for (const [percent, bars] of [[100, 4], [75, 4], [74, 3], [50, 3], [49, 2], [25, 2], [24, 1], [20, 1]]) {
+    assert.equal(icon({ charger: "no_usb", batteryPercent: percent }), `battery-bars-${bars}`, `${percent} %`);
+  }
+  assert.equal(icon({ charger: "no_usb", batteryPercent: 19 }), "battery-bars-1 battery-warn");
+  assert.equal(icon({ charger: "no_usb", batteryPercent: 9 }), "battery-bars-1 battery-bad");
+  assert.equal(icon({ charger: "not_charging", batteryPercent: 60 }), "battery-bars-3"); // on USB: no bolt, no warning
+  assert.equal(icon({ charger: "not_charging", batteryPercent: 9 }), "battery-bars-1");
+});
+
+test("the battery icon of the page follows the card", async () => {
+  const charged = statusWith({ battery_mv: "4180", battery_pct: "98", charger: "charged" }, STATUS_ANSWER);
+  for (const [status, shown] of [[STATUS_ANSWER, "battery-charging"], [charged, "battery-charged"]]) {
+    const { ui } = await connected({ ...CARD_1_3, status });
+    assert.equal(ui["battery-icon"].attributes.class, `icon battery-icon ${shown}`);
+    await ui.disconnect.fire("click");
+  }
+});
+
 test("text and the edges of fields stand out enough in both themes", () => {
   for (const dark of [false, true]) {
     const c = themeColours(dark);
@@ -537,6 +559,7 @@ test("text and the edges of fields stand out enough in both themes", () => {
       assert.ok(contrast(c["--link"], ground) >= 4.5, `red text on ${ground}, dark ${dark}`);
     }
     assert.ok(contrast(c["--accent"], c["--panel"]) >= 3, `icons on a card, dark ${dark}`); // WCAG 1.4.11
+    assert.ok(contrast(c["--good"], c["--field"]) >= 3, `the charged battery's fill on a tile, dark ${dark}`);
   }
 });
 

@@ -85,9 +85,14 @@
         </div>
         <div id="tile-battery" class="tile">
           <div class="tile-head">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="2.5" y="7.5" width="17" height="9" rx="2"/>
-              <path d="M21.5 10.5v3M6 10.5v3M9 10.5v3"/>
+            <svg id="battery-icon" class="icon battery-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect class="battery-body" x="2.5" y="7.5" width="17" height="9" rx="2"/>
+              <path d="M21.5 10.5v3"/>
+              <path class="battery-bar bar-1" d="M6 10.5v3"/>
+              <path class="battery-bar bar-2" d="M9 10.5v3"/>
+              <path class="battery-bar bar-3" d="M12 10.5v3"/>
+              <path class="battery-bar" d="M15 10.5v3"/>
+              <path class="battery-bolt" d="M12 9 9.2 12.3h3.6L10 15"/>
             </svg>Battery
           </div>
           <strong id="state-battery"></strong>

@@ -375,6 +375,13 @@ p.bad::before {
 .tile.level-warn strong::before { background: var(--warn); }
 .tile.level-bad { background: var(--error-tint); border-color: var(--error); }
 .tile.level-bad strong::before { background: var(--error); }
+/* The battery icon (page.js batteryIcon()): its bars, the bolt, or the body green when charged. */
+.battery-icon .battery-bar, .battery-icon .battery-bolt { display: none; }
+.battery-bars-1 .bar-1, .battery-bars-2 :is(.bar-1, .bar-2), .battery-bars-3 :is(.bar-1, .bar-2, .bar-3),
+.battery-bars-4 .battery-bar, .battery-charging .battery-bolt { display: inline; }
+.battery-charged .battery-body { fill: var(--good); }
+.tile-head .battery-warn { stroke: var(--warn); }
+.tile-head .battery-bad { stroke: var(--error); }
 .meta {
   display: flex;
   flex-wrap: wrap;
