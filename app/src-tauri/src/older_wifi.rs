@@ -816,6 +816,29 @@ mod tests {
         assert_eq!(socket.local_addr().unwrap().ip(), IpAddr::V4(local));
     }
 
+    // The user joins the camera's network a moment after the step starts: the connection that then succeeds is used.
+    #[test]
+    fn waits_until_the_cameras_network_is_there() {
+        let target = unreachable_camera();
+        let address = target.camera;
+        let camera = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(150));
+            TcpListener::bind(address).unwrap().accept().is_ok()
+        });
+        assert!(wait_for_network(&target, &test_timing(), &AtomicBool::new(false)).is_some());
+        assert!(camera.join().unwrap());
+    }
+
+    // The camera's own port 80 goes without the port, as the camera expects; any other port with it.
+    #[test]
+    fn the_host_header_has_the_port_only_when_it_is_not_80() {
+        assert_eq!(host_header(&"192.168.54.1:80".parse().unwrap()), "192.168.54.1");
+        assert_eq!(
+            host_header(&"192.168.54.1:60606".parse().unwrap()),
+            "192.168.54.1:60606"
+        );
+    }
+
     #[test]
     fn not_on_network_when_the_camera_cannot_be_reached() {
         let (outcome, events) = run(&unreachable_camera(), false);
