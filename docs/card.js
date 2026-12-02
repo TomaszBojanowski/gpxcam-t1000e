@@ -300,9 +300,10 @@ function updatesNoteText(version = null) {
   return "The camera keeps the last position it got: on the move, Frequent puts photos closer to where you took them.";
 }
 
-// What the shutter setting means; null: none shown yet. version: gpxcam that has no shutter (before 1.8.0), or null.
+// What the shutter setting means; null: none shown yet. version: the card's gpxcam when it has no shutter (before 1.8.0),
+// or null.
 function shutterNoteText(on, version = null) {
-  if (version) return `gpxcam ${version} cannot take a photo with the card's button. It needs version 1.8.0.`;
+  if (version) return `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`;
   return "A double click of the card's button takes a photo while the camera is connected. A high note and a long " +
     "flash: the camera took the shutter press (not that it took a photo). Three short flashes: refused." +
     (on ? "" : " Off until you switch it on.");

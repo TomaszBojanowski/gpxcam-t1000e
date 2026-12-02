@@ -1126,11 +1126,15 @@ test("the shutter switch is off and locked until the card has it, then follows i
 });
 
 test("with gpxcam before 1.8.0 the shutter switch is off and cannot be changed", async () => {
-  for (const answers of [{ v: VERSION_1_4, status: STATUS_1_4 }, CARD_1_2]) {
+  const v1_7 = ["gpxcam-t1000e 1.7.1 (git 1234567), uptime 12 s, log dropped 0\r\n"];
+  const cards = [[{ v: v1_7, status: statusWith({ fw: "1.7.1" }, STATUS_1_4) }, "1.7.1"],
+    [{ v: VERSION_1_4, status: STATUS_1_4 }, "1.4.0"], [CARD_1_2, "1.2.0"]];
+  for (const [answers, version] of cards) {
     const { ui } = await connected(answers);
     assert.equal(ui.shutter.checked, false);
     assert.equal(ui.shutter.disabled, true);
-    assert.match(ui["shutter-note"].textContent, /^gpxcam 1\.(4\.0|2\.0) cannot take a photo with the card's button\. It needs version 1\.8\.0\.$/);
+    assert.equal(ui["shutter-note"].textContent,
+      `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`);
     await ui.disconnect.fire("click");
   }
 });
