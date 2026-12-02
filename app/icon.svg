@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The app's icon: a camera with a location pin, flat, on GNOME's 128 px icon grid, in GNOME's
-     palette colours, with no gradients. The Linux packages install this file as the scalable icon
-     (tauri.linux.conf.json); the icons in src-tauri/icons are made from it with
-     'cargo tauri icon ../icon.svg -o <folder>' in src-tauri, and only the seven desktop files kept
-     there are copied back. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- The app's icon: a camera with a location pin, flat, on GNOME's 128 px icon grid, in GNOME's palette colours,
+       with no gradients. The file starts with the svg element, so that its first bytes say it is SVG (GNOME does
+       not load it otherwise). The Linux packages install it as the scalable icon (tauri.linux.conf.json). The PNG,
+       ICO and ICNS files are made from it in src-tauri: 'cargo tauri icon ../icon.svg -o <folder>', of which the
+       seven desktop files are kept in icons, and the same with -o icons/hicolor and the png option with the sizes
+       16,24,32,48,64,96,128,256,512,1024 for the icon theme. -->
   <!-- top bump and shutter button -->
   <rect x="30" y="18" width="40" height="22" rx="8" fill="#deddda"/>
   <rect x="10" y="24" width="14" height="10" rx="3" fill="#5e5c64"/>

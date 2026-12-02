@@ -5,12 +5,48 @@
     "linux": {
       "deb": {
         "desktopTemplate": "gpxcam-card.desktop",
-        "files": { "/usr/share/icons/hicolor/scalable/apps/gpxcam-card.svg": "../icon.svg" }
+        "files": {
+          "/usr/share/icons/hicolor/scalable/apps/gpxcam-card.svg": "../icon.svg",
+          "/usr/share/icons/hicolor/16x16/apps/gpxcam-card.png": "icons/hicolor/16x16.png",
+          "/usr/share/icons/hicolor/16x16@2/apps/gpxcam-card.png": "icons/hicolor/32x32.png",
+          "/usr/share/icons/hicolor/24x24/apps/gpxcam-card.png": "icons/hicolor/24x24.png",
+          "/usr/share/icons/hicolor/24x24@2/apps/gpxcam-card.png": "icons/hicolor/48x48.png",
+          "/usr/share/icons/hicolor/32x32@2/apps/gpxcam-card.png": "icons/hicolor/64x64.png",
+          "/usr/share/icons/hicolor/48x48/apps/gpxcam-card.png": "icons/hicolor/48x48.png",
+          "/usr/share/icons/hicolor/48x48@2/apps/gpxcam-card.png": "icons/hicolor/96x96.png",
+          "/usr/share/icons/hicolor/64x64/apps/gpxcam-card.png": "icons/hicolor/64x64.png",
+          "/usr/share/icons/hicolor/64x64@2/apps/gpxcam-card.png": "icons/hicolor/128x128.png",
+          "/usr/share/icons/hicolor/128x128@2/apps/gpxcam-card.png": "icons/hicolor/256x256.png",
+          "/usr/share/icons/hicolor/256x256/apps/gpxcam-card.png": "icons/hicolor/256x256.png",
+          "/usr/share/icons/hicolor/256x256@2/apps/gpxcam-card.png": "icons/hicolor/512x512.png",
+          "/usr/share/icons/hicolor/512x512/apps/gpxcam-card.png": "icons/hicolor/512x512.png",
+          "/usr/share/icons/hicolor/512x512@2/apps/gpxcam-card.png": "icons/hicolor/1024x1024.png"
+        }
       },
       "rpm": {
         "desktopTemplate": "gpxcam-card.desktop",
-        "files": { "/usr/share/icons/hicolor/scalable/apps/gpxcam-card.svg": "../icon.svg" }
+        "files": {
+          "/usr/share/icons/hicolor/scalable/apps/gpxcam-card.svg": "../icon.svg",
+          "/usr/share/icons/hicolor/16x16/apps/gpxcam-card.png": "icons/hicolor/16x16.png",
+          "/usr/share/icons/hicolor/16x16@2/apps/gpxcam-card.png": "icons/hicolor/32x32.png",
+          "/usr/share/icons/hicolor/24x24/apps/gpxcam-card.png": "icons/hicolor/24x24.png",
+          "/usr/share/icons/hicolor/24x24@2/apps/gpxcam-card.png": "icons/hicolor/48x48.png",
+          "/usr/share/icons/hicolor/32x32@2/apps/gpxcam-card.png": "icons/hicolor/64x64.png",
+          "/usr/share/icons/hicolor/48x48/apps/gpxcam-card.png": "icons/hicolor/48x48.png",
+          "/usr/share/icons/hicolor/48x48@2/apps/gpxcam-card.png": "icons/hicolor/96x96.png",
+          "/usr/share/icons/hicolor/64x64/apps/gpxcam-card.png": "icons/hicolor/64x64.png",
+          "/usr/share/icons/hicolor/64x64@2/apps/gpxcam-card.png": "icons/hicolor/128x128.png",
+          "/usr/share/icons/hicolor/128x128@2/apps/gpxcam-card.png": "icons/hicolor/256x256.png",
+          "/usr/share/icons/hicolor/256x256/apps/gpxcam-card.png": "icons/hicolor/256x256.png",
+          "/usr/share/icons/hicolor/256x256@2/apps/gpxcam-card.png": "icons/hicolor/512x512.png",
+          "/usr/share/icons/hicolor/512x512/apps/gpxcam-card.png": "icons/hicolor/512x512.png",
+          "/usr/share/icons/hicolor/512x512@2/apps/gpxcam-card.png": "icons/hicolor/1024x1024.png"
+        }
       }
-    }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png"
+    ]
   }
 }
