@@ -19,8 +19,8 @@ use socket2::{Domain, Protocol, Socket, Type};
 
 use crate::Problem;
 
-/// The camera's address on its own access point, and the UPnP port and SSDP address used only to
-/// warm the camera up.
+/// The camera's address on its own access point, and the UPnP port and SSDP address of the warm-up,
+/// whose description read also says which registration the camera takes.
 pub struct Target {
     pub camera: SocketAddr,
     pub upnp_port: u16,
@@ -43,7 +43,7 @@ pub struct Timing {
     pub network_poll: Duration, // between "are we on the network yet?" checks
     pub connect_timeout: Duration,
     pub io_timeout: Duration, // each request with its whole reply
-    pub tries: u32,           // req_acc_e attempts while the camera has not decided
+    pub tries: u32,           // registration attempts (req_acc_e or req_acc) while the camera has not decided
     pub gap: Duration,        // between those attempts
     // The warm-up before the registration: a UPnP read, `after_read`, the SSDP search (its socket
     // open for `search_open`), `before_second_read`, a second UPnP read, `after_read`.
@@ -94,7 +94,7 @@ const USER_AGENT: &str = "gpxcam-card";
 const UPNP_PATH: &str = "/Lumix/Server0/ddd";
 
 /// Far more than the step needs: the registration's replies are a few dozen bytes (docs/PROTOCOL.md),
-/// and the UPnP description is read only to warm the camera up.
+/// and of the UPnP description only X_CamCapability counts.
 const MAX_REPLY: usize = 64 * 1024;
 
 /// The identity text the card shows (device_identity::identityText): the 10-byte prefix and the
@@ -213,10 +213,16 @@ fn read_more(stream: &mut TcpStream, reply: &mut Vec<u8>, deadline: Instant) -> 
     Ok(read)
 }
 
-/// One HTTP/1.1 GET on an open connection, returning the body as trimmed text: the request and the
-/// whole reply within `limit`, the reply at most MAX_REPLY bytes. No gzip is asked for, so the
-/// camera's short replies come as plain text.
-fn http_get(stream: &mut TcpStream, host: &str, path: &str, limit: Duration) -> io::Result<String> {
+/// The status code of a reply's first line, "HTTP/1.1 200 OK".
+fn status_code(headers: &[u8]) -> Option<u16> {
+    let line = String::from_utf8_lossy(headers.split(|&byte| byte == b'\r').next()?).into_owned();
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// One HTTP/1.1 GET on an open connection, returning the status code and the body as trimmed text:
+/// the request and the whole reply within `limit`, the reply at most MAX_REPLY bytes. No gzip is asked
+/// for, so the camera's short replies come as plain text.
+fn http_get(stream: &mut TcpStream, host: &str, path: &str, limit: Duration) -> io::Result<(u16, String)> {
     let deadline = Instant::now() + limit;
     let request =
         format!("GET {path} HTTP/1.1\r\nUser-Agent: {USER_AGENT}\r\nHost: {host}\r\nConnection: Keep-Alive\r\n\r\n");
@@ -232,6 +238,7 @@ fn http_get(stream: &mut TcpStream, host: &str, path: &str, limit: Duration) -> 
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
     };
+    let status = status_code(&reply[..header_end]).ok_or(io::ErrorKind::InvalidData)?;
     let body_start = header_end + 4;
     if let Some(length) = content_length(&reply[..header_end]) {
         if length > MAX_REPLY - body_start {
@@ -244,7 +251,7 @@ fn http_get(stream: &mut TcpStream, host: &str, path: &str, limit: Duration) -> 
         }
         reply.truncate(body_start + length);
     }
-    Ok(String::from_utf8_lossy(&reply[body_start..]).trim().to_string())
+    Ok((status, String::from_utf8_lossy(&reply[body_start..]).trim().to_string()))
 }
 
 /// "ok,<hex>" from req_acc_g gives the four-byte session token.
@@ -270,7 +277,7 @@ fn request_access(
     let mut stream = TcpStream::connect_timeout(&target.camera, timing.connect_timeout)?;
     let host = host_header(&target.camera);
     let path = if encrypted {
-        let reply = http_get(
+        let (_, reply) = http_get(
             &mut stream,
             &host,
             "/cam.cgi?mode=accctrl&type=req_acc_g",
@@ -295,7 +302,7 @@ fn request_access(
         if cancel.load(Ordering::SeqCst) {
             return Ok(Outcome::Cancelled);
         }
-        let reply = http_get(&mut stream, &host, &path, timing.io_timeout)?;
+        let (_, reply) = http_get(&mut stream, &host, &path, timing.io_timeout)?;
         if reply.starts_with("ok_under_research") || reply.starts_with("err_user_refused") {
             if attempt + 1 < timing.tries {
                 std::thread::sleep(timing.gap);
@@ -341,14 +348,15 @@ fn camera_network_address(local: IpAddr, camera: IpAddr) -> Option<Ipv4Addr> {
 
 /// Best-effort replay of the UPnP description read and an SSDP search, with the older app's gaps
 /// (`Timing`), before the registration. Every error is ignored; it nudges the camera, and the
-/// description (the first one read) says which registration it takes. The search goes out only
-/// through `local`, this computer's address on the camera's network.
+/// description (the first one read with 200; an error page is none) says which registration it
+/// takes. The search goes out only through `local`, this computer's address on the camera's network.
 fn warm_up(target: &Target, local: Option<Ipv4Addr>, timing: &Timing) -> Option<String> {
     let upnp = SocketAddr::new(target.camera.ip(), target.upnp_port);
     let ddd = || {
         let description = TcpStream::connect_timeout(&upnp, timing.upnp_timeout)
             .and_then(|mut stream| http_get(&mut stream, &host_header(&upnp), UPNP_PATH, timing.upnp_timeout))
-            .ok();
+            .ok()
+            .and_then(|(status, body)| (status == 200).then_some(body));
         std::thread::sleep(timing.after_read);
         description
     };
@@ -506,8 +514,12 @@ mod tests {
     }
 
     fn respond(stream: &mut TcpStream, body: &str) {
+        respond_with(stream, "200 OK", body);
+    }
+
+    fn respond_with(stream: &mut TcpStream, status: &str, body: &str) {
         let message = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{body}",
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{body}",
             body.len()
         );
         let _ = stream.write_all(message.as_bytes());
@@ -530,10 +542,17 @@ mod tests {
     const DESCRIPTION_IN_THE_CLEAR: &str = "<root><device><modelName>DC-S5</modelName>\
         <X_CamCapability>0010</X_CamCapability></device></root>";
 
+    // What the camera answers to the UPnP read.
+    enum Upnp {
+        Description(&'static str),
+        NotFound(&'static str), // a 404 with this page
+        Closed,                 // it closes the connection
+    }
+
     // A camera on 127.0.0.1 that answers req_acc_g with `g_reply`, req_acc_e and req_acc with the
-    // scripted replies in order (the last one repeats) and the UPnP read with `description` (None:
-    // it closes that connection). It keeps the first line of each request in `requests` and the SSDP
-    // search in `ssdp`; it ends when the process does.
+    // scripted replies in order (the last one repeats) and the UPnP read as `upnp` says. It keeps the
+    // first line of each request in `requests` and the SSDP search in `ssdp`; it ends when the process
+    // does.
     struct FakeCamera {
         target: Target,
         requests: Arc<Mutex<Vec<String>>>,
@@ -541,14 +560,10 @@ mod tests {
     }
 
     fn fake_camera(g_reply: &'static str, acc: &[&'static str]) -> FakeCamera {
-        fake_camera_described(Some(DESCRIPTION_ENCRYPTED), g_reply, acc)
+        fake_camera_described(Upnp::Description(DESCRIPTION_ENCRYPTED), g_reply, acc)
     }
 
-    fn fake_camera_described(
-        description: Option<&'static str>,
-        g_reply: &'static str,
-        acc: &[&'static str],
-    ) -> FakeCamera {
+    fn fake_camera_described(upnp: Upnp, g_reply: &'static str, acc: &[&'static str]) -> FakeCamera {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let ssdp = UdpSocket::bind("127.0.0.1:0").unwrap();
         let target = target_at(listener.local_addr().unwrap(), &ssdp);
@@ -564,9 +579,10 @@ mod tests {
                         .unwrap()
                         .push(request.lines().next().unwrap_or_default().to_string());
                     if request.contains(UPNP_PATH) {
-                        match description {
-                            Some(description) => respond(&mut stream, description),
-                            None => break,
+                        match upnp {
+                            Upnp::Description(description) => respond(&mut stream, description),
+                            Upnp::NotFound(page) => respond_with(&mut stream, "404 Not Found", page),
+                            Upnp::Closed => break,
                         }
                     } else if request.contains("type=req_acc_g") {
                         respond(&mut stream, g_reply);
@@ -642,7 +658,7 @@ mod tests {
     // As the older app: without the 1, the identity and the name in the clear, no token.
     #[test]
     fn registers_in_the_clear_where_x_camcapability_does_not_end_in_1() {
-        let camera = fake_camera_described(Some(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
+        let camera = fake_camera_described(Upnp::Description(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
         assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
         assert_eq!(
             registration(&camera),
@@ -656,7 +672,7 @@ mod tests {
     #[test]
     fn registers_in_the_clear_where_the_description_has_no_x_camcapability() {
         let description = "<root><device><modelName>DC-S5</modelName></device></root>";
-        let camera = fake_camera_described(Some(description), "ok,deadbeef", &["ok,CAM"]);
+        let camera = fake_camera_described(Upnp::Description(description), "ok,deadbeef", &["ok,CAM"]);
         assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
         assert!(registration(&camera)[0].contains("type=req_acc&"));
     }
@@ -665,7 +681,7 @@ mod tests {
     #[test]
     fn reads_x_camcapability_with_a_prefix_in_any_case() {
         let description = "<root><device><pana:X_CAMCAPABILITY> 0101 </pana:X_CAMCAPABILITY></device></root>";
-        let camera = fake_camera_described(Some(description), "ok,deadbeef", &["ok,CAM"]);
+        let camera = fake_camera_described(Upnp::Description(description), "ok,deadbeef", &["ok,CAM"]);
         assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
         assert_eq!(registration(&camera)[0], REQ_ACC_G);
     }
@@ -673,16 +689,24 @@ mod tests {
     // Without a description to go by, the registration the S5II takes.
     #[test]
     fn keeps_the_encrypted_registration_where_the_description_cannot_be_read() {
-        let camera = fake_camera_described(None, "ok,deadbeef", &["ok,CAM"]);
+        let camera = fake_camera_described(Upnp::Closed, "ok,deadbeef", &["ok,CAM"]);
         assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
         let requests = camera.requests.lock().unwrap();
         assert!(requests.iter().any(|request| request == REQ_ACC_G), "{requests:?}");
     }
 
+    // A page that comes with an error is no description, whatever it holds.
+    #[test]
+    fn keeps_the_encrypted_registration_where_the_description_is_an_error_page() {
+        let camera = fake_camera_described(Upnp::NotFound(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
+        assert_eq!(run(&camera.target, false).0, Outcome::Accepted);
+        assert_eq!(registration(&camera)[0], REQ_ACC_G);
+    }
+
     // Every byte but letters, digits, '-', '.' and '_' as %XX, as the older app encodes the name.
     #[test]
     fn the_name_in_the_clear_is_encoded_as_a_url_value() {
-        let camera = fake_camera_described(Some(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
+        let camera = fake_camera_described(Upnp::Description(DESCRIPTION_IN_THE_CLEAR), "ok,deadbeef", &["ok,CAM"]);
         assert_eq!(run_named(&camera.target, "T1000/E~x+1", false).0, Outcome::Accepted);
         assert!(registration(&camera)[0].ends_with("&value2=T1000%2FE%7Ex%2B1 HTTP/1.1"));
     }
