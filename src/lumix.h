@@ -121,6 +121,33 @@ constexpr uint8_t LOCATION_UUID[UUID_LENGTH] = {0x56, 0x5b, 0x42, 0x53, 0x8b, 0x
 
 constexpr uint8_t GPS_MODE_ON = 0x01;
 
+// ---- Shutter: the service the older LUMIX app takes photos with over Bluetooth (docs/PROTOCOL.md) ---------
+// On the S5II next to the newer service too. 7BE5FAAE-475B-11E7-A919-92EBCB67FE33, its characteristics
+// 7BE5FD56 (the card writes one byte) and 7BE5FE6E (the camera answers, notifications); all of one base.
+constexpr uint8_t SHUTTER_SERVICE_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfa, 0xae, 0x47, 0x5b, 0x11, 0xe7,
+                                                       0xa9, 0x19, 0x92, 0xeb, 0xcb, 0x67, 0xfe, 0x33};
+constexpr uint8_t SHUTTER_COMMAND_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfd, 0x56, 0x47, 0x5b, 0x11, 0xe7,
+                                                       0xa9, 0x19, 0x92, 0xeb, 0xcb, 0x67, 0xfe, 0x33};
+constexpr uint8_t SHUTTER_ANSWER_UUID[UUID_LENGTH] = {0x7b, 0xe5, 0xfe, 0x6e, 0x47, 0x5b, 0x11, 0xe7,
+                                                      0xa9, 0x19, 0x92, 0xeb, 0xcb, 0x67, 0xfe, 0x33};
+
+// The same in the newer dialect: two characteristics of its service (SERVICE_UUID), one written with a response and
+// one that notifies; the S5II answers them as the older ones (docs/PROTOCOL.md, "Shutter").
+constexpr uint8_t NEWER_SHUTTER_COMMAND_UUID[UUID_LENGTH] = {0xbd, 0x20, 0x14, 0xd1, 0xbe, 0x15, 0x4f, 0xab,
+                                                             0x9f, 0x47, 0x4d, 0x10, 0x43, 0x7f, 0x3a, 0x89};
+constexpr uint8_t NEWER_SHUTTER_ANSWER_UUID[UUID_LENGTH] = {0x21, 0xbd, 0x70, 0x79, 0x2f, 0x9a, 0x40, 0xac,
+                                                            0x91, 0xfd, 0x89, 0x87, 0x1a, 0x4a, 0xc3, 0x64};
+
+// The commands, one byte each: in the recording the app enters (01), waits for the answer 00, enters on (02,
+// answered 00 too), holds the shutter down (04) and lets it up (05), and leaves (03). The card goes on only after
+// the answer 00, the only one the recording has.
+constexpr uint8_t SHUTTER_ENTER_FIRST = 0x01;
+constexpr uint8_t SHUTTER_ENTER_SECOND = 0x02;
+constexpr uint8_t SHUTTER_LEAVE = 0x03;
+constexpr uint8_t SHUTTER_DOWN = 0x04;
+constexpr uint8_t SHUTTER_UP = 0x05;
+constexpr uint8_t SHUTTER_ANSWER_OK = 0x00;
+
 // ---- Older dialect: the characteristics of cameras the older Panasonic app pairs with -----------
 // Same byte formats as above, different characteristics (docs/PROTOCOL.md, worked out from a capture
 // of the older app on the S5II). The card registers these too, so one build can speak either dialect

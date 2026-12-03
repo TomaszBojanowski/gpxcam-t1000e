@@ -63,6 +63,7 @@ template <class Poll> bool runSession(Poll poll, uint32_t *tookMs = nullptr)
 
 bool logged(const char *part);
 int loggedCount(const char *part);
+std::string lineWith(const char *part); // the last line with part, empty without one
 bool kept(const char *part); // a line with part that the card keeps in its history (logger::line)
 // Lines longer than the 125 characters a line of the card can have (log.cpp cuts them).
 int longLines();
@@ -77,6 +78,10 @@ void printLog();
 extern bool gpsOn;
 extern bool gpsFix; // a fix with fresh time and position while the GPS is on
 extern int gpsOffCount;
+
+// ---- The button's pin (button.h)
+
+extern bool buttonPressed;
 
 // ---- Sounds (sound.h)
 
@@ -107,6 +112,7 @@ extern bool storeWritable;
 extern bool saveOk;
 extern link_policy::Updates updates;
 extern bool clockOn;
+extern bool shutter;
 // The record as after pairing the test camera in this dialect.
 void pairCamera(uint8_t dialect);
 
@@ -119,7 +125,8 @@ extern const uint8_t SERIAL[lumix::SERIAL_LENGTH];
 // CCCD after the location notify only (the time's next characteristic follows its value at once).
 enum class Dialect { Newer, Older, OlderPlain };
 enum class Answer { Connects, NoAnswer, NotEstablished, ConnectRefused }; // to a connect; the last: the SoftDevice's
-enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes };
+enum class Request : uint8_t { None, Mtu, Service, Characteristics, Read, Write, Descriptors, Attributes,
+                               ShutterService, ShutterCharacteristics };
 enum class Descriptors { NoCccd, Cccd, CccdInSecondAnswer }; // after the GPS notify characteristic
 
 // A request, and for Read and Write the value handle (0: any).
@@ -132,7 +139,7 @@ struct Trigger {
 struct Camera {
     Dialect dialect = Dialect::Newer; // a newer camera has the older characteristics too (as the S5II)
     Answer answer = Answer::Connects;
-    Trigger silent;       // gets no answer: its step times out
+    Trigger silent;       // gets no answer (the first `skip` do): its step times out
     Trigger disconnectAt; // the camera ends the connection on it, with disconnectReason
     uint8_t disconnectReason = 0x13;
     Trigger refuse; // a refused Write, Read or Service search, with refuseStatus
@@ -149,6 +156,18 @@ struct Camera {
     uint32_t attributeAnswerMs = 0;
     uint32_t closeMs = 0; // how long a close() takes to end the connection, at least CLOSE_MS (a tester's S5: over 2 s)
     Descriptors descriptors = Descriptors::NoCccd;
+    // The shutter (docs/PROTOCOL.md): whether the camera has its service; what it answers on it to the two
+    // enter commands (0xFF: nothing), and whether it has a CCCD after it, without which it does not answer.
+    bool shutter = true;      // older dialect's
+    bool newerShutter = true; // newer dialect's, in its service
+    uint8_t shutterAnswers[2] = {lumix::SHUTTER_ANSWER_OK, lumix::SHUTTER_ANSWER_OK};
+    bool shutterNeedsCccd = false;
+    bool shutterCccdLate = false;        // the CCCD comes with the second descriptor answer
+    bool shutterInParts = false;         // one characteristic of it in an answer
+    bool shutterAnswerFirst = false;     // its answer arrives before the write response
+    uint16_t shutterEnd = 0;             // the last handle of its service (0: SHUTTER_SERVICE_END)
+    uint8_t shutterCommandProperties = camera_link::PROPERTY_WRITE;
+    uint8_t shutterAnswerProperties = camera_link::PROPERTY_NOTIFY;
     uint8_t gpsNotify = camera_link::PROPERTY_NOTIFY; // the properties of its GPS notify characteristic
     uint8_t gpsMode = camera_link::PROPERTY_WRITE;    // of its GPS mode and location characteristics
     uint8_t location = camera_link::PROPERTY_WRITE;
@@ -193,6 +212,25 @@ constexpr uint16_t OLDER_LOCATION_NOTIFY = 0x0052;
 constexpr uint16_t OLDER_LOCATION_NOTIFY_CCCD = 0x0053; // OlderPlain
 constexpr uint16_t OLDER_PLAIN_DEVICE_ID = 0x0056;
 constexpr uint16_t OLDER_PLAIN_DEVICE_NAME = 0x0058;
+// The shutter service, its command and answer characteristics and, if it has one, the answer's CCCD.
+constexpr uint16_t SHUTTER_SERVICE = 0x0060;
+constexpr uint16_t SHUTTER_COMMAND = 0x0062;
+constexpr uint16_t SHUTTER_ANSWER = 0x0064;
+constexpr uint16_t SHUTTER_ANSWER_CCCD = 0x0065;
+constexpr uint16_t SHUTTER_SERVICE_END = 0x0066;
+constexpr uint16_t SHUTTER_LATE_CCCD = 0x0066; // shutterCccdLate
+// The newer dialect's, in its own service: the same characteristics, at other handles.
+constexpr uint16_t NEWER_SHUTTER_COMMAND = 0x0026;
+constexpr uint16_t NEWER_SHUTTER_ANSWER = 0x0028;
+constexpr uint16_t NEWER_SHUTTER_ANSWER_CCCD = 0x0029;
+constexpr uint16_t NEWER_SHUTTER_LATE_CCCD = 0x002A;
+// The handles of the shutter in the dialect the test camera speaks.
+uint16_t shutterCommandHandle();
+uint16_t shutterAnswerHandle();
+uint16_t shutterCccdHandle();
+uint16_t shutterLateCccdHandle();
+// "shutter service" or "newer shutter service": what findShutterService() asked for.
+const char *shutterServiceAsked();
 
 // The steps of an introduction after connecting, each started by its request: the camera can stay silent,
 // disconnect or refuse at it.
@@ -242,6 +280,8 @@ static_assert(Camera().knownAfter == 0 && Camera().knownOn == OLDER_LOCATION_NOT
 // "older characteristics", "descriptors 001f", "attributes 0001", "read 0012", "write 001a", "write command 0056"
 // (without response).
 extern std::vector<std::string> requests;
+// Every byte written to the shutter's command characteristic, in order.
+extern std::vector<uint8_t> shutterWrites;
 // The camera the last connect() was for.
 extern camera_list::Report connectedTo;
 // The bytes of the last write to a value handle (empty: none).

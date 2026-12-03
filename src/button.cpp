@@ -11,6 +11,7 @@ uint32_t rawChangedAt = 0;
 uint32_t pressedAt = 0;
 bool afterClick = false;      // the current press began soon after a short press
 bool clickSeen = false;       // a short press has happened since start
+bool lastWasDouble = false;   // it was the second one of a double click: the next press is not
 uint32_t clickReleasedAt = 0;
 
 bool readPressed()
@@ -46,9 +47,12 @@ Event poll()
             longReported = false;
             afterClick = clickSeen && pressedAt - clickReleasedAt <= CLICK_HOLD_GAP_MS;
         } else if (!longReported) {
+            const uint32_t heldMs = rawChangedAt - pressedAt;
+            const bool doubleClick = afterClick && !lastWasDouble && heldMs <= DOUBLE_CLICK_MAX_MS;
             clickSeen = true;
+            lastWasDouble = doubleClick; // the next press is a click of its own (a hold of it pairs)
             clickReleasedAt = rawChangedAt;
-            return {Type::ShortPress, rawChangedAt - pressedAt};
+            return {doubleClick ? Type::DoubleClick : Type::ShortPress, heldMs};
         }
     }
 

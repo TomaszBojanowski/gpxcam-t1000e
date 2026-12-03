@@ -24,6 +24,7 @@
 #include "pairing_store.h"
 #include "power.h"
 #include "settings_store.h"
+#include "shutter.h"
 #include "sound.h"
 #include "status_text.h"
 #include "storage.h"
@@ -44,6 +45,12 @@ constexpr uint32_t LINK_FLASH_MS = 50;
 constexpr uint32_t SEARCH_LED_PERIOD_MS = 2000;
 constexpr uint32_t SEARCH_SECOND_FLASH_MS = 200; // the second flash starts here
 constexpr uint32_t CONNECTED_LED_PERIOD_MS = 4000;
+// The answer to a double click (shutter): one flash of this length when the camera accepted the press;
+// for a refusal three short flashes, the period of each.
+constexpr uint32_t SHUTTER_ACCEPTED_FLASH_MS = 500;
+constexpr uint32_t SHUTTER_REFUSED_PERIOD_MS = 160;
+constexpr uint32_t SHUTTER_REFUSED_FLASH_MS = 80;
+constexpr uint32_t SHUTTER_REFUSED_FLASHES = 3;
 constexpr uint32_t STATUS_PERIOD_MS = 10000;  // version/uptime line in the log
 constexpr uint32_t BATTERY_PERIOD_MS = 60000; // battery line in the log
 constexpr uint32_t SERIAL_WAIT_MS = 2000;     // at start: wait this long for a terminal
@@ -90,10 +97,37 @@ void logVersion(bool keepInHistory)
         logger::transient("%s", text);
 }
 
+// The LED's answer to a double click, running since answerStart.
+shutter::Outcome answerShown = shutter::Outcome::None;
+uint32_t answerStart = 0;
+
+// The LED for the answer to a double click; false when none is shown (any more).
+bool answerLit(uint32_t now, bool *lit)
+{
+    const uint32_t age = now - answerStart;
+    switch (answerShown) {
+    case shutter::Outcome::Accepted:
+        *lit = age < SHUTTER_ACCEPTED_FLASH_MS;
+        break;
+    case shutter::Outcome::Refused:
+        *lit = age < SHUTTER_REFUSED_PERIOD_MS * SHUTTER_REFUSED_FLASHES &&
+               age % SHUTTER_REFUSED_PERIOD_MS < SHUTTER_REFUSED_FLASH_MS;
+        break;
+    case shutter::Outcome::None:
+        return false;
+    }
+    if (age >= max(SHUTTER_ACCEPTED_FLASH_MS, SHUTTER_REFUSED_PERIOD_MS * SHUTTER_REFUSED_FLASHES))
+        answerShown = shutter::Outcome::None; // the next loop shows the state again
+    return true;
+}
+
 bool ledLit(uint32_t now) // not ledOn(): the core has one
 {
     if (power::countdownActive())
         return now % COUNTDOWN_LED_PERIOD_MS < LED_ON_MS;
+    bool answer = false;
+    if (answerLit(now, &answer))
+        return answer;
     switch (link_control::indication()) {
     case link_control::Indication::Connected:
         return now % CONNECTED_LED_PERIOD_MS < LINK_FLASH_MS;
@@ -151,6 +185,7 @@ void logStatus()
     state.sound = settings_store::sound();
     state.updates = settings_store::updates();
     state.updatesNow = link_control::updatesNow();
+    state.shutter = settings_store::shutter();
     status_text::format(state, [](const char *line) { logger::transient("%s", line); });
 }
 
@@ -207,7 +242,8 @@ void runSoundTest(const char *argument)
     if (end == argument || *end != '\0' || duty > UINT8_MAX || !sound::playTest((uint8_t)duty))
         logger::line("sound: usage: diag snd N, N = 1..50 (%% PWM duty)");
     else
-        logger::line("sound: test at %lu %% duty: click, start, shutdown, pairing, paired, connected, disconnected",
+        logger::line("sound: test at %lu %% duty: click, start, shutdown, pairing, paired, connected, disconnected, "
+                     "shutter",
                      duty);
 }
 
@@ -354,11 +390,49 @@ void setUpdates(const char *name)
     logUpdates();
 }
 
+// "shutter on|off": saved at once; a double click means it from then on.
+void setShutter(bool on)
+{
+    switch (settings_store::setShutter(on)) {
+    case settings_store::SetResult::Saved:
+        logger::line("shutter: %s saved", on ? "on" : "off");
+        break;
+    case settings_store::SetResult::Unchanged:
+        logger::line("shutter: already %s", on ? "on" : "off");
+        break;
+    case settings_store::SetResult::NotSaved:
+        logger::line("shutter: could not write the settings file");
+        return;
+    }
+    settings_store::logShutter();
+}
+
+// The camera's answer to a double click: the sound and the LED (not whether it took a photo).
+void showShutterOutcome()
+{
+    const shutter::Outcome outcome = shutter::takeOutcome();
+    if (outcome == shutter::Outcome::None)
+        return;
+    if (outcome == shutter::Outcome::Accepted)
+        sound::playShutter();
+    else
+        sound::playRefuse(sound::Kind::Event);
+    answerShown = outcome;
+    answerStart = millis();
+}
+
 void handleButton()
 {
     const button::Event event = button::poll();
-    if (event.type == button::Type::ShortPress) {
-        logger::line("button: short press (%lu ms)", (unsigned long)event.heldMs);
+    if (event.type == button::Type::DoubleClick && settings_store::shutter()) {
+        logger::transient("button: double click (%lu ms) - shutter", (unsigned long)event.heldMs);
+        link_control::requestShutter();
+        return;
+    }
+    if (event.type == button::Type::ShortPress || event.type == button::Type::DoubleClick) {
+        const bool doubleClick = event.type == button::Type::DoubleClick;
+        logger::transient("button: %s (%lu ms)", doubleClick ? "double click" : "short press",
+                          (unsigned long)event.heldMs);
         power::cancelCountdown(); // does nothing without a countdown
         sound::playClick();
         pairing::stop();          // does nothing without a session
@@ -479,6 +553,15 @@ void runCommand(char *line)
         break;
     case Id::UpdatesSet:
         setUpdates(found.argument);
+        break;
+    case Id::Shutter:
+        settings_store::logShutter();
+        break;
+    case Id::AllowShutter:
+        setShutter(true);
+        break;
+    case Id::DenyShutter:
+        setShutter(false);
         break;
     case Id::LinkOn:
         link_control::start();
@@ -676,6 +759,7 @@ void loop()
     camera_link::poll();
     pairing::poll();
     link_control::poll();
+    showShutterOutcome();
     battery_log::poll();
     handleButton();
     power::poll();

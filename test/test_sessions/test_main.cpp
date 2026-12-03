@@ -4,12 +4,14 @@
 
 #include "fake.h"
 
+void runButtonTests();
 void runNewerSessionTests();
 void runLinkTests();
 void runPairingTests();
 void runOlderSessionTests();
 void runInvariantTests();
 void runSessionEndTests();
+void runShutterTests();
 void runCameraConnectionTests();
 
 void setUp()
@@ -27,12 +29,14 @@ void tearDown()
 int main(int, char **)
 {
     UNITY_BEGIN();
+    runButtonTests();
     runNewerSessionTests();
     runLinkTests();
     runPairingTests();
     runOlderSessionTests();
     runInvariantTests();
     runSessionEndTests();
+    runShutterTests();
     runCameraConnectionTests();
     return UNITY_END();
 }

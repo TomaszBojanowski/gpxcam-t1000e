@@ -60,7 +60,7 @@ const STATE = {
   version: "1.3.0", git: "1234567", batteryMv: 4100, batteryPercent: 89, charger: "charging", gpsOn: true,
   gpsFix: true, gpsSatellites: 11, paired: true, link: "connected", pair: "idle", pairAttempt: 0,
   pairResult: "none", clockOn: true, timeZone: "Europe/Warsaw", sound: "loud", updates: null, updatesNow: null,
-  storage: null, gpsHold: null,
+  storage: null, gpsHold: null, shutter: null,
 };
 const NO_STATUS = ["command: unknown 'status'\r\n", "commands: v = version and reset reason,\r\n"];
 const statusLines = (text) => text.trim().split("\n");
@@ -88,6 +88,9 @@ const statusWith = (changes, answer = STATUS_ANSWER) => [Object.entries(changes)
 const statusLinesOf = (answer) => statusLines(answer.join("").replace(/gps: .*\r\n/, "").replaceAll("\r", ""));
 // A card with gpxcam 1.4.0: the same state and the location updates.
 const STATUS_1_4 = statusWith({ fw: "1.4.0", updates: "normal", updates_now: "normal" });
+// A card with gpxcam 1.8.0: the same and the shutter on its button, off.
+const STATUS_1_8 = statusWith({ fw: "1.8.0", shutter: "off" }, STATUS_1_4);
+const VERSION_1_8 = ["gpxcam-t1000e 1.8.0 (git 1234567), uptime 12 s, log dropped 0\r\n"];
 const VERSION_1_4 = ["gpxcam-t1000e 1.4.0 (git 1234567), uptime 12 s, log dropped 0\r\n"];
 const NOT_PAIRED = { paired: 0, link: "off" };
 const PAIR_STARTED = ["link: off\r\n", "pair: started - waiting for GPS time (up to 120 s)\r\n"];
@@ -524,6 +527,28 @@ function contrast(a, b) {
   return (high + 0.05) / (low + 0.05);
 }
 
+test("the battery icon shows the state: full and green when charged, the bolt while charging, else bars", () => {
+  const icon = (fields) => page.batteryIcon({ ...STATE, ...fields });
+  assert.equal(icon({ charger: "charged", batteryPercent: 98 }), "battery-charged");
+  assert.equal(icon({ charger: "charging", batteryPercent: 30 }), "battery-charging");
+  for (const [percent, bars] of [[100, 4], [75, 4], [74, 3], [50, 3], [49, 2], [25, 2], [24, 1], [20, 1]]) {
+    assert.equal(icon({ charger: "no_usb", batteryPercent: percent }), `battery-bars-${bars}`, `${percent} %`);
+  }
+  assert.equal(icon({ charger: "no_usb", batteryPercent: 19 }), "battery-bars-1 battery-warn");
+  assert.equal(icon({ charger: "no_usb", batteryPercent: 9 }), "battery-bars-1 battery-bad");
+  assert.equal(icon({ charger: "not_charging", batteryPercent: 60 }), "battery-bars-3"); // on USB: no bolt, no warning
+  assert.equal(icon({ charger: "not_charging", batteryPercent: 9 }), "battery-bars-1");
+});
+
+test("the battery icon of the page follows the card", async () => {
+  const charged = statusWith({ battery_mv: "4180", battery_pct: "98", charger: "charged" }, STATUS_ANSWER);
+  for (const [status, shown] of [[STATUS_ANSWER, "battery-charging"], [charged, "battery-charged"]]) {
+    const { ui } = await connected({ ...CARD_1_3, status });
+    assert.equal(ui["battery-icon"].attributes.class, `icon battery-icon ${shown}`);
+    await ui.disconnect.fire("click");
+  }
+});
+
 test("text and the edges of fields stand out enough in both themes", () => {
   for (const dark of [false, true]) {
     const c = themeColours(dark);
@@ -534,6 +559,7 @@ test("text and the edges of fields stand out enough in both themes", () => {
       assert.ok(contrast(c["--link"], ground) >= 4.5, `red text on ${ground}, dark ${dark}`);
     }
     assert.ok(contrast(c["--accent"], c["--panel"]) >= 3, `icons on a card, dark ${dark}`); // WCAG 1.4.11
+    assert.ok(contrast(c["--good"], c["--field"]) >= 3, `the charged battery's fill on a tile, dark ${dark}`);
   }
 });
 
@@ -543,7 +569,7 @@ test("each part of the page is a card with its heading and icon; the favicon is 
     String.raw`([^<]+)(?:<span id="pair-badge"[^>]*><\/span>)?<\/h2>`, "g");
   const cards = [...html.matchAll(card)];
   assert.deepEqual(cards.map((card) => card[1]), ["The card", "The camera", "The camera's clock", "Location updates",
-    "Sound", "Diagnostics"]);
+    "Sound", "Shutter on the card's button", "Diagnostics"]);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
 });
 
@@ -1014,6 +1040,8 @@ test("the answers to 'clock', 'sound' and 'updates' are told apart and explained
     [page.CLOCK_ANSWERS, "off", CLOCK_OFF_SAVED, "on"],
     [page.SOUND_ANSWERS, "off", SOUND_OFF_SAVED, "quiet"],
     [page.UPDATES_ANSWERS, "frequent", updatesSaved, "normal"],
+    [page.SHUTTER_ANSWERS, "on", ["shutter: on saved\r\n", "shutter: on - a double click of the button takes a photo\r\n"],
+      "off"],
   ]) {
     const name = answers.name;
     const { port, card } = await openCard({ [`${name} ${value}`]: saved });
@@ -1027,6 +1055,9 @@ test("the answers to 'clock', 'sound' and 'updates' are told apart and explained
     assert.deepEqual(json(answers.text(value, "unchanged")), ["The card already had this setting.", "good"]);
     for (const answer of ["not-saved", "none", `no-${name}`]) assert.equal(answers.text(value, answer)[1], "bad");
   }
+  assert.deepEqual(json(page.SHUTTER_ANSWERS.text("on", "saved")),
+    ["Saved. A double click of the card's button takes a photo while the camera is connected.", "good"]);
+  assert.deepEqual(json(page.SHUTTER_ANSWERS.text("off", "saved")), ["Saved.", "good"]);
   assert.match(page.CLOCK_ANSWERS.text("on", "saved")[0], /switch the camera off and on\.$/);
   assert.equal(page.CLOCK_ANSWERS.text("off", "saved")[0], "Saved. It counts from the next connection.");
   assert.deepEqual(json(page.SOUND_ANSWERS.text("off", "saved")), ["Saved.", "good"]);
@@ -1085,6 +1116,55 @@ test("the clock switch follows the card and turns the time zone choice off with 
   assert.equal(ui["clock-answer"].textContent, "");
 });
 
+test("the shutter switch is off and locked until the card has it, then follows it", async () => {
+  const answers = { v: VERSION_1_8, status: STATUS_1_8 };
+  const port = simulatedCard(answers);
+  const ui = openPage(port);
+  assert.equal(ui.shutter.disabled, true); // not connected
+  assert.equal(ui.shutter.checked, false);
+  assert.equal(ui["shutter-note"].textContent, "Connect the card to change this setting.");
+  await ui.connect.fire("click");
+  assert.equal(ui.shutter.disabled, false);
+  assert.equal(ui.shutter.checked, false);
+  const note = "Works while the camera is connected. A high note and a long flash: the camera accepted the press. " +
+    "Three short flashes: it refused. Tested on the LUMIX S5II.";
+  assert.equal(ui["shutter-note"].textContent, note);
+
+  answers["shutter on"] = ["shutter: on saved\r\n"];
+  answers.status = statusWith({ shutter: "on" }, STATUS_1_8);
+  ui.shutter.checked = true; // as the browser does on a click
+  await ui.shutter.fire("change");
+  assert.deepEqual(port.written.slice(-2), ["shutter on\n", "status\n"]);
+  assert.equal(ui["shutter-answer"].className, "good");
+  assert.equal(ui.shutter.checked, true);
+  assert.equal(ui["shutter-note"].textContent, note); // the same, on or off
+
+  answers["shutter off"] = ["shutter: could not write the settings file\r\n"]; // the card keeps it on
+  ui.shutter.checked = false;
+  await ui.shutter.fire("change");
+  assert.equal(ui["shutter-answer"].className, "bad");
+  assert.equal(ui.shutter.checked, true); // as the card has it
+
+  await ui.disconnect.fire("click");
+  assert.equal(ui.shutter.disabled, true);
+  assert.equal(ui.shutter.checked, false);
+  assert.equal(ui["shutter-answer"].textContent, "");
+});
+
+test("with gpxcam before 1.8.0 the shutter switch is off and cannot be changed", async () => {
+  const v1_7 = ["gpxcam-t1000e 1.7.1 (git 1234567), uptime 12 s, log dropped 0\r\n"];
+  const cards = [[{ v: v1_7, status: statusWith({ fw: "1.7.1" }, STATUS_1_4) }, "1.7.1"],
+    [{ v: VERSION_1_4, status: STATUS_1_4 }, "1.4.0"], [CARD_1_2, "1.2.0"]];
+  for (const [answers, version] of cards) {
+    const { ui } = await connected(answers);
+    assert.equal(ui.shutter.checked, false);
+    assert.equal(ui.shutter.disabled, true);
+    assert.equal(ui["shutter-note"].textContent,
+      `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`);
+    await ui.disconnect.fire("click");
+  }
+});
+
 test("with gpxcam 1.2 the clock switch stays on and cannot be changed", async () => {
   const { ui } = await connected(CARD_1_2);
   assert.equal(ui.clock.checked, true);
@@ -1122,6 +1202,7 @@ test("the page offers every sound setting of the firmware, each with its own cho
 
 test("the clock is a switch, the sound and the location updates are segmented choices", () => {
   assert.match(html, /<input id="clock" type="checkbox" class="toggle"/);
+  assert.match(html, /<input id="shutter" type="checkbox" class="toggle"/);
   assert.match(html, /<fieldset id="sound" class="segmented">/);
   assert.match(html, /<fieldset id="updates" class="segmented">/);
 });
@@ -1171,6 +1252,22 @@ test("the page offers every location updates setting of the firmware, each with 
 
 // The timings in the page's words, the console's help (src/console_commands.cpp) and README.md ("What it does" and
 // "Normal use", the places in the documentation that give them) are the firmware's (src/link_policy.h).
+// The shutter's times in docs/GUIDE.md and docs/PROTOCOL.md are the firmware's (src/button.h, src/shutter.cpp).
+test("the shutter's times in the documentation are the firmware's", () => {
+  const value = (file, name) => {
+    const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    return Number(new RegExp(`constexpr uint32_t ${name} = (\\d+);`).exec(source)[1]);
+  };
+  const gap = value("button.h", "CLICK_HOLD_GAP_MS") / 1000;
+  const max = value("button.h", "DOUBLE_CLICK_MAX_MS") / 1000;
+  const down = value("shutter.cpp", "DOWN_MS");
+  const guide = readFileSync(new URL("../../docs/GUIDE.md", import.meta.url), "utf8").replace(/\n\s+/g, " ");
+  assert.ok(guide.includes(`the second begun at most ${gap} s after the first and let go within ${max} s`));
+  assert.ok(guide.includes(`holds the shutter down for ${down} ms`));
+  const protocol = readFileSync(new URL("../../docs/PROTOCOL.md", import.meta.url), "utf8").replace(/\n\s+/g, " ");
+  assert.ok(protocol.includes(`The down lasts ${down} ms`));
+});
+
 test("the location updates are explained with the firmware's timings", () => {
   const source = readFileSync(new URL("../../src/link_policy.h", import.meta.url), "utf8");
   const timing = (name) => {
@@ -1221,6 +1318,9 @@ test("the state says when the card cannot read what it saved", () => {
   assert.equal(page.parseStatus(lines("damaged")).state.storage, "damaged");
   assert.equal(page.parseStatus(lines("ok")).state.storage, "ok");
   assert.equal(page.parseStatus(statusLinesOf(STATUS_ANSWER)).state.storage, null); // gpxcam 1.3
+  assert.equal(page.parseStatus(statusLinesOf(STATUS_1_4)).state.shutter, null);
+  assert.equal(page.parseStatus(statusLinesOf(STATUS_1_8)).state.shutter, false);
+  assert.equal(page.parseStatus(statusLinesOf(statusWith({ shutter: "on" }, STATUS_1_8))).state.shutter, true);
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged" }), /the pairing comes from its copy/i);
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged", paired: false }),
     /It has no pairing and cannot connect to the camera\./);

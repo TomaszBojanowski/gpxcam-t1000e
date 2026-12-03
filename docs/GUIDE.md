@@ -13,17 +13,19 @@ and LED, a damaged file system, known limitations, Meshtastic, and the serial co
 - it sets whether the card sets the camera's clock, and the time zone;
 - it sets how loud the card is (see [Sounds and LED](#sounds-and-led));
 - it sets how often the card sends the position, Normal or Frequent (see [Normal use](#normal-use));
+- it sets whether a double click of the card's button takes a photo (see [The shutter on the card's
+  button](#the-shutter-on-the-cards-button));
 - when something does not work, it copies the card's log, or a 30-second scan of the Bluetooth
   devices next to the card, ready to paste into a message (with the camera's serial number, the
   Bluetooth addresses and the card's identity hidden).
 
 The page runs only in the browser and sends nothing over the internet. It sends the card only `v`,
 `status`, `p`, `pair`, `pair off`, `pair prepare`, `unpair`, `clock on`, `clock off`, `sound loud`,
-`sound quiet`, `sound off`, `updates normal`, `updates frequent`, `log`, `diag scan`, `tz` and `tz`
-with a zone from its list; the app also `pair older` for older cameras. From `p` it only reads how
+`sound quiet`, `sound off`, `updates normal`, `updates frequent`, `shutter on`, `shutter off`, `log`,
+`diag scan`, `tz` and `tz` with a zone from its list; the app also `pair older` for older cameras. From `p` it only reads how
 long the card has been looking for the camera, and in the app the card's id for an older camera.
 With gpxcam 1.2 it only sets the time zone; the rest needs 1.3.0 or
-newer, the location updates 1.4.0 and the diagnostics 1.5.0. On connecting to a card that is not
+newer, the location updates 1.4.0, the diagnostics 1.5.0 and the shutter 1.8.0. On connecting to a card that is not
 paired yet, the page sends `pair prepare` (gpxcam 1.5.0): the card switches its GPS on for 10
 minutes, so that pairing finds the time ready.
 
@@ -77,6 +79,23 @@ So with the clock off the card stops working with the camera when the camera ref
 the introduction, or ends three connections in a row before it takes a position. The card page
 then says that the camera refused the card: pair them again.
 
+## The shutter on the card's button
+
+Off by default; switch it on under **Shutter on the card's button** on the card page, or with `shutter on`. The
+setting is kept through restarts and firmware updates.
+
+- A double click: two quick presses, the second begun at most 0.5 s after the first and let go within 1 s. One press
+  and a click + hold stay what they are (a short press cancels pairing; click + hold 3 s starts it).
+- Only while the camera is connected: without a connection it is refused at once. Locations go on before and after.
+- The camera has to take photos over Bluetooth ("shutter: not supported by this camera" in the log when it does not).
+  The S5II does, in both kinds of pairing; other cameras are untried. The card looks for it at the first double click of
+  a connection, so the first photo takes a little longer.
+- The card holds the shutter down for 800 ms and lets it up, once per double click. A double click during that
+  press is ignored; one after it takes the next photo at once. Video is not supported.
+- A high note and a long LED flash mean the camera accepted the press – not that it took a photo: it says nothing
+  about it. Three short flashes and two clicks mean it was refused. With Sound off only the LED answers.
+- Not tried: a camera in playback, in a menu, asleep or with its Wi-Fi on.
+
 ## Sounds and LED
 
 | Sound | Meaning |
@@ -89,6 +108,7 @@ then says that the camera refused the card: pair them again.
 | rising melody | paired |
 | two short rising beeps | connected to the camera |
 | two short falling beeps | connection ended |
+| one high note | the camera accepted the press |
 
 **Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on
 [the card page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps only
@@ -102,6 +122,8 @@ keeps the setting through restarts and firmware updates.
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |
+| one long flash | the camera accepted the press |
+| three short flashes | the shutter was refused |
 
 ## If the card forgot its settings
 
@@ -109,7 +131,7 @@ From 1.4.0 the card never erases its stored settings by itself. If it cannot rea
 file system is damaged, as after the hang described in
 [docs/HARDWARE.md](HARDWARE.md#the-hang-of-2026-10-24) – it:
 - works with the default settings: sound Loud, the clock on, Europe/Warsaw, location updates
-  Normal;
+  Normal, the shutter off;
 - stays paired with the camera, from the copy of its pairing, and connects as usual;
 - says so: the card page shows a note, `p` shows `storage: DAMAGED`, `status` has
   `storage=damaged`;
@@ -118,8 +140,8 @@ file system is damaged, as after the hang described in
 
 To repair it, send `storage format yes` in a [serial terminal](../README.md#with-a-serial-terminal); the card
 page never sends it. The card erases its file system, restarts and takes the pairing back from its
-copy. The time zone, the sound, the clock and location update settings and the battery log are
-lost: set them again on the card page.
+copy. The time zone, the sound, the clock, location update and shutter settings and the battery log
+are lost: set them again on the card page.
 
 ## Known limitations
 
@@ -172,6 +194,7 @@ pio device monitor
 | `clock` / `clock on` / `clock off` | show / set whether the card sets the camera's clock, see [Leave the camera's clock alone](#leave-the-cameras-clock-alone) |
 | `sound` / `sound loud` / `sound quiet` / `sound off` | show / set how loud the card is, see [Sounds and LED](#sounds-and-led); a new Loud or Quiet plays two short beeps |
 | `updates` / `updates normal` / `updates frequent` | show / set how often the card sends the position, see [Normal use](#normal-use) |
+| `shutter` / `shutter on` / `shutter off` | show / set whether a double click of the button takes a photo, see [The shutter on the card's button](#the-shutter-on-the-cards-button); off by default |
 | `link on` / `link off` | work with the paired camera; on by itself after start when a camera is paired |
 | `bat log on` / `bat log off` | battery log in flash: an entry every 10 min on the battery, written six at a time, up to 1024 |
 | `bat log` / `bat log clear` | show / delete the battery log |

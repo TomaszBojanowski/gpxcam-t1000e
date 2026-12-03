@@ -81,6 +81,7 @@ void addLine(const char *format, va_list args, bool kept)
 bool gpsOn = false;
 bool gpsFix = false;
 int gpsOffCount = 0;
+bool buttonPressed = false;
 int pairingSounds = 0;
 int pairedSounds = 0;
 int refuseSounds = 0;
@@ -97,6 +98,7 @@ bool storeWritable = true;
 bool saveOk = true;
 link_policy::Updates updates = link_policy::Updates::Normal;
 bool clockOn = true;
+bool shutter = false;
 
 void resetCameraLink(); // fake_camera_link.cpp
 
@@ -153,6 +155,7 @@ void reset()
     gpsFix = false;
     fixSeen = false;
     gpsOffCount = 0;
+    buttonPressed = false;
     pairingSounds = 0;
     pairedSounds = 0;
     refuseSounds = 0;
@@ -170,6 +173,7 @@ void reset()
     saveOk = true;
     updates = link_policy::Updates::Normal;
     clockOn = true;
+    shutter = false;
     resetCameraLink();
 }
 
@@ -192,6 +196,15 @@ int loggedCount(const char *part)
     for (const LogLine &line : logLines)
         count += line.text.find(part) != std::string::npos;
     return count;
+}
+
+std::string lineWith(const char *part)
+{
+    std::string found;
+    for (const LogLine &line : logLines)
+        if (line.text.find(part) != std::string::npos)
+            found = line.text;
+    return found;
 }
 
 int keptLines()
@@ -249,6 +262,13 @@ uint32_t millis()
 {
     return fake::now();
 }
+
+int digitalRead(int)
+{
+    return fake::buttonPressed ? HIGH : 0;
+}
+
+void pinMode(int, int) {}
 
 namespace logger {
 
@@ -424,6 +444,11 @@ namespace settings_store {
 link_policy::Updates updates()
 {
     return fake::updates;
+}
+
+bool shutter()
+{
+    return fake::shutter;
 }
 
 } // namespace settings_store

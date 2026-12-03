@@ -28,15 +28,15 @@ const CHROMIUM_PATHS = ["/usr/bin/chromium-browser", "/usr/bin/chromium", "/usr/
 
 // The card's state ('status' keys, src/status_text.h) for every shot; a shot changes some of them.
 const CARD_STATE = {
-  format: 1, fw: "1.5.0", git: "1234567", battery_mv: 4180, battery_pct: 98, charger: "charged",
+  format: 1, fw: "1.8.0", git: "1234567", battery_mv: 4180, battery_pct: 98, charger: "charged",
   gps: "on", gps_fix: 1, gps_sat: 11, gps_hold: 0, paired: 1, link: "connected", pair: "idle", pair_attempt: 0,
   pair_result: "none", clock: "on", tz: "Europe/Warsaw", sound: "quiet", updates: "frequent",
-  updates_now: "frequent", watchdog_restart: 0, storage: "ok",
+  updates_now: "frequent", watchdog_restart: 0, storage: "ok", shutter: "on",
 };
 const NOT_PAIRED = { paired: 0, link: "off" };
 
 // Runs in the page before its own scripts: window.__TAURI__ from simulatedApp, with a card that
-// answers as gpxcam 1.5.0 does (src/main.cpp, src/pairing.cpp, src/bluetooth.cpp) and keeps its state
+// answers as gpxcam 1.8.0 does (src/main.cpp, src/pairing.cpp, src/bluetooth.cpp) and keeps its state
 // as its commands change it; window.__card lets a shot change that state and send a line of the card's
 // log. Made-up values only: the card id of the test vectors, the camera serial number 123456789a,
 // Bluetooth addresses of the documentation range.
@@ -44,7 +44,7 @@ function installCard(simulatedApp, state) {
   const STATUS_LINES = [
     ["format", "fw", "git"], ["battery_mv", "battery_pct", "charger"], ["gps", "gps_fix", "gps_sat", "gps_hold"],
     ["paired", "link"], ["pair", "pair_attempt", "pair_result"], ["clock", "tz"], ["sound"],
-    ["updates", "updates_now"], ["watchdog_restart"], ["storage"],
+    ["updates", "updates_now"], ["shutter"], ["watchdog_restart"], ["storage"],
   ];
   const statusLine = (keys) => `status: ${keys.map((key) => `${key}=${state[key]}`).join(" ")}\r\n`;
   const status = () => [...STATUS_LINES.map(statusLine), "status: end\r\n"];
@@ -58,7 +58,7 @@ function installCard(simulatedApp, state) {
     "diag scan: done, 2 device(s) shown, 667 reports received, 0 resume failed, 0 restarts",
   ].map((line) => line + "\r\n");
   const answers = {
-    v: ["gpxcam-t1000e 1.5.0 (git 1234567), uptime 4321 s, log dropped 0\r\n", "reset: 0x00000004 (SREQ)\r\n"],
+    v: ["gpxcam-t1000e 1.8.0 (git 1234567), uptime 4321 s, log dropped 0\r\n", "reset: 0x00000004 (SREQ)\r\n"],
     status,
     "pair prepare": () => {
       state.gps_hold = 600;
@@ -143,7 +143,8 @@ async function shoot(page, name, selectors) {
 
 const CARD = ["main > header.top", "section:has(#state)"];
 const CAMERA = ["section:has(#pairing)"];
-const SETTINGS = ["section:has(#clock)", "section:has(#updates-normal)", "section:has(#sound-loud)"];
+const SETTINGS = ["section:has(#clock)", "section:has(#updates-normal)", "section:has(#sound-loud)",
+  "section:has(#shutter)"];
 const DIAGNOSTICS = ["section:has(#scan)"];
 
 // Each shot, by the name of its file (app-<name>.png): the page made ready for it, and its parts.
@@ -204,7 +205,7 @@ const SHOTS = {
     await page.waitForFunction(() => document.getElementById("diag-status").textContent.startsWith("Scan done"));
     return { page, parts: DIAGNOSTICS };
   },
-  // The settings: the camera's clock and time zone, the location updates and the sound.
+  // The settings: the camera's clock and time zone, the location updates, the sound and the shutter.
   settings: async (browser, url) => ({ page: await connectedPage(browser, url, {}), parts: SETTINGS }),
 };
 

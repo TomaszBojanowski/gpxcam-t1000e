@@ -255,6 +255,10 @@ void test_refused_commands_stay_what_they_spell()
     const Found updates = find("updates  normal");
     TEST_ASSERT_EQUAL(Id::UpdatesSet, updates.id);
     TEST_ASSERT_EQUAL_STRING(" normal", updates.argument.c_str());
+    TEST_ASSERT_EQUAL(Id::Shutter, find("shutter").id);
+    TEST_ASSERT_EQUAL(Id::AllowShutter, find("Shutter ON").id);
+    TEST_ASSERT_EQUAL(Id::DenyShutter, find("shutter off").id);
+    TEST_ASSERT_EQUAL(Id::Unknown, find("shutter yes").id);
 }
 
 void test_the_guide_commands_are_known()

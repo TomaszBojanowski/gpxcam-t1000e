@@ -1,5 +1,5 @@
 // Keeps the card's own settings (settings_record.h) in the internal file system as
-// /gpxcam/settings.bin. Without the file the defaults apply (sound loud, updates normal), and
+// /gpxcam/settings.bin. Without the file the defaults apply (sound loud, updates normal, shutter off), and
 // nothing is written until a setting is changed. Loop task only.
 #pragma once
 
@@ -16,6 +16,7 @@ void begin(bool fileSystemMounted);
 // The settings in effect; valid after begin().
 sound_rules::Setting sound();
 link_policy::Updates updates();
+bool shutter();
 
 enum class SetResult {
     Saved,     // written and in effect
@@ -25,10 +26,12 @@ enum class SetResult {
 
 SetResult setSound(sound_rules::Setting setting);
 SetResult setUpdates(link_policy::Updates updates);
+SetResult setShutter(bool on);
 
-// Log one setting ('sound', 'updates') or both ('p').
+// Log one setting ('sound', 'updates', 'shutter') or all ('p').
 void logSound();
 void logUpdates();
+void logShutter();
 void logState();
 
 } // namespace settings_store

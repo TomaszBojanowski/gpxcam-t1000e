@@ -9,7 +9,7 @@ using status_text::State;
 
 namespace {
 
-constexpr size_t MAX_LINES = 12;
+constexpr size_t MAX_LINES = 13;
 char lines[MAX_LINES][status_text::LINE_SIZE];
 size_t count = 0;
 
@@ -41,6 +41,7 @@ State someState()
     state.sound = sound_rules::Setting::Loud;
     state.updates = link_policy::Updates::Normal;
     state.updatesNow = link_policy::Updates::Normal;
+    state.shutter = false;
     return state;
 }
 
@@ -57,7 +58,7 @@ void tearDown() {}
 void test_all_lines()
 {
     status_text::format(someState(), collect);
-    TEST_ASSERT_EQUAL_size_t(11, count);
+    TEST_ASSERT_EQUAL_size_t(12, count);
     TEST_ASSERT_EQUAL_STRING("status: format=1 fw=1.3.0 git=1234567", lines[0]);
     TEST_ASSERT_EQUAL_STRING("status: battery_mv=4100 battery_pct=89 charger=charging", lines[1]);
     TEST_ASSERT_EQUAL_STRING("status: gps=on gps_fix=1 gps_sat=11 gps_hold=0", lines[2]);
@@ -66,9 +67,10 @@ void test_all_lines()
     TEST_ASSERT_EQUAL_STRING("status: clock=on tz=Europe/Warsaw", lines[5]);
     TEST_ASSERT_EQUAL_STRING("status: sound=loud", lines[6]);
     TEST_ASSERT_EQUAL_STRING("status: updates=normal updates_now=normal", lines[7]);
-    TEST_ASSERT_EQUAL_STRING("status: watchdog_restart=0", lines[8]);
-    TEST_ASSERT_EQUAL_STRING("status: storage=ok", lines[9]);
-    TEST_ASSERT_EQUAL_STRING("status: end", lines[10]);
+    TEST_ASSERT_EQUAL_STRING("status: shutter=off", lines[8]);
+    TEST_ASSERT_EQUAL_STRING("status: watchdog_restart=0", lines[9]);
+    TEST_ASSERT_EQUAL_STRING("status: storage=ok", lines[10]);
+    TEST_ASSERT_EQUAL_STRING("status: end", lines[11]);
 }
 
 void test_other_values()
@@ -89,6 +91,7 @@ void test_other_values()
     state.updates = link_policy::Updates::Frequent;
     state.updatesNow = link_policy::Updates::Normal; // the guard slowed the connection down
     state.watchdogRestart = true;
+    state.shutter = true;
     state.storage = "damaged";
     status_text::format(state, collect);
     TEST_ASSERT_EQUAL_STRING("status: battery_mv=3400 battery_pct=0 charger=no_usb", lines[1]);
@@ -98,8 +101,9 @@ void test_other_values()
     TEST_ASSERT_EQUAL_STRING("status: clock=off tz=<+0545>-5:45", lines[5]);
     TEST_ASSERT_EQUAL_STRING("status: sound=off", lines[6]);
     TEST_ASSERT_EQUAL_STRING("status: updates=frequent updates_now=normal", lines[7]);
-    TEST_ASSERT_EQUAL_STRING("status: watchdog_restart=1", lines[8]);
-    TEST_ASSERT_EQUAL_STRING("status: storage=damaged", lines[9]);
+    TEST_ASSERT_EQUAL_STRING("status: shutter=on", lines[8]);
+    TEST_ASSERT_EQUAL_STRING("status: watchdog_restart=1", lines[9]);
+    TEST_ASSERT_EQUAL_STRING("status: storage=damaged", lines[10]);
 }
 
 void test_frequent_in_effect()
@@ -153,7 +157,7 @@ void test_longest_lines_fit()
     state.pairing = {pairing::Phase::WaitingForFix, 3, pairing::Result::NotInPairingMode};
     state.timeZone = "<+000000000000000000000000000000000000000000000000000000000000>0"; // 63, the most
     status_text::format(state, collect);
-    TEST_ASSERT_EQUAL_size_t(11, count);
+    TEST_ASSERT_EQUAL_size_t(12, count);
     for (size_t i = 0; i < count; i++)
         TEST_ASSERT_TRUE(strlen(lines[i]) < status_text::LINE_SIZE - 1); // nothing was cut
     TEST_ASSERT_EQUAL_STRING("status: clock=on tz=<+000000000000000000000000000000000000000000000000000000000000>0",

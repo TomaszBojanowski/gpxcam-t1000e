@@ -15,6 +15,8 @@ constexpr uint8_t VERSION = 1;
 constexpr size_t VERSION_OFFSET = 4;
 constexpr size_t SOUND_OFFSET = 5;
 constexpr size_t UPDATES_OFFSET = 6;
+constexpr size_t SHUTTER_OFFSET = 7;
+constexpr uint8_t SHUTTER_ALLOWED = 1;
 constexpr size_t CRC_OFFSET = 12;
 static_assert(CRC_OFFSET + 4 == SIZE, "record layout");
 
@@ -40,6 +42,7 @@ void encode(const Record &record, uint8_t out[SIZE])
     out[VERSION_OFFSET] = VERSION;
     out[SOUND_OFFSET] = (uint8_t)record.sound;
     out[UPDATES_OFFSET] = (uint8_t)record.updates;
+    out[SHUTTER_OFFSET] = record.shutter ? SHUTTER_ALLOWED : 0;
     bytes::putU32(&out[CRC_OFFSET], pairing_record::crc32(out, CRC_OFFSET));
 }
 
@@ -57,6 +60,7 @@ Status decode(const uint8_t *data, size_t length, Record *record)
         return Status::BadSound;
     record->sound = (sound_rules::Setting)data[SOUND_OFFSET];
     record->updates = updatesFrom(data[UPDATES_OFFSET]);
+    record->shutter = data[SHUTTER_OFFSET] == SHUTTER_ALLOWED;
     return Status::Ok;
 }
 

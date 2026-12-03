@@ -29,6 +29,7 @@ affiliated with either.*
   25 s, sooner after 20 m (Normal), or every 5 s, sooner after 5 m (Frequent). The camera writes it into the
   EXIF data of every photo.
 - Each time it connects, the card sets the camera's clock and time zone from the GPS; this can be switched off.
+- A double click of the card's button can take a photo (off by default, experimental).
 - While the camera is off, the card saves power: after 20 minutes its GPS sleeps and it looks for the camera
   less often.
 - The card page and the desktop app pair the card, show its state and change its settings over USB. Neither
@@ -160,6 +161,12 @@ position is sent until the fix is back.
 When the camera is switched off, the card notices it (two falling beeps) and waits; after a while it saves
 power. It never wakes a camera that is switched off. How long it waits, and how to charge the card:
 [docs/GUIDE.md](docs/GUIDE.md#normal-use).
+
+### The shutter on the card's button
+
+Off by default and **experimental** (gpxcam 1.8.0 or newer): switch it on under **Shutter on the card's button** on
+the card page, or send `shutter on`, and a double click of the button takes a photo while the camera is connected.
+How it works and what its sounds and flashes mean: [docs/GUIDE.md](docs/GUIDE.md#the-shutter-on-the-cards-button).
 
 ### Set the time zone
 

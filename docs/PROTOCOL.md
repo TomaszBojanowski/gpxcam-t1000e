@@ -280,6 +280,36 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
   (it refused a write, or sent no `01` in time) counts, and the third in a row stops the card as a refusal does; a
   location the camera takes starts the count again.
 
+## Shutter
+
+From a recording of the older LUMIX app with an S5II (the app's connection in the older dialect). Next to its other
+services the camera has the one the app takes photos with: service `7BE5FAAE-475B-11E7-A919-92EBCB67FE33`, command
+`7BE5FD56-475B-11E7-A919-92EBCB67FE33` (write with response), answer `7BE5FE6E-475B-11E7-A919-92EBCB67FE33`
+(notifications). The locations went on over the same connection.
+
+| Step | Write to the command | Answer on 7BE5FE6E |
+|---|---|---|
+| enter | `01` | `00`, 56 ms later |
+| enter on | `02`, after that `00` | `00`, 89 ms later |
+| shutter down, up | `04`, then `05` after 84 ms to 1.8 s | none (the write's response only) |
+| film button down, up (each down starts or stops a recording) | `06`, `07` | none |
+| leave | `03` | none |
+
+- The answers came with the CCCD of 7BE5FE6E never written; the card writes it where there is one.
+- Locations went on: 99 location writes in the 110 s, and every photo the app took has its position in the EXIF.
+- **In the newer dialect** (the card's tests with an S5II, 2026-12): the camera takes the writes to 7BE5FD56 but answers
+  none of them (7 tries of 2 s). It answers on two characteristics of the newer dialect's service 1FE71B85 instead:
+  command `BD2014D1-BE15-4FAB-9F47-4D10437F3A89` (write with response) and answer
+  `21BD7079-2F9A-40AC-91FD-89871A4AC364` (notifications, no CCCD), with the same commands and `00` to `01` and `02`
+  after 58–98 ms. In the older dialect the S5II answers on 7BE5FE6E as in the recording. Both ways the photos have their
+  position.
+- **On the card** (`src/shutter.cpp`): it looks for the shutter by its UUIDs at the first double click of a connection,
+  when the shutter setting is on: in the newer dialect the two characteristics in its service, in the older one the
+  service 7BE5FAAE; without them it says "shutter: not supported by this camera". It goes on only after `00`; with
+  another answer it leaves and logs the byte. The down lasts 800 ms, and the card leaves 2 s after the up; a double
+  click before that presses again at once (`04`, `05`), without entering again. An entered camera is left with `03`
+  also when the rest fails.
+
 ## Camera behaviour worth knowing
 
 - After a few refused connections the camera stops advertising – switching it off and on helps.

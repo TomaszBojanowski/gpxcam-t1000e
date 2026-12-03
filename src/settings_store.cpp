@@ -76,6 +76,11 @@ link_policy::Updates updates()
     return current.updates;
 }
 
+bool shutter()
+{
+    return current.shutter;
+}
+
 SetResult setSound(sound_rules::Setting setting)
 {
     settings_record::Record wanted = current;
@@ -90,9 +95,23 @@ SetResult setUpdates(link_policy::Updates updates)
     return save(wanted, updates == current.updates);
 }
 
+SetResult setShutter(bool on)
+{
+    settings_record::Record wanted = current;
+    wanted.shutter = on;
+    return save(wanted, on == current.shutter);
+}
+
 void logSound()
 {
     logger::transient("sound: %s%s", sound_rules::settingName(current.sound), defaultMark());
+}
+
+void logShutter()
+{
+    logger::transient("shutter: %s%s - %s", current.shutter ? "on" : "off", defaultMark(),
+                      current.shutter ? "a double click of the button takes a photo, while the camera is connected"
+                                      : "'shutter on' lets a double click of the button take a photo");
 }
 
 void logUpdates()
@@ -109,6 +128,7 @@ void logState()
 {
     logSound();
     logUpdates();
+    logShutter();
 }
 
 } // namespace settings_store

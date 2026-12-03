@@ -85,9 +85,14 @@
         </div>
         <div id="tile-battery" class="tile">
           <div class="tile-head">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="2.5" y="7.5" width="17" height="9" rx="2"/>
-              <path d="M21.5 10.5v3M6 10.5v3M9 10.5v3"/>
+            <svg id="battery-icon" class="icon battery-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect class="battery-body" x="2.5" y="7.5" width="17" height="9" rx="2"/>
+              <path d="M21.5 10.5v3"/>
+              <path class="battery-bar bar-1" d="M6 10.5v3"/>
+              <path class="battery-bar bar-2" d="M9 10.5v3"/>
+              <path class="battery-bar bar-3" d="M12 10.5v3"/>
+              <path class="battery-bar" d="M15 10.5v3"/>
+              <path class="battery-bolt" d="M12 9 9.2 12.3h3.6L10 15"/>
             </svg>Battery
           </div>
           <strong id="state-battery"></strong>
@@ -350,6 +355,17 @@
 
     <section class="panel section">
       <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8.5h4l1.5-2h5l1.5 2h4v10H4z"/>
+          <circle cx="12" cy="13" r="3.2"/>
+        </svg>Shutter on the card's button</h2>
+      <label class="switch"><input id="shutter" type="checkbox" class="toggle" disabled>
+        <span>A double click of the button takes a photo</span></label>
+      <p id="shutter-note" class="note"></p>
+      <p id="shutter-answer" role="status"></p>
+    </section>
+
+    <section class="panel section">
+      <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>
         </svg>Diagnostics</h2>
       <p>When something does not work, this collects what the card knows, ready to paste into a message.
@@ -382,7 +398,8 @@
        115200 baud and sends it only <code>v</code>, <code>status</code>, <code>pair</code>, <code>pair off</code>,
        <code>pair older</code>, <code>pair prepare</code>, <code>p</code>, <code>unpair</code>, <code>clock on</code>,
        <code>clock off</code>, <code>updates normal</code>, <code>updates frequent</code>, <code>sound loud</code>,
-       <code>sound quiet</code>, <code>sound off</code>, <code>log</code>, <code>diag scan</code>, <code>tz</code>
+       <code>sound quiet</code>, <code>sound off</code>, <code>shutter on</code>, <code>shutter off</code>,
+       <code>log</code>, <code>diag scan</code>, <code>tz</code>
        and <code>tz</code> with the zone you chose.
        Offsets in the list come from your browser and are only a guide; the card uses its own copy of the tz
        database.</p>

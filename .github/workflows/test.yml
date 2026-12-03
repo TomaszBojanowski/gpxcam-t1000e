@@ -61,6 +61,8 @@ jobs:
         run: |
           python -I test/tools/test_app_frontend.py
           python tools/app_frontend.py
+      - name: The app's icons
+        run: python -I test/tools/test_app_icons.py
       - name: The Rust side
         working-directory: app/src-tauri
         run: |
