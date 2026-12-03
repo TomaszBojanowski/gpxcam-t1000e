@@ -1,7 +1,5 @@
 # gpxcam-t1000e
 
-<img align="right" width="280" src="docs/images/t1000e-s5ii.jpg" alt="SenseCAP T1000-E next to a LUMIX S5II">
-
 **GPS for a Panasonic LUMIX camera from a SenseCAP T1000-E card, without a phone.** The card connects to
 the camera over Bluetooth by itself, sets its clock and gives it the position for every photo.
 
@@ -9,7 +7,11 @@ the camera over Bluetooth by itself, sets its clock and gives it the position fo
 [![Desktop app](https://img.shields.io/github/v/release/TomaszBojanowski/gpxcam-t1000e?label=desktop%20app&filter=app-v*&cacheSeconds=3600)](app/README.md#install)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-Website: [gpxcam.bojanowski.me](https://gpxcam.bojanowski.me)
+<a href="https://gpxcam.bojanowski.me"><picture><source media="(prefers-color-scheme: dark)" srcset="https://gpxcam.bojanowski.me/preview/readme-dark.webp"><img src="https://gpxcam.bojanowski.me/preview/readme-light.webp" alt="A pile of photo prints from the gpxcam website, Misia, a young German Shepherd, on top"></picture></a>
+
+Photos, the camera list and getting started: [gpxcam.bojanowski.me](https://gpxcam.bojanowski.me)
+
+<img align="right" width="220" src="docs/images/t1000e-s5ii.jpg" alt="SenseCAP T1000-E next to a LUMIX S5II">
 
 **You need**
 - a Seeed SenseCAP Card Tracker T1000-E (the one sold for Meshtastic);
