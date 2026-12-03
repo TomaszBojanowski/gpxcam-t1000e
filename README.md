@@ -9,6 +9,8 @@ the camera over Bluetooth by itself, sets its clock and gives it the position fo
 [![Desktop app](https://img.shields.io/github/v/release/TomaszBojanowski/gpxcam-t1000e?label=desktop%20app&filter=app-v*&cacheSeconds=3600)](app/README.md#install)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
+Website: [gpxcam.bojanowski.me](https://gpxcam.bojanowski.me)
+
 **You need**
 - a Seeed SenseCAP Card Tracker T1000-E (the one sold for Meshtastic);
 - a LUMIX S5II – the only camera tested so far; the others are under [Cameras](#cameras);
