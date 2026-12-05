@@ -112,6 +112,17 @@ void test_session_of_a_lasting_connection_writes_the_time_twice_and_stays()
     TEST_ASSERT_TRUE(fake::linkUp());
 }
 
+// Without any GPS time (no fix since the GPS came on, nor one in the last 10 minutes) the session ends at the time
+// and writes none.
+void test_session_ends_at_the_time_without_any_gps_time()
+{
+    fake::gpsOn = true;
+    TEST_ASSERT_TRUE(newer_session::start(fake::cameraIn(lumix::STATE_PAIRING), fake::record.uuid, false));
+    TEST_ASSERT_EQUAL(Reason::Failed, run());
+    TEST_ASSERT_EQUAL_STRING("time: no GPS time any more", camera_connection::failure());
+    TEST_ASSERT_EQUAL(0, fake::askedCount("write 001a"));
+}
+
 void test_session_with_the_clock_off_writes_no_time()
 {
     fake::clockOn = false;
@@ -198,6 +209,7 @@ void runNewerSessionTests()
     RUN_TEST(test_session_goes_on_without_the_second_time);
     RUN_TEST(test_session_of_a_lasting_connection_writes_the_time_twice_and_stays);
     RUN_TEST(test_session_with_the_clock_off_writes_no_time);
+    RUN_TEST(test_session_ends_at_the_time_without_any_gps_time);
     RUN_TEST(test_session_ends_when_the_camera_disconnects_in_any_step);
     RUN_TEST(test_session_ends_when_a_step_gets_no_answer);
     RUN_TEST(test_session_without_an_answer_to_connect_cancels_it_after_5_s);
