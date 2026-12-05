@@ -738,6 +738,7 @@ void olderCardNotTaken(const char *failure)
 void onOlderAccepted()
 {
     quickRetryUsed = false; // the next connection not established may get its quick retry again
+    notTakenInARow = 0;
     locationHandle = older_session::locationHandle();
     notifyHandle = 0; // the older dialect's notifications do not ask for locations
     olderNotifyHandle = older_session::locationNotifyHandle();

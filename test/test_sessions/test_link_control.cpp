@@ -327,6 +327,28 @@ void test_older_link_stops_after_three_connections_without_01()
     TEST_ASSERT_FALSE(fake::linkUp());
 }
 
+// Two connections without 01, then one in which the camera takes the card but not its first location, then one
+// more without 01: the camera has taken the card since the first two, so the link goes on.
+void test_older_link_counts_connections_without_01_from_the_last_one_the_camera_took_the_card_in()
+{
+    fake::camera.dialect = fake::Dialect::Older;
+    fake::camera.knowsCard = false;
+    fake::pairCamera(pairing_record::DIALECT_OLDER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("no 01 from the camera in 15 s") == 2; }, 120000));
+    fake::camera.knowsCard = true;
+    fake::camera.silent = {fake::Request::Write, fake::OLDER_LOCATION};
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("location: no answer in time"); }, 120000));
+    TEST_ASSERT_TRUE(fake::logged(OLDER_CONNECTED));
+    fake::camera.knowsCard = false;
+    fake::camera.silent = {};
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("no 01 from the camera in 15 s") == 3; }, 200000));
+    fake::loop(1000);
+    TEST_ASSERT_FALSE(linkStopped());
+}
+
 int refusals()
 {
     return fake::loggedCount("time: refused (GATT 0x0103)");
@@ -923,6 +945,7 @@ void runLinkTests()
     RUN_TEST(test_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_stops_after_three_connections_without_01);
+    RUN_TEST(test_older_link_counts_connections_without_01_from_the_last_one_the_camera_took_the_card_in);
     RUN_TEST(test_older_link_counts_refusals_only_in_a_row);
     RUN_TEST(test_a_refused_location_is_tried_again_by_the_timing);
     RUN_TEST(test_link_begins_by_itself_only_when_a_camera_is_paired);

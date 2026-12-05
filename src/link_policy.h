@@ -139,7 +139,7 @@ bool earlyEndMeansUnknownCard(bool timeWritten, uint8_t *earlyEndsInARow);
 
 // The older dialect (link_control): a connection in which the camera did not take the card - it refused a
 // write of the introduction or the time, or sent no 01 in time - counts in *refusalsInARow (link_control
-// sets it to 0 when the camera takes a location), and the EARLY_ENDS_FOR_UNKNOWN_CARD-th in a row stops the
+// sets it to 0 when the camera takes the card), and the EARLY_ENDS_FOR_UNKNOWN_CARD-th in a row stops the
 // card as a refusal does. One alone may be a slow or busy camera.
 bool olderRefusalMeansUnknownCard(uint8_t *refusalsInARow);
 
