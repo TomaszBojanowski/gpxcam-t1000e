@@ -8,7 +8,7 @@
 
 namespace diag {
 
-// Reset reason (RESETREAS), VBUS, regulator mode and the RESET pin setting.
+// Reset reason (RESETREAS), with the names of its bits.
 void logResetInfo();
 
 // Battery voltage after different waits since switching P1.06 on (0..50 ms, with

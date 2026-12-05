@@ -1,4 +1,4 @@
-// The card's own settings ('sound', 'updates'), kept as one 16-byte record in the file system
+// The card's own settings ('sound', 'updates', 'shutter'), kept as one 16-byte record in the file system
 // (settings_store). No hardware dependencies (tested on the PC).
 //
 // Record, multi-byte values little-endian:

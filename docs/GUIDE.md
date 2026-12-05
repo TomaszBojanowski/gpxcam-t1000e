@@ -115,15 +115,16 @@ setting is kept through restarts and firmware updates.
 | two short falling beeps | connection ended |
 | one high note | the camera accepted the press |
 
-**Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on
-[the card page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps only
-the answers to a held button, quietly: switching on and off, pairing started, and two clicks when
-the card refuses to switch off or to pair. Without them you could not tell when to let go. The card
-keeps the setting through restarts and firmware updates.
+**Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on [the card
+page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps
+only the answers to a held button, quietly: switching on (also when the cable starts the card) and
+off, pairing started, and two clicks when the card refuses to switch off or to pair. Without them
+you could not tell when to let go. The card keeps the setting through restarts and firmware
+updates.
 
 | LED (green) | Meaning |
 |---|---|
-| a short flash every second | on, not working with a camera (no camera paired, `link off`, or pairing) |
+| a short flash every second | on, not working with a camera (no camera paired, `link off`, pairing, or the camera refused the card) |
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |
