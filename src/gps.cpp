@@ -61,6 +61,7 @@ uint32_t longLines = 0;
 uint32_t badChecksums = 0;
 uint32_t nextStatus = 0;
 uint32_t firstFixMs = NOT_YET; // since power on
+uint32_t fixLosses = 0;        // since power on
 bool resetTried = false;
 long unlockAck = ACK_NONE; // last $PAIR001,382,<result>
 long backupAck = ACK_NONE; // last $PAIR001,650,<result>
@@ -86,7 +87,7 @@ bool sentenceTooLong = false;
 void resetCounters()
 {
     firstByteMs = firstFixMs = NOT_YET;
-    bytes = lines = nonAsciiBytes = longLines = badChecksums = 0;
+    bytes = lines = nonAsciiBytes = longLines = badChecksums = fixLosses = 0;
     lastRmc = {};
     lastGga = {};
     haveGga = false;
@@ -138,13 +139,16 @@ void handleNavigation()
     lastRmc = rmc;
     const bool valid = rmc.valid && rmc.hasPosition;
     rememberTime(rmc, valid);
-    // Events kept in the log history, without coordinates.
+    // Without coordinates. The first fix goes into the log history; later losses and returns only to the
+    // console, the losses counted for 'p': near a window the fix comes and goes and would push the rest out.
     if (valid && firstFixMs == NOT_YET) {
         firstFixMs = millis() - poweredAt;
         logger::line("gps: first fix %lu s after power on, %d satellites", (unsigned long)(firstFixMs / 1000),
                      satellitesInUse());
     } else if (valid != fixValid && firstFixMs != NOT_YET) {
-        logger::line(valid ? "gps: fix again, %d satellites" : "gps: fix lost, %d satellites", satellitesInUse());
+        if (!valid)
+            fixLosses++;
+        logger::transient(valid ? "gps: fix again, %d satellites" : "gps: fix lost, %d satellites", satellitesInUse());
     }
     fixValid = valid;
 }
@@ -443,8 +447,8 @@ void logState()
     formatFix(fix, sizeof(fix));
     char status[STATUS_TEXT_MAX];
     formatStatus(status, sizeof(status));
-    logger::transient("gps: on %lu s, %s, %s", (unsigned long)((millis() - poweredAt) / 1000), fix,
-                 gps_setup::stateText());
+    logger::transient("gps: on %lu s, %s, fix lost %lu times, %s", (unsigned long)((millis() - poweredAt) / 1000),
+                      fix, (unsigned long)fixLosses, gps_setup::stateText());
     logger::transient("gps: %s", status);
     logger::transient("gps: %lu lines (%lu cut, %lu bad sum, %lu non-ASCII B), %lu B, RESETB %s", (unsigned long)lines,
                  (unsigned long)longLines, (unsigned long)badChecksums, (unsigned long)nonAsciiBytes,

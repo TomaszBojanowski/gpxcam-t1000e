@@ -1034,7 +1034,7 @@ test("a card that does not answer 'status' is closed with a message", async () =
 test("the answers to 'clock', 'sound' and 'updates' are told apart and explained", async () => {
   const updatesSaved = [
     "updates: frequent saved\r\n",
-    "updates: frequent - a location every 5 s, sooner after 5 m or when the camera asks (at most every 2 s)\r\n",
+    "updates: frequent - a location every 5 s, sooner after 5 m (at most every 2 s)\r\n",
   ];
   for (const [answers, value, saved, other] of [
     [page.CLOCK_ANSWERS, "off", CLOCK_OFF_SAVED, "on"],

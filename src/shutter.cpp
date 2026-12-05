@@ -200,9 +200,10 @@ void onCharacteristicsFound(const camera_link::Event &event)
         else if (entry.which == camera_link::SHUTTER_ANSWER && (entry.properties & camera_link::PROPERTY_NOTIFY) != 0)
             answerHandle = entry.valueHandle;
     }
-    const uint16_t last = event.characteristics.lastHandle;
-    if (event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < serviceEnd) {
-        findCharacteristics(last + 1);
+    const uint16_t next = camera_link::nextCharacteristicsFrom(event, serviceEnd);
+    if (next != 0) {
+        enter(Step::Characteristics);
+        findCharacteristics(next);
         return;
     }
     if (commandHandle == 0 || answerHandle == 0)

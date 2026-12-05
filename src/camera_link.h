@@ -149,6 +149,15 @@ struct Event {
     } read; // also the data of Notified
 };
 
+// Where a characteristic search up to `end` goes on after this answer: from the handle after its last one; 0
+// when it has ended (ATT "attribute not found", another error, or the end reached). The caller gives each
+// answer its own time limit: a camera answering in several parts may take longer than one in all.
+inline uint16_t nextCharacteristicsFrom(const Event &event, uint16_t end)
+{
+    const uint16_t last = event.characteristics.lastHandle;
+    return event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < end ? last + 1 : 0;
+}
+
 // Registers the service and characteristic UUIDs of both dialects with the SoftDevice. Call once
 // after Bluefruit.begin() (which must raise the vendor-UUID count first).
 bool begin();

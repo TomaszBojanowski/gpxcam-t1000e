@@ -327,6 +327,28 @@ void test_older_link_stops_after_three_connections_without_01()
     TEST_ASSERT_FALSE(fake::linkUp());
 }
 
+// Two connections without 01, then one in which the camera takes the card but not its first location, then one
+// more without 01: the camera has taken the card since the first two, so the link goes on.
+void test_older_link_counts_connections_without_01_from_the_last_one_the_camera_took_the_card_in()
+{
+    fake::camera.dialect = fake::Dialect::Older;
+    fake::camera.knowsCard = false;
+    fake::pairCamera(pairing_record::DIALECT_OLDER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("no 01 from the camera in 15 s") == 2; }, 120000));
+    fake::camera.knowsCard = true;
+    fake::camera.silent = {fake::Request::Write, fake::OLDER_LOCATION};
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("location: no answer in time"); }, 120000));
+    TEST_ASSERT_TRUE(fake::logged(OLDER_CONNECTED));
+    fake::camera.knowsCard = false;
+    fake::camera.silent = {};
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("no 01 from the camera in 15 s") == 3; }, 200000));
+    fake::loop(1000);
+    TEST_ASSERT_FALSE(linkStopped());
+}
+
 int refusals()
 {
     return fake::loggedCount("time: refused (GATT 0x0103)");
@@ -399,6 +421,18 @@ void test_link_sends_the_position_and_the_time_of_this_moment()
         TEST_ASSERT_EQUAL_HEX8_ARRAY(expected + 1, sent.data() + 1, sizeof(expected) - 1);
         TEST_ASSERT_UINT8_WITHIN(1, expected[0], sent[0]); // the second may have changed meanwhile
     }
+}
+
+// The S5II sends 02 on its GPS notify about 2 s before it is switched off (docs/PROTOCOL.md): no location then.
+void test_link_sends_no_location_to_a_camera_switching_off()
+{
+    connectLink();
+    fake::loop(6000); // past the shortest gap, long before the period
+    const int before = fake::askedCount("write 0022");
+    fake::notify(fake::GPS_NOTIFY, lumix::SWITCHING_OFF);
+    fake::loop(500);
+    TEST_ASSERT_EQUAL(before, fake::askedCount("write 0022"));
+    TEST_ASSERT_TRUE(fake::logged("link: the camera is switching off"));
 }
 
 void test_link_answers_the_camera_asking_for_a_location()
@@ -613,6 +647,21 @@ void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
 }
 
 // The handles kept from the last connection are not trusted after an error that may mean a wrong one.
+// The first connection finds no writable GPS mode (say its characteristic search ended early): the next one
+// looks the characteristics up again instead of using what the first kept.
+void test_link_looks_the_handles_up_again_after_a_connection_without_a_writable_gps_mode()
+{
+    fake::camera.gpsMode = camera_link::PROPERTY_READ;
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
+    fake::camera.gpsMode = camera_link::PROPERTY_WRITE;
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 30000));
+    TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+}
+
 void test_link_looks_the_handles_up_again_after_an_error()
 {
     connectLink();
@@ -923,11 +972,13 @@ void runLinkTests()
     RUN_TEST(test_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_stops_after_three_connections_without_01);
+    RUN_TEST(test_older_link_counts_connections_without_01_from_the_last_one_the_camera_took_the_card_in);
     RUN_TEST(test_older_link_counts_refusals_only_in_a_row);
     RUN_TEST(test_a_refused_location_is_tried_again_by_the_timing);
     RUN_TEST(test_link_begins_by_itself_only_when_a_camera_is_paired);
     RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
     RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
+    RUN_TEST(test_link_sends_no_location_to_a_camera_switching_off);
     RUN_TEST(test_link_waits_in_standby_and_connects_when_the_camera_is_on_again);
     RUN_TEST(test_link_comes_back_from_the_rare_search);
     RUN_TEST(test_link_searches_normally_after_a_long_connection);
@@ -939,6 +990,7 @@ void runLinkTests()
     RUN_TEST(test_link_is_off_after_a_refusal_until_link_on);
     RUN_TEST(test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off);
     RUN_TEST(test_link_looks_the_handles_up_again_after_an_error);
+    RUN_TEST(test_link_looks_the_handles_up_again_after_a_connection_without_a_writable_gps_mode);
     RUN_TEST(test_link_gives_every_connection_its_quick_retry);
     RUN_TEST(test_link_starts_afresh_after_link_off);
     RUN_TEST(test_link_switches_a_stopped_scan_on_again);

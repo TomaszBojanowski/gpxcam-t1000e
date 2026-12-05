@@ -777,8 +777,24 @@ void test_the_times_are_logged_live_only()
     TEST_ASSERT_TRUE(fake::logged("03 +")); // left
 }
 
+// The shutter's characteristics one in an answer, each 1.8 s after its request (a camera at the edge of its
+// range): the photo is taken and the connection stays.
+void test_shutter_gives_each_answer_of_its_characteristic_search_its_own_time_limit()
+{
+    connect();
+    fake::loop(200);
+    fake::camera.shutterInParts = true;
+    fake::answerMs = 1800;
+    link_control::requestShutter();
+    TEST_ASSERT_TRUE(waitForOutcome(30000) == Outcome::Accepted);
+    TEST_ASSERT_TRUE(linkConnected());
+    TEST_ASSERT_GREATER_THAN(camera_link::REQUEST_TIMEOUT_MS,
+                             fake::askedCount("shutter characteristics") * fake::answerMs);
+}
+
 void runShutterTests()
 {
+    RUN_TEST(test_shutter_gives_each_answer_of_its_characteristic_search_its_own_time_limit);
     RUN_TEST(test_a_photo_in_the_newer_dialect);
     RUN_TEST(test_a_photo_in_the_older_dialect);
     RUN_TEST(test_the_first_double_click_of_a_connection_finds_the_shutter);

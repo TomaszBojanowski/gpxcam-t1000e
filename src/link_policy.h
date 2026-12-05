@@ -89,8 +89,8 @@ Send locationDue(const LocationTiming &timing, bool sentBefore, uint32_t msSince
 // LATE_ANSWERS_TO_SLOW_DOWN late answers in one connection the card goes back to the normal
 // timing until the end of that connection. A connection that ends other than by the camera's
 // own close (HCI 0x13: switched off) cannot go on, so the next one uses the normal timing, to
-// its end. With the old connection parameters such ends (HCI 0x08) came along with the hangs
-// of the camera's Bluetooth after 2-4 h; this keeps a lagging camera from more load.
+// its end: such ends (HCI 0x08) can come with a hang of the camera's Bluetooth (docs/HARDWARE.md),
+// and this keeps a lagging camera from more load.
 constexpr uint32_t LATE_ANSWER_MS = 1000;
 constexpr uint8_t LATE_ANSWERS_TO_SLOW_DOWN = 2;
 
@@ -139,7 +139,7 @@ bool earlyEndMeansUnknownCard(bool timeWritten, uint8_t *earlyEndsInARow);
 
 // The older dialect (link_control): a connection in which the camera did not take the card - it refused a
 // write of the introduction or the time, or sent no 01 in time - counts in *refusalsInARow (link_control
-// sets it to 0 when the camera takes a location), and the EARLY_ENDS_FOR_UNKNOWN_CARD-th in a row stops the
+// sets it to 0 when the camera takes the card), and the EARLY_ENDS_FOR_UNKNOWN_CARD-th in a row stops the
 // card as a refusal does. One alone may be a slow or busy camera.
 bool olderRefusalMeansUnknownCard(uint8_t *refusalsInARow);
 

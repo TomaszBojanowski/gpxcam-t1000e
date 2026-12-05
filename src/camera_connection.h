@@ -55,15 +55,19 @@ bool securityRequest(const camera_link::Event &event);
 // end of a connection that was made is an early one.
 session_end::Reason disconnectedReason(uint16_t hciReason, bool connecting);
 
+// A camera takes the time when the card introduces itself, in pairing after the search or (older dialect)
+// up to 300 s later, while the GPS may have lost its fix indoors. The time of the last fix then counts
+// (gps::utcSinceFix(): millis() on the 32 kHz crystal, a few ms in 10 min) for at most this long.
+constexpr uint32_t TIME_FROM_FIX_MAX_MS = 600000;
+
 // The time of this moment in the zone of 'tz' (tz_store), as the camera takes it (lumix::timeData),
-// into data: from a fresh GPS time, or, unless lastFixMaxMs is FRESH_TIME_ONLY, from the last fix up to
-// that old (gps::utcSinceFix()). False without either.
-constexpr uint32_t FRESH_TIME_ONLY = 0;
+// into data: from a fresh GPS time, or from the last fix up to TIME_FROM_FIX_MAX_MS old. False without
+// either.
 struct TimeSource {
     posix_tz::CameraZone zone;
     bool fromLastFix;
     uint32_t fixAgeMs; // with fromLastFix
 };
-bool timePacket(uint32_t lastFixMaxMs, uint8_t data[lumix::TIME_LENGTH], TimeSource *source);
+bool timePacket(uint8_t data[lumix::TIME_LENGTH], TimeSource *source);
 
 } // namespace camera_connection

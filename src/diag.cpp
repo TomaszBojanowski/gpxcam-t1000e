@@ -13,6 +13,7 @@
 
 #include "battery.h"
 #include "log.h"
+#include "sound.h"
 #ifdef GPXCAM_TEST_COMMANDS
 #include "storage.h"
 #endif
@@ -211,6 +212,62 @@ void breakFileSystemPage()
     delay(100); // lets the log line leave
     NVIC_SystemReset();
 }
+
+namespace {
+
+bool batteryStartArmed = false;
+uint32_t batteryStartArmedMs = 0;
+constexpr uint32_t BATTERY_START_PAUSE_MS = 1000; // between the rounds, for the cell to recover
+
+struct Range {
+    uint32_t lowest = UINT32_MAX;
+    uint32_t highest = 0;
+    void add(uint32_t mv)
+    {
+        lowest = mv < lowest ? mv : lowest;
+        highest = mv > highest ? mv : highest;
+    }
+};
+
+void measureBatteryAtStart()
+{
+    Range quiet;
+    Range playing;
+    for (uint8_t round = 0; round < BATTERY_START_ROUNDS; round++) {
+        watchdog::feed();
+        quiet.add(battery::read().batteryMv);
+        sound::playStart();
+        playing.add(battery::read().batteryMv);
+        sound::playToEnd();
+        delay(BATTERY_START_PAUSE_MS);
+    }
+    logger::line("diag: battery %lu-%lu mV quiet, %lu-%lu mV with the start melody (%u rounds)",
+                 (unsigned long)quiet.lowest, (unsigned long)quiet.highest, (unsigned long)playing.lowest,
+                 (unsigned long)playing.highest, (unsigned)BATTERY_START_ROUNDS);
+}
+
+void pollBatteryStartTest()
+{
+    if (!batteryStartArmed)
+        return;
+    if (!battery::usbPowered()) {
+        batteryStartArmed = false;
+        measureBatteryAtStart();
+    } else if (millis() - batteryStartArmedMs >= BATTERY_START_WAIT_MS) {
+        batteryStartArmed = false;
+        logger::line("diag: TEST cancelled - the cable stayed in");
+    }
+}
+
+} // namespace
+
+void armBatteryStartTest()
+{
+    batteryStartArmed = true;
+    batteryStartArmedMs = millis();
+    logger::line("diag: TEST - unplug the cable within %lu s: %u battery readings with and without the start melody",
+                 (unsigned long)(BATTERY_START_WAIT_MS / 1000), (unsigned)BATTERY_START_ROUNDS);
+}
 #endif
 
 void checkClock(uint32_t delayS)
@@ -227,6 +284,9 @@ void checkClock(uint32_t delayS)
 
 void poll()
 {
+#ifdef GPXCAM_TEST_COMMANDS
+    pollBatteryStartTest();
+#endif
     if (!clockCheckPending || millis() - clockCheckStartMs < clockCheckDelayMs)
         return;
     clockCheckPending = false;

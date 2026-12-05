@@ -30,7 +30,8 @@ namespace {
 // (the S5II often refuses the very first connection after it is switched on).
 constexpr uint32_t QUICK_RETRY_MS = 1000;
 
-// Scan timing of the search modes (link_policy::SearchMode): the same window in each, every interval.
+// Scan timing of the slower search modes (link_policy::SearchMode): this window every interval
+// (Normal: bluetooth.cpp's own).
 constexpr uint16_t SCAN_WINDOW_MS = 100;
 constexpr uint16_t RARE_SCAN_INTERVAL_MS = 2000;
 // Standby: every 1 s, so the camera is found soon after a break between
@@ -401,7 +402,9 @@ void onAccepted()
     if (gpsModeHandle == 0 || locationHandle == 0 ||
         (found.properties[camera_link::GPS_MODE] & camera_link::PROPERTY_WRITE) == 0 ||
         (found.properties[camera_link::LOCATION] & camera_link::PROPERTY_WRITE) == 0) {
-        connectionFailed("no writable GPS mode or location characteristic");
+        const char *why = "no writable GPS mode or location characteristic";
+        newer_session::forgetHandles(why); // the session kept them: a search that ended early would stay
+        connectionFailed(why);
         return;
     }
     logger::line("link: connected to camera %s (MTU %u)", serialText, found.mtu);
@@ -445,12 +448,12 @@ bool handleConnectionEvent(const camera_link::Event &event)
         logger::line("%s", camera_link::SECURITY_REQUEST_LINE);
         return true;
     case camera_link::EventType::Notified:
-        if (event.read.handle == notifyHandle) {
+        if ((event.read.handle == notifyHandle || event.read.handle == olderNotifyHandle) && event.read.length > 0 &&
+            event.read.data[0] == lumix::SWITCHING_OFF) {
+            logger::line("link: the camera is switching off");
+        } else if (event.read.handle == notifyHandle) {
             cameraAsked = true;
             logger::transient("link: the camera asks for a location");
-        } else if (event.read.handle == olderNotifyHandle && event.read.length > 0 &&
-                   event.read.data[0] == lumix::OLDER_SWITCHING_OFF) {
-            logger::line("link: the camera is switching off");
         }
         return true;
     default:
@@ -738,6 +741,7 @@ void olderCardNotTaken(const char *failure)
 void onOlderAccepted()
 {
     quickRetryUsed = false; // the next connection not established may get its quick retry again
+    notTakenInARow = 0;
     locationHandle = older_session::locationHandle();
     notifyHandle = 0; // the older dialect's notifications do not ask for locations
     olderNotifyHandle = older_session::locationNotifyHandle();

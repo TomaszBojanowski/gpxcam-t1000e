@@ -95,6 +95,21 @@ void test_pairing_an_older_camera_takes_the_time_of_the_last_fix_when_the_gps_lo
     TEST_ASSERT_EQUAL(1, fake::loggedCount("older: no fresh GPS time - the time of the fix 120 s ago"));
 }
 
+// The camera put into pairing mode after the search started, indoors, where the GPS lost its fix meanwhile.
+void test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it()
+{
+    fake::gpsFix = true;
+    pairing::start();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: GPS time ok"); }, 5000));
+    fake::gpsFix = false;
+    fake::loop(30000);
+    fake::advertise(lumix::STATE_PAIRING);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 001a"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("camera: no fresh GPS time - the time of the fix 30 s ago"));
+}
+
 void test_pairing_tries_a_link_that_never_came_up_five_times_at_once()
 {
     fake::camera.answer = fake::Answer::NoAnswer;
@@ -162,6 +177,26 @@ void test_pairing_keeps_the_link_off_when_asked_during_the_session()
     TEST_ASSERT_FALSE(fake::scanning);
     fake::loop(600000); // the GPS kept for another try goes off
     TEST_ASSERT_FALSE(fake::gpsOn);
+}
+
+// 'link off' during a pairing that then pairs a camera: the link stays off after it, whether it was on before or
+// not (a pairing that pairs starts it otherwise).
+void test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs()
+{
+    for (const bool linkOnBefore : {true, false}) {
+        fake::reset();
+        fake::pairCamera(pairing_record::DIALECT_NEWER);
+        fake::gpsFix = true;
+        if (linkOnBefore)
+            link_control::start();
+        fake::loop(100);
+        pairing::start();
+        TEST_ASSERT_TRUE(pairing::keepLinkOff());
+        fake::advertise(lumix::STATE_PAIRING);
+        TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+        TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+        TEST_ASSERT_FALSE(link_control::active());
+    }
 }
 
 // 'unpair' while pairing (no camera paired any more): the link cannot start after it, and GPS and
@@ -626,7 +661,8 @@ void test_pairing_takes_the_links_gps_over()
     TEST_ASSERT_FALSE(pairing::keepLinkOff()); // no session
     fake::gpsFix = true;
     pairing::start();
-    TEST_ASSERT_FALSE(pairing::keepLinkOff()); // no link to keep off
+    TEST_ASSERT_TRUE(pairing::keepLinkOff()); // a session that pairs would start the link
+    TEST_ASSERT_FALSE(pairing::keepLinkOff()); // already kept off
     pairing::stop();
     fake::reset();
     fake::pairCamera(pairing_record::DIALECT_NEWER);
@@ -768,11 +804,13 @@ void runPairingTests()
     RUN_TEST(test_pairing_pairs_a_newer_camera_and_starts_the_link);
     RUN_TEST(test_pairing_switches_to_the_older_dialect_and_waits_for_the_wifi_step);
     RUN_TEST(test_pairing_an_older_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it);
+    RUN_TEST(test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it);
     RUN_TEST(test_pairing_tries_a_link_that_never_came_up_five_times_at_once);
     RUN_TEST(test_pairing_pauses_between_three_attempts_then_gives_up);
     RUN_TEST(test_pairing_without_a_camera_keeps_the_gps_for_another_try);
     RUN_TEST(test_pairing_leaves_no_scan_on_after_a_diag_scan_that_ended_meanwhile);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_the_session);
+    RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs);
     RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
     RUN_TEST(test_pairing_starts_the_link_again_when_it_ends);
     RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);

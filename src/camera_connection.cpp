@@ -129,13 +129,13 @@ session_end::Reason disconnectedReason(uint16_t hciReason, bool connecting)
     return connecting ? session_end::Reason::Failed : session_end::Reason::EndedEarly;
 }
 
-bool timePacket(uint32_t lastFixMaxMs, uint8_t data[lumix::TIME_LENGTH], TimeSource *source)
+bool timePacket(uint8_t data[lumix::TIME_LENGTH], TimeSource *source)
 {
     int64_t now = 0;
     source->fromLastFix = false;
     source->fixAgeMs = 0;
     if (!gps::utcNow(&now)) {
-        if (lastFixMaxMs == FRESH_TIME_ONLY || !gps::utcSinceFix(lastFixMaxMs, &now, &source->fixAgeMs))
+        if (!gps::utcSinceFix(TIME_FROM_FIX_MAX_MS, &now, &source->fixAgeMs))
             return false;
         source->fromLastFix = true;
     }

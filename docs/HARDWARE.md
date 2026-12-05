@@ -514,12 +514,14 @@ block of the file system (`LFS_BLOCK_SIZE` in the core's `InternalFileSystem.cpp
   | 4 | format version = 1 |
   | 5 | sound: 0 = loud, 1 = quiet, 2 = off |
   | 6 | location updates: 0 = normal, 1 = frequent ("Location updates") |
-  | 7–11 | 0 (reserved, not checked when read) |
+  | 7 | shutter on the card's button: 1 = on, 0 and any other value off |
+  | 8–11 | 0 (reserved, not checked when read) |
   | 12–15 | CRC-32 (IEEE 802.3, as zlib) of bytes 0–11, little-endian |
 
-  Without the file the sound is loud and nothing is written; a damaged file (also an unknown sound value) means
-  loud and a log entry. A later setting takes a reserved byte with 0 as its default, so an older firmware still
-  reads a newer file (and writes 0 there when it saves). Writing as the time zone file (`src/record_file.cpp`).
+  Without the file the sound is loud, the updates normal and the shutter off, and nothing is written; a damaged file
+  (also an unknown sound value) means the same and a log entry. A later setting takes a reserved byte with 0 as its
+  default, so an older firmware still reads a newer file (and writes 0 there when it saves). Writing as the time zone
+  file (`src/record_file.cpp`).
 
 ### The battery log
 
@@ -528,9 +530,11 @@ block of the file system (`LFS_BLOCK_SIZE` in the core's `InternalFileSystem.cpp
   and programs each 4 KB flash page touched (`flash_cache.c`).
 - The entries in RAM are also written when the cable has been in for 10 s without a break, on `bat log off`, before
   System OFF and before `dfu`. A restart in between loses them (up to 5).
-- Its own directory: its writes do not rewrite `/gpxcam`, which holds the pairing, the time zone and the settings. The
-  file of 1.3 (`/gpxcam/battery.bin`) is moved once; with both files (back to 1.3 and up again) both stay, and
-  `bat log clear` removes both.
+- Its own directory, apart from `/gpxcam` (the pairing, the time zone and the settings). A 4 KB flash page can still
+  hold 128-byte blocks of both (littlefs takes free blocks from the start of the area again at every mount), so a
+  write of the battery log may erase and program the page that also holds some of `/gpxcam`; only the pairing has a
+  copy outside the file system. The file of 1.3 (`/gpxcam/battery.bin`) is moved once; with both files (back to 1.3
+  and up again) both stay, and `bat log clear` removes both.
 - **Battery log** written only after 10 s of USB without a break, and before `dfu` (below). Tested: a short touch of
   the cable wrote nothing, a 9 s plug-in neither, a firm plug-in wrote after about 10 s.
 
@@ -758,7 +762,9 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
 - **The test build** (`pio run -e t1000e_test`, never released) adds the commands of `GPXCAM_TEST_COMMANDS`
   (`src/console_commands.cpp`), which damage stored data or the state on purpose to test the repair:
   `diag storage break yes` and `diag storage break middle yes` ("The file system"), `diag scan stall` ("Scan"),
-  `diag gps stale` and `diag gps fresh` ("Pairing with the camera").
+  `diag gps stale` and `diag gps fresh` ("Pairing with the camera"). Once the cable is out, `diag off yes` lights the
+  LED and powers off as at a low battery (without its battery log entry), and `diag bat start` reads the battery
+  10 times in silence and right after the start melody begins, into the log.
 
 ## Open questions
 

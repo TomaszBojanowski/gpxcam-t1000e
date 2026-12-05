@@ -24,7 +24,7 @@ enum class Result : uint8_t {
     None,             // no session since start, or one runs
     Paired,
     NotSaved,         // the camera accepted the card, but the pairing file could not be written
-    NotPossible,      // BLE or the pairing file is not available
+    NotPossible,      // BLE or the pairing file is not available, or the file system is damaged
     NoGpsFix,         // no GPS time in time
     NoCamera,         // no camera in pairing mode in time, and no LUMIX camera seen at all
     NotInPairingMode, // as NoCamera, but a LUMIX camera was seen in another state
@@ -54,8 +54,8 @@ void prepare();
 // 'status' gps_hold.
 uint32_t gpsHoldSeconds();
 
-// The link stays off after the running session ('link off' or 'unpair' while pairing): it was on
-// before the session, which would start it again. True if that changed anything.
+// The link stays off after the running session ('link off' or 'unpair' while pairing), which would start it
+// again if it was on before or if the session pairs a camera. True if that changed anything.
 bool keepLinkOff();
 
 // Cancels a running session: disconnects and puts GPS and scanning back as they were, or,

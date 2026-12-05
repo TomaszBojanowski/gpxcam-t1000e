@@ -112,9 +112,12 @@ constexpr uint8_t TIME_UUID[UUID_LENGTH] = {0x39, 0xa0, 0x2c, 0x41, 0xc6, 0xe3, 
 // C289B6A4-B9EE-49AB-AB06-7099BB5EDAA8: GPS mode of the camera, write 01 on / 02 off
 constexpr uint8_t GPS_MODE_UUID[UUID_LENGTH] = {0xc2, 0x89, 0xb6, 0xa4, 0xb9, 0xee, 0x49, 0xab,
                                                 0xab, 0x06, 0x70, 0x99, 0xbb, 0x5e, 0xda, 0xa8};
-// 437E6512-321A-4A94-9281-FAB1BFF49A91: notifications (the camera asks for a location)
+// 437E6512-321A-4A94-9281-FAB1BFF49A91: notifications: 01 the camera asks for a location (the S5II sends it
+// once, right after connecting), SWITCHING_OFF before power-off
 constexpr uint8_t GPS_NOTIFY_UUID[UUID_LENGTH] = {0x43, 0x7e, 0x65, 0x12, 0x32, 0x1a, 0x4a, 0x94,
                                                   0x92, 0x81, 0xfa, 0xb1, 0xbf, 0xf4, 0x9a, 0x91};
+// On this notify and on the older dialect's location notify, about 2 s before the camera powers off.
+constexpr uint8_t SWITCHING_OFF = 0x02;
 // 565B4253-8BAC-46AE-8C5D-EC6F94FC8714: location, write 16 bytes
 constexpr uint8_t LOCATION_UUID[UUID_LENGTH] = {0x56, 0x5b, 0x42, 0x53, 0x8b, 0xac, 0x46, 0xae,
                                                 0x8c, 0x5d, 0xec, 0x6f, 0x94, 0xfc, 0x87, 0x14};
@@ -155,9 +158,8 @@ constexpr uint8_t SHUTTER_ANSWER_OK = 0x00;
 // the older dialect is found by reading the characteristics across the whole handle range.
 constexpr size_t OLDER_CHARACTERISTIC_COUNT = 11;
 
-// Values on the older dialect's notify characteristics.
-constexpr uint8_t OLDER_KNOWN = 0x01;         // the camera knows the card
-constexpr uint8_t OLDER_SWITCHING_OFF = 0x02; // on the location notify, about 2 s before power-off
+// On the older dialect's notify characteristics: the camera knows the card (and SWITCHING_OFF).
+constexpr uint8_t OLDER_KNOWN = 0x01;
 
 // 03E23A31-A54C-40FA-A668-DE9ACDC910BB: key, read, 4 bytes
 constexpr uint8_t OLDER_KEY_UUID[UUID_LENGTH] = {0x03, 0xe2, 0x3a, 0x31, 0xa5, 0x4c, 0x40, 0xfa,

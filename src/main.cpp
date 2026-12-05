@@ -1,6 +1,6 @@
 // gpxcam-t1000e – firmware for the SenseCAP T1000-E that sends the position from its GPS to
-// a Panasonic LUMIX S5II over Bluetooth LE: start-up, the main loop, the serial commands
-// and the LED. Copyright (C) 2026 Tomasz Bojanowski. License: GPL-3.0-only (see LICENSE).
+// a Panasonic LUMIX camera (the S5II tested) over Bluetooth LE: start-up, the main loop, the
+// serial commands and the LED. Copyright (C) 2026 Tomasz Bojanowski. License: GPL-3.0-only (see LICENSE).
 #include <Arduino.h>
 // The core always uses Serial (TinyUSB CDC, included by Arduino.h). This include lets
 // PlatformIO's library finder link the Adafruit TinyUSB library; it does not follow
@@ -145,10 +145,9 @@ bool ledLit(uint32_t now) // not ledOn(): the core has one
 // 'p' does not, so it cannot add to the count of low readings.
 enum class BatteryCheck { None, AtStart, Periodic };
 
-void logBattery(BatteryCheck check)
+void logBattery(BatteryCheck check, const battery::Status &status)
 {
-    const battery::Status status = battery::read();
-    // In the history at start only; every 60 s the battery log ('bat log') keeps the record.
+    // In the history at start only; later the battery log ('bat log on') keeps a record every 10 minutes.
     if (check == BatteryCheck::AtStart)
         logger::line("battery: %lu mV, %s", (unsigned long)status.batteryMv, battery::chargerText(status.charger));
     else
@@ -459,7 +458,7 @@ void logCardState()
     link_control::logState();
     watchdog::logState();
     usb_power::logState();
-    logBattery(BatteryCheck::None);
+    logBattery(BatteryCheck::None, battery::read());
     logMemory();
 }
 
@@ -622,6 +621,12 @@ void runCommand(char *line)
     case Id::DiagGpsFresh:
         gps::setStaleForTest(false);
         break;
+    case Id::DiagOffTest:
+        power::armOffTest();
+        break;
+    case Id::DiagBatteryStart:
+        diag::armBatteryStartTest();
+        break;
 #endif
     }
 }
@@ -703,6 +708,8 @@ void setup()
     battery_log::begin(storage::ready());
     sound::setSetting(settings_store::sound());
     const bool soundReady = sound::begin();
+    // Before the melody: at start one low reading powers off (battery_rules.h), not one under the buzzer's draw.
+    const battery::Status batteryAtStart = battery::read();
     sound::playStart(); // right away: after a wake-up it tells the user to let go
 
     Serial.begin(115200); // USB CDC: the baud rate is ignored
@@ -724,7 +731,7 @@ void setup()
     storage::logStart();
     board::logPowerState();
     gps::logState();
-    logBattery(BatteryCheck::AtStart); // a flat battery powers off here, before GPS and radio start
+    logBattery(BatteryCheck::AtStart, batteryAtStart); // a flat battery powers off here, before GPS and radio start
     // After the start logs: the very first start writes flash here.
     if (bleReady && pairing_store::begin())
         pairing_store::logState();
@@ -750,7 +757,7 @@ void loop()
     }
     if (now - lastBattery >= BATTERY_PERIOD_MS) {
         lastBattery = now;
-        logBattery(BatteryCheck::Periodic);
+        logBattery(BatteryCheck::Periodic, battery::read());
     }
 
     readSerial();

@@ -45,6 +45,7 @@ bool gpsWasOn = false;
 bool scanWasOn = false;
 bool otherStateLogged = false; // "not in pairing mode" said once per session
 bool linkWasOn = false;        // the link is paused during a session
+bool linkKeptOff = false;      // 'link off' or 'unpair' during the session: no link after it
 bool paired = false;           // this session paired a camera
 bool olderMode = false;        // this session uses the older dialect ('pair older')
 bool autoDialect = false;      // plain 'pair': pick the dialect from what the camera has
@@ -93,7 +94,7 @@ void finish(bool resumeLink = true)
     newer_session::cancel(); // does nothing when no session runs
     older_session::cancel();
     phase = Phase::Idle;
-    if (resumeLink && (linkWasOn || paired)) {
+    if (resumeLink && !linkKeptOff && (linkWasOn || paired)) {
         link_control::start();
         if (link_control::active())
             return;
@@ -332,6 +333,7 @@ void startSession(bool older)
         return;
     }
     linkWasOn = link_control::active();
+    linkKeptOff = false;
     if (linkWasOn)
         link_control::stop(true); // keeps the GPS on
     // A GPS on only for this pairing goes off after it; so does the link's when the link stays off after it
@@ -392,9 +394,9 @@ uint32_t gpsHoldSeconds()
 
 bool keepLinkOff()
 {
-    if (phase == Phase::Idle || !linkWasOn)
+    if (phase == Phase::Idle || linkKeptOff)
         return false;
-    linkWasOn = false;
+    linkKeptOff = true;
     return true;
 }
 

@@ -156,18 +156,26 @@ bool refuseWithUsb()
 // The only place that enters System OFF. The checks run right before entering. A press
 // after them wakes the chip at once (PS 6.10.2); a cable plugged in within those few
 // microseconds does not (VBUS wakes only when it rises during System OFF, PS 5.3.2), so
-// the cable would have to be plugged in again - the button still works.
-void enterSystemOff()
+// the cable would have to be plugged in again - the button still works. lowBatteryMv: the
+// reading of a low-battery power-off, for its battery log entry once it goes ahead; else 0.
+void enterSystemOff(uint32_t lowBatteryMv = 0)
 {
     if (refuseWithUsb())
         return;
+    board::led(false); // the pin configuration survives System OFF (PS 6.9, as P0.08's): lit, it drains the cell
+    const bool linkWasOn = link_control::active();
     pairing::stop(false);        // closes a camera connection, does not resume the link
     link_control::stop(false);   // closes a camera connection, GPS off
     bluetooth::scanOff();        // the radio must be idle
     gps::off();           // a running GPS would draw milliamps in System OFF
-    battery_log::save();  // its entries in RAM; with the radio idle the flash write is quick
-    if (!armWakeUp())
+    if (!armWakeUp()) {
+        if (linkWasOn)
+            link_control::start(); // the card stays on: back to the camera, with the GPS and the scan
         return;
+    }
+    if (lowBatteryMv != 0)
+        battery_log::addPowerOffEntry(lowBatteryMv);
+    battery_log::save(); // its entries in RAM; with the radio idle the flash write is quick
 
     // Nothing else runs at this point: the sound has ended (PWM stopped), SAADC and SPI
     // are idle, so no EasyDMA transfer is in progress (PS 5.3.3). The radio is idle too:
@@ -179,6 +187,25 @@ void enterSystemOff()
     delay(SYSTEM_OFF_GRACE_MS);
     NVIC_SystemReset();
 }
+
+#ifdef GPXCAM_TEST_COMMANDS
+bool offTestArmed = false;
+uint32_t offTestStart = 0;
+
+void pollOffTest()
+{
+    if (!offTestArmed)
+        return;
+    if (!battery::usbPowered()) {
+        offTestArmed = false;
+        board::led(true); // as the LED pattern may have left it when the battery check powers off
+        enterSystemOff();
+    } else if (millis() - offTestStart >= power::OFF_TEST_WAIT_MS) {
+        offTestArmed = false;
+        logger::line("power: TEST cancelled - the cable stayed in");
+    }
+}
+#endif
 
 } // namespace
 
@@ -213,10 +240,9 @@ void checkBattery(uint32_t millivolts, bool usb, bool atStart)
         return;
     logger::line("power: battery %lu mV, below %lu mV - powering off to protect it", (unsigned long)millivolts,
                  (unsigned long)battery_rules::LOW_MV);
-    battery_log::addPowerOffEntry(millivolts);
     sound::playRefuse(sound::Kind::Event);
     sound::playToEnd();
-    enterSystemOff(); // refuses with USB, then the card simply goes on
+    enterSystemOff(millivolts); // refuses with USB, then the card simply goes on
 }
 
 void startCountdown()
@@ -243,6 +269,9 @@ bool countdownActive()
 
 void poll()
 {
+#ifdef GPXCAM_TEST_COMMANDS
+    pollOffTest();
+#endif
     if (!countdown)
         return;
     const uint32_t elapsed = millis() - countdownStart;
@@ -276,9 +305,18 @@ void powerOff()
         return;
     }
     sound::playToEnd();
-    board::led(false);
     enterSystemOff();
     sound::playRefuse(sound::Kind::HoldAnswer); // reached only when enterSystemOff() refused
 }
+
+#ifdef GPXCAM_TEST_COMMANDS
+void armOffTest()
+{
+    offTestArmed = true;
+    offTestStart = millis();
+    logger::line("power: TEST - unplug the cable within %lu s: the LED lights, the card powers off as at a low battery",
+                 (unsigned long)(OFF_TEST_WAIT_MS / 1000));
+}
+#endif
 
 } // namespace power

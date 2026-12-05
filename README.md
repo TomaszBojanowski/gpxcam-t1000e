@@ -13,14 +13,15 @@ Photos, the camera list and getting started: [gpxcam.bojanowski.me](https://gpxc
 
 <img align="right" width="160" src="docs/images/t1000e-s5ii.jpg" alt="SenseCAP T1000-E next to a LUMIX S5II">
 
+**For** LUMIX owners who want the position in every photo without a phone app running all day.
+
 **You need**
 - a Seeed SenseCAP Card Tracker T1000-E (the one sold for Meshtastic);
-- a LUMIX S5II – the only camera tested so far; the others are under [Cameras](#cameras);
+- a LUMIX camera: the S5II is tested, the S5 works for one user; the others are under [Cameras](#cameras);
 - for pairing and settings, a computer with Chrome or Edge, or the desktop app.
 
 **Start here:** [install the firmware](#install-the-release-windows-macos-linux) ·
-[the card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) · [the desktop app](app/README.md#install) ·
-[pairing](#pairing-once)
+[pair the card](#pairing-once) · [use it](#normal-use)
 
 <br clear="right">
 
@@ -40,8 +41,7 @@ affiliated with either.*
   sends anything over the internet.
 - Meshtastic can go back on the card at any time.
 
-Pairing, everyday use with the camera and power saving all work and are tested with a LUMIX S5II. What
-changed in each version is on the [Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases) page.
+What changed in each version: [Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases).
 
 ## Cameras
 
@@ -56,38 +56,33 @@ Which LUMIX cameras work, and how each one pairs:
 | Other cameras of the LUMIX Sync generation: S1, S1R, S1H, GH5, GH5 II, GH5S, GH6, G9, G97, G100, BS1H, BGH1 | *Pair* in the desktop app, with a one-time step over the camera's Wi-Fi | not confirmed |
 
 > [!WARNING]
-> **Older cameras (LUMIX Sync generation): experimental.** The card speaks their older Bluetooth protocol; so far
-> one LUMIX S5 has paired with it (gpxcam 1.7.0-beta.1), the other cameras of that generation are not confirmed.
-> If you own one and can spend an hour testing, please say so in
-> [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2).
-> How to pair them: [app/README.md](app/README.md#pairing-an-older-camera).
+> **Older cameras (LUMIX Sync generation) are experimental.** Own one and can spare an hour to test it? Say so in
+> [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2). How to pair them:
+> [app/README.md](app/README.md#pairing-an-older-camera).
 
 ## Install the release (Windows, macOS, Linux)
 
 No tools needed: the card takes the firmware as a file copied to a USB drive.
 
-1. Before you start: gpxcam replaces Meshtastic. If you may want to go back later, note your
-   Meshtastic settings (channels and keys) first.
-2. Download `gpxcam-t1000e-<version>.uf2` from the
-   [Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases) page.
-3. Put the card into flashing mode: hold its button and plug the USB cable in twice quickly. The
-   LED lights green and a USB drive named **T1000-E** appears.
+1. gpxcam replaces Meshtastic. If you may want to go back later, note your Meshtastic settings (channels and
+   keys) first.
+2. Download `gpxcam-t1000e-<version>.uf2` from
+   [Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases).
+3. Put the card into flashing mode: hold its button and plug the USB cable in twice quickly. The LED lights
+   green and a USB drive named **T1000-E** appears.
 4. Open `INFO_UF2.TXT` on that drive. It must show `Board-ID: nRF52840-T1000-E-v1` and
    `SoftDevice: S140 7.3.0`. If it shows something else, stop: this firmware is not for that card.
-5. Copy the `.uf2` file onto the drive. The card restarts with gpxcam and the drive disappears.
-   There is no need to eject the drive. Your computer may warn that the drive was not ejected
-   properly, or even report a copy error at the end – this is normal, the card restarts as soon as
-   it has the whole file.
-6. Pair the card with the camera, see [Pairing](#pairing-once).
+5. Copy the `.uf2` file onto the drive. The card restarts with gpxcam and the drive disappears. Your computer
+   may say the drive was not ejected, or report a copy error at the end: this is normal.
+6. [Pair the card](#pairing-once).
 
 The file holds only the application: the bootloader and the SoftDevice stay as they are.
 
 ## The card page
 
-[The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) talks to the card over USB from
-Chrome or Edge on Windows, macOS or Linux (Firefox, Safari and phones cannot talk to the card; on a
-computer without Chrome or Edge use [the desktop app](#the-desktop-app)). It shows the card's state, pairs
-it with the camera step by step and changes its settings; all it does and sends:
+[The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) shows the card's state, pairs it with the
+camera step by step and changes its settings. It talks to the card over USB from Chrome or Edge on Windows,
+macOS or Linux; Firefox, Safari and phones cannot. What it does and sends:
 [docs/GUIDE.md](docs/GUIDE.md#the-card-page-in-detail).
 
 1. Plug the card into the computer with a USB cable. Close serial monitors that use it.
@@ -96,148 +91,88 @@ it with the camera step by step and changes its settings; all it does and sends:
 
 ## The desktop app
 
-gpxcam card is the card page as an app for Linux, macOS and Windows, for computers without Chrome or
-Edge. It does the same as the page and, like it, sends nothing over the internet.
-[app/README.md](app/README.md#install) says how to install it, how to open it the first time and
-which gpxcam versions it works with. The app can also pair *older* LUMIX cameras (the LUMIX Sync
-generation), which need one extra step over the camera's own Wi-Fi; see
-[app/README.md](app/README.md#pairing-an-older-camera).
+gpxcam card is the card page as an app for Linux, macOS and Windows, for computers without Chrome or Edge.
+Like the page, it sends nothing over the internet. It also pairs older LUMIX cameras, which need one step over
+the camera's own Wi-Fi. How to install it, and what it looks like: [app/README.md](app/README.md#install).
 
-![The app's card section: connected to the card, with tiles for the camera (Connected), the GPS (Fix, 11 satellites), the battery (Charged, 100 %) and the time zone (Europe/Warsaw, clock on)](docs/images/app-state.png)
+## Pairing (once)
 
-![Pairing, the user's turn: "Start Bluetooth pairing on the camera now", the camera menu path, a countdown at 1:42 with its bar, "left to find the camera", and below it "A camera is nearby, but not in pairing mode yet." with Cancel](docs/images/app-pair-camera.png)
+1. Put the card where the GPS can get a fix (outdoors or near a window): the camera needs the time from the
+   GPS.
+2. If the camera lists "T1000-E" from an earlier pairing, delete every such entry there first: the camera does
+   not pair a card it already knows.
+3. Start pairing on the card: click **Pair** on [the card page](#the-card-page). It shows each stage and, if
+   pairing fails, why. Or on the card: a short click, and within 0.5 s press again and hold for 3 s (two short
+   high beeps). Do not start pairing on the camera yet.
+4. The card waits up to 120 s for GPS time, then looks for the camera for up to 120 s. **Only now** start
+   pairing in the camera's Bluetooth menu: some cameras stay in pairing mode only about 30 seconds. The card
+   page says when (*Start Bluetooth pairing on the camera now*) and counts the 2 minutes down.
+5. On success the camera shows "Pairing completed" and lists "T1000-E", and the card plays a rising melody. If
+   it gives up, the card plays two clicks. Its GPS then stays on for 10 minutes, so that another try starts at
+   once.
 
-*The app's state after Connect, and the moment to start pairing on the camera. More in
-[app/README.md](app/README.md#what-it-looks-like); made with `tools/screenshots.mjs` and a simulated card.*
+A short press cancels pairing. The card pairs with one camera at a time: a new pairing replaces the old one.
+An older camera (LUMIX Sync generation) pairs from [the desktop app](#the-desktop-app).
+
+## Normal use
+
+- **On:** hold the button for about 1 s (start melody), or plug in the USB cable. **Off:** hold it for 3 s
+  (power-off melody); with the cable plugged in, the card stays on (two clicks). Below 3.40 V the card switches
+  itself off to protect the battery.
+- Keep the card near the camera. It connects only when its GPS has a fix: the camera needs the exact time. The
+  first fix after switching on takes about 1–3 minutes outdoors or near a window.
+- When the camera is on, the card connects by itself (two rising beeps), sets the camera's clock, and the
+  camera shows its Bluetooth and GPS icons. The card sends the position at once and then, with **Normal**
+  location updates, every 25 s – earlier when it moves more than 20 m; with **Frequent** every 5 s – earlier
+  when it moves more than 5 m, at most every 2 s.
+- When the camera is switched off, the card notices it (two falling beeps) and waits; after a while it saves
+  power. It never wakes a camera that is switched off.
+
+## Set the time zone
+
+The card sets the camera's clock at every connection: the time from the GPS and the time zone, Europe/Warsaw
+until you set one. A new time zone reaches the camera at the next connection: **switch the camera off and on**
+after changing it.
+
+- On [the card page](#the-card-page): under **The camera's clock**, find the zone by country, city or name (the
+  computer's own is selected) and click **Save**.
+- In a [serial terminal](#with-a-serial-terminal): for example `tz Europe/Warsaw`; all the time zone commands
+  are in [docs/GUIDE.md](docs/GUIDE.md#the-time-zone-in-detail).
+
+<a id="leave-the-cameras-clock-alone-130"></a>
+The card can also leave the camera's clock alone and send only the position:
+[docs/GUIDE.md](docs/GUIDE.md#leave-the-cameras-clock-alone).
+
+### With a serial terminal
+
+Any terminal at **115200 baud** (never 1200: that rate restarts the card into its bootloader):
+- Windows: the Serial Monitor of the Arduino IDE (any line ending except "No line ending"), or PuTTY
+  (connection type Serial, the card's COM port from the Device Manager, speed 115200);
+- macOS: `screen /dev/cu.usbmodem* 115200` (leave it with Ctrl+A, then K and Y);
+- Linux: `screen /dev/ttyACM0 115200`, or `pio device monitor` in this repository.
+
+The card does not show what you type: type the command and press Enter. All the commands:
+[docs/GUIDE.md](docs/GUIDE.md#serial-console-service).
 
 ## User guide
 
-The short way: switch the card on, pair it once, keep it near the camera. The details – sounds and LED, the
-clock setting, a damaged file system, the serial console – are in [docs/GUIDE.md](docs/GUIDE.md).
-
-### Switching on and off
-
-- **On:** hold the button for about 1 s (start melody), or plug in the USB cable. A shorter press
-  sends the card back to sleep (the LED may blink once – that is the bootloader).
-- **Off:** hold the button for 3 s (power-off melody). With the USB cable plugged in the card
-  stays on: two clicks.
-- Below 3.40 V the card switches itself off to protect the battery (two clicks). With the cable
-  it always starts and charges.
-
-### Pairing (once)
-
-1. Put the card where the GPS can get a fix (outdoors or near a window): the camera needs the
-   time from the GPS.
-2. If the camera lists "T1000-E" from an earlier pairing, delete it there first, every such entry
-   (the camera may keep one for each kind of pairing): it does not pair a card it already knows.
-3. Start pairing on the card: click **Pair** on [the card page](#the-card-page), which shows each
-   stage and, if pairing fails, why. Or on the card: a short click, and within 0.5 s press again
-   and hold for 3 s – two short high beeps. Do not start pairing on the camera yet.
-4. The card waits up to 120 s for GPS time, then looks for the camera for up to 120 s. **Only
-   now** start pairing in the camera's Bluetooth menu (the screen that waits for a new device):
-   some cameras stay in pairing mode only about 30 seconds, so the card must already be looking.
-   The card page says when, *Start Bluetooth pairing on the camera now*, and counts the 2 minutes
-   down. On success the camera shows "Pairing completed" and lists "T1000-E"; the card plays a
-   rising melody. If it gives up: two clicks. The card then keeps its GPS on for 10 minutes, so that
-   another try starts looking for the camera at once.
-
-A short press cancels pairing. The card only connects to a camera that is in pairing mode, and
-it pairs with one camera at a time: a new pairing replaces the old one.
-
-An older camera (of the LUMIX Sync generation) needs one more step over its
-Wi-Fi at the first pairing: pair it from [the desktop app](#the-desktop-app), which does that step,
-see [app/README.md](app/README.md#pairing-an-older-camera).
-
-### Normal use
-
-Switch the card on and keep it near the camera. The card connects to the camera only when its GPS
-has a position fix: the camera needs the exact time from it. After you switch the card on, the
-first fix takes about 1–3 minutes outdoors or near a window; deep indoors it may not come at all.
-
-When the camera is on, the card connects by itself (two rising beeps), sets the camera's clock
-(see [Set the time zone](#set-the-time-zone); this can be switched off) and the camera shows its
-Bluetooth and GPS icons.
-The card sends the position at once and then, with **Normal** location updates, every 25 s –
-earlier when it moves more than 20 m; with **Frequent** every 5 s – earlier when it moves
-more than 5 m, at most every 2 s. If the GPS loses its fix later, the connection stays, but no
-position is sent until the fix is back.
-
-When the camera is switched off, the card notices it (two falling beeps) and waits; after a while it saves
-power. It never wakes a camera that is switched off. How long it waits, and how to charge the card:
-[docs/GUIDE.md](docs/GUIDE.md#normal-use).
-
-### The shutter on the card's button
-
-Off by default and **experimental** (gpxcam 1.8.0 or newer): switch it on under **Shutter on the card's button** on
-the card page, or send `shutter on`, and a double click of the button takes a photo while the camera is connected.
-How it works and what its sounds and flashes mean: [docs/GUIDE.md](docs/GUIDE.md#the-shutter-on-the-cards-button).
-
-### Set the time zone
-
-The card sets the camera's clock every time it connects: the time from the GPS and the time zone.
-Without a setting the time zone is Europe/Warsaw (Central European Time).
-
-A new time zone reaches the camera at the next connection: **switch the camera off and on** after
-changing it.
-
-#### With the card page
-
-1. Connect the card on [the card page](#the-card-page).
-2. Under **The camera's clock**, find the time zone by country, city or zone name (the computer's
-   own is selected already) and click **Save**.
-3. Switch the camera off and on.
-
-#### With a serial terminal
-
-Any terminal at **115200 baud** (never 1200: that rate restarts the card into its bootloader):
-- Windows: the Serial Monitor of the Arduino IDE (any line ending except "No line ending"), or
-  PuTTY (connection type Serial, the COM port of the card from the Device Manager, speed 115200);
-- macOS: `screen /dev/cu.usbmodem* 115200` (leave it with Ctrl+A, then K and Y);
-- Linux: `pio device monitor` in this repository, or `screen /dev/ttyACM0 115200`.
-
-The card does not show what you type: type the command and press Enter.
-The time zone commands: [docs/GUIDE.md](docs/GUIDE.md#the-time-zone-in-detail).
-
-<a id="leave-the-cameras-clock-alone-130"></a>
-#### Leave the camera's clock alone
-
-The card can leave the camera's time and time zone alone and send only the position: switch off **The card
-sets the camera's clock and time zone** on the card page, or send `clock off`. What changes then:
-[docs/GUIDE.md](docs/GUIDE.md#leave-the-cameras-clock-alone).
-
-### Sounds and LED
-
-The card answers with sounds and its green LED; what each one means is in
-[docs/GUIDE.md](docs/GUIDE.md#sounds-and-led). Choose **Loud**, **Quiet** or **Off** under **Sound** on the card
-page.
-
-### If the card forgot its settings
-
-If the card cannot read its stored settings, it works with the defaults, stays paired from the copy of its
-pairing and says so on the card page. How to repair it:
-[docs/GUIDE.md](docs/GUIDE.md#if-the-card-forgot-its-settings).
-
-## Known limitations
-
-- The camera gets a new time zone only when the card connects to it: after changing the time zone,
-  switch the camera off and on (see [Set the time zone](#set-the-time-zone)).
-- The battery percent, summer time in a few zones, later changes of time zone rules and going back to an
-  older firmware: [docs/GUIDE.md](docs/GUIDE.md#known-limitations).
+More in [docs/GUIDE.md](docs/GUIDE.md):
+- [the shutter on the card's button](docs/GUIDE.md#the-shutter-on-the-cards-button) (experimental, off by
+  default);
+- [sounds and LED](docs/GUIDE.md#sounds-and-led), and how loud the card is;
+- <a id="if-the-card-forgot-its-settings"></a>[if the card forgot its settings](docs/GUIDE.md#if-the-card-forgot-its-settings):
+  it works with the defaults, stays paired and says so on the card page;
+- [known limitations](docs/GUIDE.md#known-limitations);
+- [the serial console](docs/GUIDE.md#serial-console-service).
 
 ## Back to Meshtastic
 
 1. Put the card into flashing mode: hold its button and plug the USB cable in twice quickly.
-2. Install Meshtastic with the [Meshtastic Web Flasher](https://flasher.meshtastic.org) (device:
-   Seeed SenseCAP T1000-E), or copy a Meshtastic `.uf2` file for the T1000-E onto the T1000-E drive.
+2. Install Meshtastic with the [Meshtastic Web Flasher](https://flasher.meshtastic.org) (device: Seeed SenseCAP
+   T1000-E), or copy a Meshtastic `.uf2` file for the T1000-E onto the T1000-E drive.
 
-gpxcam never changes the bootloader or the SoftDevice, so Meshtastic installs as on a new card.
-Its settings, and coming back to gpxcam later: [docs/GUIDE.md](docs/GUIDE.md#back-to-meshtastic-and-back).
-
-## Serial console (service)
-
-`pio device monitor`, or any terminal at 115200 baud (see [With a serial terminal](#with-a-serial-terminal)).
-The commands: [docs/GUIDE.md](docs/GUIDE.md#serial-console-service). The log shows the camera's serial number
-and Bluetooth address and the card's id – do not publish it.
+gpxcam never changes the bootloader or the SoftDevice, so Meshtastic installs as on a new card. Its settings,
+and coming back to gpxcam later: [docs/GUIDE.md](docs/GUIDE.md#back-to-meshtastic-and-back).
 
 ## Support
 
@@ -245,22 +180,17 @@ and Bluetooth address and the card's id – do not publish it.
   which gpxcam version (`v`, or the card page) and what you did.
 - An older camera (LUMIX Sync generation): [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2).
 - Logs: *Copy log* and *Scan for cameras* under **Diagnostics** on the card page hide the camera's serial
-  number, the Bluetooth addresses and the card's identity. Do not paste `p` or the log from a serial
-  terminal without hiding them.
+  number, the Bluetooth addresses and the card's identity. Do not paste `p` or the log from a serial terminal
+  without hiding them.
 
 ## Documentation
 
-- [docs/GUIDE.md](docs/GUIDE.md) – the rest of the user guide: the card page in detail, normal use, the time
-  zone, the clock setting, sounds and LED, a damaged file system, Meshtastic, the serial console.
+- [docs/GUIDE.md](docs/GUIDE.md) – the user guide in detail.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) – building from source, flashing safety and the tests on the PC.
-- [docs/HARDWARE.md](docs/HARDWARE.md) – the card and how the firmware uses it, by topic: pins, flash
-  and DFU, power and battery, GPS, Bluetooth, storage, reliability, pairing and the link, with the
-  measurements behind them and the differences from Meshtastic.
-- [docs/PROTOCOL.md](docs/PROTOCOL.md) – the Bluetooth LE protocol of LUMIX cameras, the
-  connection parameters the S5II works with, how the camera takes the time zone, and test vectors.
-- [The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) – the card's state, pairing,
-  the camera's clock and time zone, sound, location updates and Diagnostics, from Chrome or Edge
-  (source: `docs/index.html` and the files next to it).
+- [docs/HARDWARE.md](docs/HARDWARE.md) – the card and how the firmware uses it, with the measurements behind it
+  and the differences from Meshtastic.
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) – the Bluetooth LE protocol of LUMIX cameras, how the camera takes the
+  time zone, and test vectors.
 - [app/README.md](app/README.md) – the desktop app: install, pairing an older camera, versions.
 
 ## Sources

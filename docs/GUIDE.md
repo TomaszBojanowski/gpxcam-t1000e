@@ -75,9 +75,10 @@ connection (switch the camera off and on).
 
 Without writing the time, the card cannot see at once that the camera has forgotten it (removed
 from the camera's list of devices): the camera refuses the time only from a card it does not know.
-So with the clock off the card stops working with the camera when the camera refuses any step of
-the introduction, or ends three connections in a row before it takes a position. The card page
-then says that the camera refused the card: pair them again.
+So with the clock off the card stops working with the camera when the camera refuses a step of the
+introduction (an older camera: in three connections in a row), or ends three connections in a row
+before it takes a position. The card page then says that the camera refused the card: pair them
+again.
 
 ## The shutter on the card's button
 
@@ -118,7 +119,7 @@ keeps the setting through restarts and firmware updates.
 
 | LED (green) | Meaning |
 |---|---|
-| a short flash every second | on, not working with a camera (no camera paired, or `link off`) |
+| a short flash every second | on, not working with a camera (no camera paired, `link off`, or pairing) |
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |
@@ -181,7 +182,7 @@ pio device monitor
 | Command | What it does |
 |---|---|
 | `v` | version (with the git commit) and the reason of the last reset |
-| `p` | state: file system, radio, GPS, Bluetooth (transmit power), pairing (card id, camera, the copy's two pages), time zone, sound, location updates, link, watchdog, USB, battery |
+| `p` | state: file system, radio, GPS, Bluetooth (transmit power), pairing (card id, camera, the copy's two pages), time zone, sound, location updates, shutter, link, watchdog, USB, battery, memory |
 | `status` | the same in short `key=value` lines without the card id and the camera, for the card page |
 | `log` | the last 256 lines of the log, also from times without USB |
 | `off` | power off after a 15 s countdown (refused with USB; a short press cancels) |

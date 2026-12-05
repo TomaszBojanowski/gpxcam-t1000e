@@ -1,4 +1,4 @@
-// User button (P0.06): debounced short press, long press and click + hold.
+// User button (P0.06): debounced short press, long press, double click and click + hold.
 #pragma once
 
 #include <stdint.h>
