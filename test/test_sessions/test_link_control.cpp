@@ -423,14 +423,18 @@ void test_link_sends_the_position_and_the_time_of_this_moment()
     }
 }
 
-// The S5II sends 02 on its GPS notify about 2 s before it is switched off (docs/PROTOCOL.md): no location then.
+// The S5II sends 02 on its GPS notify about 2 s before it is switched off (docs/PROTOCOL.md): no location after it,
+// also when the next one falls due. As on the S5II with Frequent updates: the 02 4.4 s after a location, the end 2.2 s
+// later.
 void test_link_sends_no_location_to_a_camera_switching_off()
 {
+    fake::updates = link_policy::Updates::Frequent;
     connectLink();
-    fake::loop(6000); // past the shortest gap, long before the period
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("write 0022") > 1; }, 10000));
+    fake::loop(4400);
     const int before = fake::askedCount("write 0022");
     fake::notify(fake::GPS_NOTIFY, lumix::SWITCHING_OFF);
-    fake::loop(500);
+    fake::loop(2200);
     TEST_ASSERT_EQUAL(before, fake::askedCount("write 0022"));
     TEST_ASSERT_TRUE(fake::logged("link: the camera is switching off"));
 }

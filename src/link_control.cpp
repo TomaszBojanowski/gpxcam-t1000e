@@ -70,6 +70,7 @@ bool cameraAsked = false;
 bool writePending = false;
 uint32_t writeStartMs = 0;
 bool lastRefused = false; // the camera refused the last location: the next one waits for the period
+bool cameraSwitchingOff = false; // its 02: no more locations in this connection
 int32_t pendingLatitudeE7 = 0;
 int32_t pendingLongitudeE7 = 0;
 link_policy::Send pendingReason = link_policy::Send::No;
@@ -337,6 +338,7 @@ void enterConnected()
     cameraAsked = false;
     writePending = false;
     lastRefused = false;
+    cameraSwitchingOff = false;
     noFixLogged = false;
     enter(Phase::Connected);
 }
@@ -450,6 +452,7 @@ bool handleConnectionEvent(const camera_link::Event &event)
     case camera_link::EventType::Notified:
         if ((event.read.handle == notifyHandle || event.read.handle == olderNotifyHandle) && event.read.length > 0 &&
             event.read.data[0] == lumix::SWITCHING_OFF) {
+            cameraSwitchingOff = true;
             logger::line("link: the camera is switching off");
         } else if (event.read.handle == notifyHandle) {
             cameraAsked = true;
@@ -499,10 +502,11 @@ void onLocationWritten(const camera_link::Event &event)
 }
 
 // Sends a location when one is due and there is a fix. The time is this moment. After a refused one nothing is due
-// before the period is over, as nothing has been sent that the timing could count from.
+// before the period is over, as nothing has been sent that the timing could count from; after the camera's 02
+// (switching off) nothing is due any more.
 void sendLocationIfDue(uint32_t now)
 {
-    if (lastRefused && now - writeStartMs < timing().periodMs)
+    if (cameraSwitchingOff || (lastRefused && now - writeStartMs < timing().periodMs))
         return;
     int32_t latitudeE7 = 0;
     int32_t longitudeE7 = 0;
