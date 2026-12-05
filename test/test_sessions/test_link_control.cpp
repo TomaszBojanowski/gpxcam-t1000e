@@ -425,6 +425,18 @@ void test_link_sends_the_position_and_the_time_of_this_moment()
 
 // The S5II sends 02 on its GPS notify about 2 s before it is switched off (docs/PROTOCOL.md): no location after it,
 // also when the next one falls due. As on the S5II with Frequent updates: the 02 4.4 s after a location, the end 2.2 s
+// A camera that takes the card but refuses every location: the link stays connected, so the first refusal of the
+// connection goes into the history ('log', Copy log); the others only to the console.
+void test_link_keeps_the_first_refused_location_of_a_connection()
+{
+    fake::camera.refuse = {fake::Request::Write, fake::LOCATION};
+    connectLink();
+    fake::loop(120000);
+    TEST_ASSERT_TRUE(linkConnected());
+    TEST_ASSERT_TRUE(fake::kept("link: location refused (GATT 0x0103)"));
+    TEST_ASSERT_TRUE(fake::loggedCount("link: location refused") > 1);
+}
+
 // later.
 void test_link_sends_no_location_to_a_camera_switching_off()
 {
@@ -983,6 +995,7 @@ void runLinkTests()
     RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
     RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
     RUN_TEST(test_link_sends_no_location_to_a_camera_switching_off);
+    RUN_TEST(test_link_keeps_the_first_refused_location_of_a_connection);
     RUN_TEST(test_link_waits_in_standby_and_connects_when_the_camera_is_on_again);
     RUN_TEST(test_link_comes_back_from_the_rare_search);
     RUN_TEST(test_link_searches_normally_after_a_long_connection);

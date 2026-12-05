@@ -71,6 +71,7 @@ bool writePending = false;
 uint32_t writeStartMs = 0;
 bool lastRefused = false; // the camera refused the last location: the next one waits for the period
 bool cameraSwitchingOff = false; // its 02: no more locations in this connection
+bool refusalKept = false;        // the first refused location of this connection is in the history
 int32_t pendingLatitudeE7 = 0;
 int32_t pendingLongitudeE7 = 0;
 link_policy::Send pendingReason = link_policy::Send::No;
@@ -339,6 +340,7 @@ void enterConnected()
     writePending = false;
     lastRefused = false;
     cameraSwitchingOff = false;
+    refusalKept = false;
     noFixLogged = false;
     enter(Phase::Connected);
 }
@@ -479,7 +481,15 @@ void onLocationWritten(const camera_link::Event &event)
     lastRefused = event.status != BLE_GATT_STATUS_SUCCESS;
     if (lastRefused) {
         failedCount++;
-        logger::transient("link: location refused (GATT 0x%04x), answer %lu ms", event.status, (unsigned long)answerMs);
+        // The first of a connection in the history: a camera that refuses them all looks connected otherwise.
+        char text[logger::LINE_MAX];
+        snprintf(text, sizeof(text), "link: location refused (GATT 0x%04x), answer %lu ms", event.status,
+                 (unsigned long)answerMs);
+        if (refusalKept)
+            logger::transient("%s", text);
+        else
+            logger::line("%s", text);
+        refusalKept = true;
         if (!olderLink)
             newer_session::forgetHandles("location refused");
         return;
