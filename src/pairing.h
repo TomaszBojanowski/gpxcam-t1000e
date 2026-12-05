@@ -47,7 +47,8 @@ void startOlder();
 
 // 'pair prepare': the GPS on for 10 min (until a session starts), so that a session started
 // meanwhile skips the wait for GPS time; the card page sends it on connecting to an unpaired
-// card. Refused while a session runs, and not needed while the link runs (it has the GPS).
+// card. Refused while a session runs, and when 'pair' would be refused; not needed while the link
+// runs (it has the GPS).
 void prepare();
 
 // Seconds left of the GPS kept on for a pairing ('pair prepare', another try), 0 without:

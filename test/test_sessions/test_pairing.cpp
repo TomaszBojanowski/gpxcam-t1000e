@@ -624,6 +624,21 @@ void test_pairing_cancelled_keeps_the_gps_only_for_another_try()
 
 // 'pair prepare' switches the GPS on for ten minutes; a session takes the hold over, and a GPS that was on for
 // something else stays on after it.
+// 'pair prepare' (the card page sends it on connecting to an unpaired card) when 'pair' would be refused: no GPS
+// kept on for it.
+void test_pairing_is_not_prepared_when_it_is_not_possible()
+{
+    for (int cause = 0; cause < 3; cause++) {
+        fake::reset();
+        fake::bluetoothReady = cause != 0;
+        fake::storeReady = cause != 1;
+        fake::storeWritable = cause != 2;
+        pairing::prepare();
+        TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+        TEST_ASSERT_FALSE(fake::gpsOn);
+    }
+}
+
 void test_pairing_prepared_takes_over_the_gps()
 {
     pairing::prepare();
@@ -841,6 +856,7 @@ void runPairingTests()
     RUN_TEST(test_pairing_that_cannot_be_saved_or_started_says_so);
     RUN_TEST(test_pairing_cancelled_keeps_the_gps_only_for_another_try);
     RUN_TEST(test_pairing_prepared_takes_over_the_gps);
+    RUN_TEST(test_pairing_is_not_prepared_when_it_is_not_possible);
     RUN_TEST(test_pairing_puts_the_scan_back);
     RUN_TEST(test_pairing_takes_the_links_gps_over);
     RUN_TEST(test_pairing_goes_on_when_the_switch_of_dialect_finds_the_connection_open);
