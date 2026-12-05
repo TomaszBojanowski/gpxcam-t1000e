@@ -24,7 +24,7 @@ enum class Result : uint8_t {
     None,             // no session since start, or one runs
     Paired,
     NotSaved,         // the camera accepted the card, but the pairing file could not be written
-    NotPossible,      // BLE or the pairing file is not available
+    NotPossible,      // BLE or the pairing file is not available, or the file system is damaged
     NoGpsFix,         // no GPS time in time
     NoCamera,         // no camera in pairing mode in time, and no LUMIX camera seen at all
     NotInPairingMode, // as NoCamera, but a LUMIX camera was seen in another state

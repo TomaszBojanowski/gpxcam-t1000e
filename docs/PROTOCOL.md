@@ -262,7 +262,8 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
    location or next to the time: up to 300 s when pairing, while a computer does the Wi-Fi step; 15 s in a lasting
    connection, where a camera that knows the card sends it right after the device name;
 3. write the time, in the newer dialect's format; in a lasting connection twice, as in the newer dialect (the
-   camera takes the zone from the packet before), and not at all with the clock setting off;
+   camera takes the zone from the packet before), and not at all with the clock setting off. Unlike in the newer
+   dialect, a refused second write ends the connection as a refusal: the third in a row stops the card;
 4. pairing ends here; in a lasting connection the card then sends the locations as to a newer camera (Normal or
    Frequent, `link_policy.h`).
 
@@ -294,7 +295,7 @@ services the camera has the one the app takes photos with: service `7BE5FAAE-475
 | Step | Write to the command | Answer on 7BE5FE6E |
 |---|---|---|
 | enter | `01` | `00`, 56 ms later |
-| enter on | `02`, after that `00` | `00`, 89 ms later |
+| enter on, after the answer `00` | `02` | `00`, 89 ms later |
 | shutter down, up | `04`, then `05` after 84 ms to 1.8 s | none (the write's response only) |
 | film button down, up (each down starts or stops a recording) | `06`, `07` | none |
 | leave | `03` | none |

@@ -25,7 +25,7 @@ constexpr size_t SIZE = 124;
 constexpr size_t NAME_SIZE = 48; // with the NUL; tools/gen_tz_table.py allows names up to 40
 constexpr size_t RULE_SIZE = 64; // with the NUL; tools/gen_tz_table.py allows rules up to 63
 
-// Without a record: Central European Time, as up to version 1.1.
+// Without a record: Central European Time.
 constexpr const char *DEFAULT_NAME = "Europe/Warsaw";
 
 struct Record {

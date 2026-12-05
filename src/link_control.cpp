@@ -30,7 +30,8 @@ namespace {
 // (the S5II often refuses the very first connection after it is switched on).
 constexpr uint32_t QUICK_RETRY_MS = 1000;
 
-// Scan timing of the search modes (link_policy::SearchMode): the same window in each, every interval.
+// Scan timing of the slower search modes (link_policy::SearchMode): this window every interval
+// (Normal: bluetooth.cpp's own).
 constexpr uint16_t SCAN_WINDOW_MS = 100;
 constexpr uint16_t RARE_SCAN_INTERVAL_MS = 2000;
 // Standby: every 1 s, so the camera is found soon after a break between

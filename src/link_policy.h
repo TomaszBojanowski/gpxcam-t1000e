@@ -89,8 +89,8 @@ Send locationDue(const LocationTiming &timing, bool sentBefore, uint32_t msSince
 // LATE_ANSWERS_TO_SLOW_DOWN late answers in one connection the card goes back to the normal
 // timing until the end of that connection. A connection that ends other than by the camera's
 // own close (HCI 0x13: switched off) cannot go on, so the next one uses the normal timing, to
-// its end. With the old connection parameters such ends (HCI 0x08) came along with the hangs
-// of the camera's Bluetooth after 2-4 h; this keeps a lagging camera from more load.
+// its end: such ends (HCI 0x08) can come with a hang of the camera's Bluetooth (docs/HARDWARE.md),
+// and this keeps a lagging camera from more load.
 constexpr uint32_t LATE_ANSWER_MS = 1000;
 constexpr uint8_t LATE_ANSWERS_TO_SLOW_DOWN = 2;
 

@@ -40,7 +40,7 @@ struct Entry {
 constexpr Entry ENTRIES[] = {
     {"v", Id::Version, Form::Exact, nullptr, "version and reset reason"},
     {"p", Id::State, Form::Exact, nullptr,
-     "state of GPS, BLE, pairing, time zone, settings, link, battery and memory"},
+     "state of GPS, Bluetooth, pairing, time zone, settings, link, battery and memory"},
     {"status", Id::Status, Form::Exact, nullptr, "the same in short key=value lines, for the card page"},
     {"log", Id::Log, Form::Exact, nullptr, "the last 256 log lines, also those from times without USB"},
     {"off", Id::Off, Form::Exact, nullptr, "System OFF after a 15 s countdown (refused with USB connected)"},
