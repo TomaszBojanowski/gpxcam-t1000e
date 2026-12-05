@@ -701,7 +701,7 @@ void onNotified(const camera_link::Event &event)
         knownByLocationNotify = true;
     if (value == lumix::OLDER_KNOWN && event.read.handle == handles[camera_link::OLDER_TIME_NOTIFY])
         knownByTimeNotify = true;
-    if (value == lumix::OLDER_SWITCHING_OFF && event.read.handle == handles[camera_link::OLDER_LOCATION_NOTIFY])
+    if (value == lumix::SWITCHING_OFF && event.read.handle == handles[camera_link::OLDER_LOCATION_NOTIFY])
         logStep("older: the camera is switching off");
     if (step == Step::WaitKnown && (knownByLocationNotify || knownByTimeNotify))
         afterKnown();

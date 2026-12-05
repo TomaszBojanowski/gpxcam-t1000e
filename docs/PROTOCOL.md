@@ -32,7 +32,8 @@ document is the public description of the protocol.
 - Normal work with the S5II (M5): switching the camera off ends the connection (`HCI 0x13`). The EXIF data of a
   photo holds the position and the GPS time of the last location (the time of sending), status `A`, no
   altitude – the same with the Lumix Lab app. The notification characteristic has no CCCD, yet the camera
-  sends a notification: `02` just before it is switched off (seen 2026-10-21).
+  sends a notification: `02` just before it is switched off (seen 2026-10-21). The card logs it
+  (`link: the camera is switching off`) and sends no location after it.
 - The first connection right after the camera is switched on is often not established (`HCI 0x3e`); a second
   attempt a second later works (1.0.1).
 

@@ -445,12 +445,12 @@ bool handleConnectionEvent(const camera_link::Event &event)
         logger::line("%s", camera_link::SECURITY_REQUEST_LINE);
         return true;
     case camera_link::EventType::Notified:
-        if (event.read.handle == notifyHandle) {
+        if ((event.read.handle == notifyHandle || event.read.handle == olderNotifyHandle) && event.read.length > 0 &&
+            event.read.data[0] == lumix::SWITCHING_OFF) {
+            logger::line("link: the camera is switching off");
+        } else if (event.read.handle == notifyHandle) {
             cameraAsked = true;
             logger::transient("link: the camera asks for a location");
-        } else if (event.read.handle == olderNotifyHandle && event.read.length > 0 &&
-                   event.read.data[0] == lumix::OLDER_SWITCHING_OFF) {
-            logger::line("link: the camera is switching off");
         }
         return true;
     default:

@@ -117,8 +117,7 @@ void logShutter()
 void logUpdates()
 {
     const link_policy::LocationTiming &timing = link_policy::timingOf(current.updates);
-    logger::transient("updates: %s%s - a location every %lu s, sooner after %lu m or when the camera asks "
-                      "(at most every %lu s)",
+    logger::transient("updates: %s%s - a location every %lu s, sooner after %lu m (at most every %lu s)",
                       link_policy::updatesName(current.updates), defaultMark(),
                       (unsigned long)(timing.periodMs / 1000), (unsigned long)timing.moveMetres,
                       (unsigned long)(timing.minGapMs / 1000));

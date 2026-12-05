@@ -423,6 +423,18 @@ void test_link_sends_the_position_and_the_time_of_this_moment()
     }
 }
 
+// The S5II sends 02 on its GPS notify about 2 s before it is switched off (docs/PROTOCOL.md): no location then.
+void test_link_sends_no_location_to_a_camera_switching_off()
+{
+    connectLink();
+    fake::loop(6000); // past the shortest gap, long before the period
+    const int before = fake::askedCount("write 0022");
+    fake::notify(fake::GPS_NOTIFY, lumix::SWITCHING_OFF);
+    fake::loop(500);
+    TEST_ASSERT_EQUAL(before, fake::askedCount("write 0022"));
+    TEST_ASSERT_TRUE(fake::logged("link: the camera is switching off"));
+}
+
 void test_link_answers_the_camera_asking_for_a_location()
 {
     connectLink();
@@ -951,6 +963,7 @@ void runLinkTests()
     RUN_TEST(test_link_begins_by_itself_only_when_a_camera_is_paired);
     RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
     RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
+    RUN_TEST(test_link_sends_no_location_to_a_camera_switching_off);
     RUN_TEST(test_link_waits_in_standby_and_connects_when_the_camera_is_on_again);
     RUN_TEST(test_link_comes_back_from_the_rare_search);
     RUN_TEST(test_link_searches_normally_after_a_long_connection);
