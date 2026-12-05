@@ -622,6 +622,12 @@ void runCommand(char *line)
     case Id::DiagGpsFresh:
         gps::setStaleForTest(false);
         break;
+    case Id::DiagOffTest:
+        power::armOffTest();
+        break;
+    case Id::DiagBatteryStart:
+        diag::armBatteryStartTest();
+        break;
 #endif
     }
 }

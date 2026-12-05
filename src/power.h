@@ -46,4 +46,11 @@ void poll();
 // wake-up condition already active.
 void powerOff();
 
+#ifdef GPXCAM_TEST_COMMANDS
+// Test builds only ('diag off yes'): once the cable is out, within OFF_TEST_WAIT_MS, lights the LED and
+// enters System OFF as a low-battery power-off does, without its battery log entry: the LED must be dark.
+constexpr uint32_t OFF_TEST_WAIT_MS = 60000;
+void armOffTest();
+#endif
+
 } // namespace power

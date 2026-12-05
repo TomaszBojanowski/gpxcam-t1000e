@@ -41,6 +41,13 @@ void breakFileSystem();
 // first (the one with the most blocks in use) and restarts: it still mounts, but a directory or a file's
 // block list is gone, as after a flash write cut off mid-page (storage.cpp).
 void breakFileSystemPage();
+
+// Test builds only: 'diag bat start' - once the cable is out, within BATTERY_START_WAIT_MS, reads the battery
+// BATTERY_START_ROUNDS times in silence and right after the start melody begins, as setup() does at start, and
+// logs the range of both (read with 'log' when the cable is back). Blocks for about 20 s.
+constexpr uint32_t BATTERY_START_WAIT_MS = 60000;
+constexpr uint8_t BATTERY_START_ROUNDS = 10;
+void armBatteryStartTest();
 #endif
 
 } // namespace diag

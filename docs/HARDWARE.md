@@ -758,7 +758,9 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
 - **The test build** (`pio run -e t1000e_test`, never released) adds the commands of `GPXCAM_TEST_COMMANDS`
   (`src/console_commands.cpp`), which damage stored data or the state on purpose to test the repair:
   `diag storage break yes` and `diag storage break middle yes` ("The file system"), `diag scan stall` ("Scan"),
-  `diag gps stale` and `diag gps fresh` ("Pairing with the camera").
+  `diag gps stale` and `diag gps fresh` ("Pairing with the camera"). Once the cable is out, `diag off yes` lights the
+  LED and powers off as at a low battery (without its battery log entry), and `diag bat start` reads the battery
+  10 times in silence and right after the start melody begins, into the log.
 
 ## Open questions
 

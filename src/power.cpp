@@ -180,6 +180,25 @@ void enterSystemOff()
     NVIC_SystemReset();
 }
 
+#ifdef GPXCAM_TEST_COMMANDS
+bool offTestArmed = false;
+uint32_t offTestStart = 0;
+
+void pollOffTest()
+{
+    if (!offTestArmed)
+        return;
+    if (!battery::usbPowered()) {
+        offTestArmed = false;
+        board::led(true); // as the LED pattern may have left it when the battery check powers off
+        enterSystemOff();
+    } else if (millis() - offTestStart >= power::OFF_TEST_WAIT_MS) {
+        offTestArmed = false;
+        logger::line("power: TEST cancelled - the cable stayed in");
+    }
+}
+#endif
+
 } // namespace
 
 namespace power {
@@ -243,6 +262,9 @@ bool countdownActive()
 
 void poll()
 {
+#ifdef GPXCAM_TEST_COMMANDS
+    pollOffTest();
+#endif
     if (!countdown)
         return;
     const uint32_t elapsed = millis() - countdownStart;
@@ -280,5 +302,15 @@ void powerOff()
     enterSystemOff();
     sound::playRefuse(sound::Kind::HoldAnswer); // reached only when enterSystemOff() refused
 }
+
+#ifdef GPXCAM_TEST_COMMANDS
+void armOffTest()
+{
+    offTestArmed = true;
+    offTestStart = millis();
+    logger::line("power: TEST - unplug the cable within %lu s: the LED lights, the card powers off as at a low battery",
+                 (unsigned long)(OFF_TEST_WAIT_MS / 1000));
+}
+#endif
 
 } // namespace power
