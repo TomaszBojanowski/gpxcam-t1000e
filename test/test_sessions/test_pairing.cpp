@@ -180,7 +180,7 @@ void test_pairing_keeps_the_link_off_when_asked_during_the_session()
 }
 
 // 'link off' during a pairing that then pairs a camera: the link stays off after it, whether it was on before or
-// not (a pairing that pairs starts it otherwise).
+// not (a pairing that pairs starts it otherwise), and the GPS goes off: it is not kept for another try.
 void test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs()
 {
     for (const bool linkOnBefore : {true, false}) {
@@ -196,6 +196,9 @@ void test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs()
         TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
         TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
         TEST_ASSERT_FALSE(link_control::active());
+        TEST_ASSERT_EQUAL(0, pairing::gpsHoldSeconds());
+        TEST_ASSERT_FALSE(fake::gpsOn);
+        TEST_ASSERT_FALSE(fake::logged("for another try"));
     }
 }
 

@@ -88,7 +88,8 @@ void releaseGpsHold(uint32_t now)
 
 // Ends the session. The link starts again if it was on or a camera was just paired: it takes
 // GPS and scanning over as they are. Otherwise they go back to how they were, but a GPS switched
-// on for the session stays on for another try (not before System OFF: resumeLink false).
+// on for a session that did not pair stays on for another try (not before System OFF: resumeLink
+// false).
 void finish(bool resumeLink = true)
 {
     newer_session::cancel(); // does nothing when no session runs
@@ -106,7 +107,7 @@ void finish(bool resumeLink = true)
         bluetooth::scanOff(); // a 'diag scan' run still going switches its scan off itself
     if (gpsWasOn)
         return;
-    if (resumeLink)
+    if (resumeLink && !paired)
         holdGps(pairing::GPS_HOLD_MS, "for another try");
     else
         gps::off(); // about 2 s: Backup mode for the next hot start
