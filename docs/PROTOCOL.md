@@ -165,6 +165,9 @@ Tested on the S5II on 2026-10-22 with the card writing different time zones (pho
 - A second write that cannot be sent (no GPS time any more, refused by the SoftDevice) or that the camera
   refuses is logged and ends nothing: the zone then counts from the next connection. No answer to it within 5 s
   ends the connection like any other step: the write stays pending, so the card could not write anything else.
+- Without a fresh GPS time (pairing indoors, where the GPS lost its fix after the card started looking for the
+  camera) the card writes the time of the last fix plus the time since it came, for up to 10 min, as in the older
+  dialect (`camera: no fresh GPS time - the time of the fix N s ago`).
 - The phone apps (gpxcam, Lumix Lab) write the time once per connection, so after a change of the phone's time
   zone the camera most likely shows the old one until the next connection (not checked).
 
@@ -272,8 +275,8 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
   they are, for adding a camera that does not pair yet.
 - **The time when pairing:** the camera sends its `01`, and the card writes the time, up to 300 s after the card
   introduced itself, while the user joins the camera's Wi-Fi network on a computer, often indoors, where the GPS
-  loses its fix. Without a fresh GPS time the
-  card then uses the time of the last fix plus the time since it came, for up to 10 min.
+  loses its fix. Without a fresh GPS time the card then uses the time of the last fix plus the time since it came,
+  for up to 10 min (in a lasting connection too, and in the newer dialect).
 - **After the connection ends** the card waits as in the newer dialect: 5 s when the camera closed a connection in
   which it had taken the card (`HCI 0x13`, switched off); one more try after 1 s when the connection was not
   established (`HCI 0x3e`); otherwise 5 s, 15 s, then 60 s. A connection in which the camera did not take the card

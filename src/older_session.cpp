@@ -21,11 +21,6 @@ namespace {
 // connection: the camera that already knows the card sends 01 right after the device name.
 constexpr uint32_t KNOWN_WAIT_PAIR_MS = 300000;
 constexpr uint32_t KNOWN_WAIT_CONNECT_MS = 15000;
-// A camera that waits for the Wi-Fi step takes its time up to KNOWN_WAIT_PAIR_MS after the card introduced
-// itself, when the user may have carried the card indoors to the computer and the GPS lost its fix. The
-// time of the last fix then counts (gps::utcSinceFix(): millis() on the 32 kHz crystal, a few ms in 10 min)
-// for at most this long.
-constexpr uint32_t TIME_FROM_FIX_MAX_MS = 600000;
 
 constexpr uint16_t FIRST_HANDLE = 0x0001;
 constexpr uint16_t LAST_HANDLE = 0xFFFF;
@@ -174,11 +169,11 @@ void startRead(camera_link::OlderCharacteristic which, Step next)
 }
 
 // The time of this moment with the zone of 'tz', into txData; without a fresh GPS time the time of the
-// last fix (TIME_FROM_FIX_MAX_MS). False without either.
+// last fix (camera_connection::TIME_FROM_FIX_MAX_MS). False without either.
 bool makeTimePacket()
 {
     camera_connection::TimeSource source;
-    if (!camera_connection::timePacket(TIME_FROM_FIX_MAX_MS, txData, &source))
+    if (!camera_connection::timePacket(txData, &source))
         return false;
     if (source.fromLastFix && !timeFromFixLogged) {
         logStep("older: no fresh GPS time - the time of the fix %lu s ago",

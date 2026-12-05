@@ -158,10 +158,22 @@ void writeDeviceName()
     startWrite(camera_link::DEVICE_NAME, length, Step::DeviceName);
 }
 
+// The time of this moment into txData (camera_connection::timePacket()), with a line when it comes from the
+// last fix. False without a GPS time.
+bool makeTimePacket(camera_connection::TimeSource *source)
+{
+    if (!camera_connection::timePacket(txData, source))
+        return false;
+    if (source->fromLastFix)
+        logger::line("camera: no fresh GPS time - the time of the fix %lu s ago",
+                     (unsigned long)(source->fixAgeMs / 1000));
+    return true;
+}
+
 void writeTime()
 {
     camera_connection::TimeSource source;
-    if (!camera_connection::timePacket(camera_connection::FRESH_TIME_ONLY, txData, &source)) {
+    if (!makeTimePacket(&source)) {
         setFailure("time: no GPS time any more");
         fail();
         return;
@@ -196,7 +208,7 @@ void endTimeAgain(const char *what)
 void writeTimeAgain()
 {
     camera_connection::TimeSource source;
-    if (!camera_connection::timePacket(camera_connection::FRESH_TIME_ONLY, txData, &source))
+    if (!makeTimePacket(&source))
         endTimeAgain("not sent: no GPS time any more");
     else if (!camera_link::write(info.valueHandle[camera_link::TIME], txData, lumix::TIME_LENGTH))
         endTimeAgain("not sent: write refused by the SoftDevice");

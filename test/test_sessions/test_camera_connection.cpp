@@ -257,19 +257,18 @@ void test_the_time_packet_is_fresh_or_from_the_last_fix()
     camera_connection::TimeSource source = {};
     fake::gpsOn = fake::gpsFix = true;
     fake::loop(100);
-    TEST_ASSERT_TRUE(camera_connection::timePacket(camera_connection::FRESH_TIME_ONLY, data, &source));
+    TEST_ASSERT_TRUE(camera_connection::timePacket(data, &source));
     TEST_ASSERT_FALSE(source.fromLastFix);
     TEST_ASSERT_EQUAL_HEX8(0xEA, data[0]); // 2026, little-endian
     TEST_ASSERT_EQUAL_HEX8(0x07, data[1]);
 
     fake::gpsFix = false; // the card carried indoors
     fake::advance(120000);
-    TEST_ASSERT_FALSE(camera_connection::timePacket(camera_connection::FRESH_TIME_ONLY, data, &source));
-    TEST_ASSERT_TRUE(camera_connection::timePacket(600000, data, &source));
+    TEST_ASSERT_TRUE(camera_connection::timePacket(data, &source));
     TEST_ASSERT_TRUE(source.fromLastFix);
     TEST_ASSERT_EQUAL_UINT32(120000, source.fixAgeMs);
     fake::advance(480001);
-    TEST_ASSERT_FALSE(camera_connection::timePacket(600000, data, &source));
+    TEST_ASSERT_FALSE(camera_connection::timePacket(data, &source));
 }
 
 void runCameraConnectionTests()

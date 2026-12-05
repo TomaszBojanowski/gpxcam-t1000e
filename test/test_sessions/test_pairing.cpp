@@ -95,6 +95,21 @@ void test_pairing_an_older_camera_takes_the_time_of_the_last_fix_when_the_gps_lo
     TEST_ASSERT_EQUAL(1, fake::loggedCount("older: no fresh GPS time - the time of the fix 120 s ago"));
 }
 
+// The camera put into pairing mode after the search started, indoors, where the GPS lost its fix meanwhile.
+void test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it()
+{
+    fake::gpsFix = true;
+    pairing::start();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: GPS time ok"); }, 5000));
+    fake::gpsFix = false;
+    fake::loop(30000);
+    fake::advertise(lumix::STATE_PAIRING);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("write 001a"));
+    TEST_ASSERT_EQUAL(1, fake::loggedCount("camera: no fresh GPS time - the time of the fix 30 s ago"));
+}
+
 void test_pairing_tries_a_link_that_never_came_up_five_times_at_once()
 {
     fake::camera.answer = fake::Answer::NoAnswer;
@@ -768,6 +783,7 @@ void runPairingTests()
     RUN_TEST(test_pairing_pairs_a_newer_camera_and_starts_the_link);
     RUN_TEST(test_pairing_switches_to_the_older_dialect_and_waits_for_the_wifi_step);
     RUN_TEST(test_pairing_an_older_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it);
+    RUN_TEST(test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_lost_it);
     RUN_TEST(test_pairing_tries_a_link_that_never_came_up_five_times_at_once);
     RUN_TEST(test_pairing_pauses_between_three_attempts_then_gives_up);
     RUN_TEST(test_pairing_without_a_camera_keeps_the_gps_for_another_try);
