@@ -22,8 +22,9 @@ constexpr uint32_t WAKE_HOLD_MS = 400;
 constexpr uint32_t OFF_COUNTDOWN_MS = 15000;
 
 // Call with every battery reading (at start and every 60 s). Below 3.40 V on the battery
-// (battery_rules.h) the card logs it, plays two clicks and enters System OFF, with a battery log
-// entry once it does. Never with USB connected: then it starts normally and charges.
+// (battery_rules.h) the card logs it, plays two clicks and enters System OFF once the button is
+// released, with a battery log entry once it does. Never with USB connected: then it starts
+// normally and charges.
 void checkBattery(uint32_t millivolts, bool usb, bool atStart);
 
 // Call in setup() right after watchdog::begin() and before board::sleepRadio(). After a
