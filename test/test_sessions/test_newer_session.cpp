@@ -140,10 +140,13 @@ void test_session_ends_when_the_camera_disconnects_in_any_step()
             fake::camera.disconnectAt = {step.request, step.handle};
             fake::camera.disconnectReason = reason;
             TEST_ASSERT_TRUE(startSession(false));
-            TEST_ASSERT_EQUAL_MESSAGE(Reason::EndedEarly, run(), step.name);
-            char expected[64];
-            snprintf(expected, sizeof(expected), "%s: the camera disconnected (HCI 0x%02x)", step.name, reason);
-            TEST_ASSERT_EQUAL_STRING(expected, camera_connection::failure());
+            // The camera's own close before it took the card is a card it did not take; a lost link is not.
+            const Reason expected = reason == BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION ? Reason::NotTaken
+                                                                                         : Reason::EndedEarly;
+            TEST_ASSERT_EQUAL_MESSAGE(expected, run(), step.name);
+            char failure[64];
+            snprintf(failure, sizeof(failure), "%s: the camera disconnected (HCI 0x%02x)", step.name, reason);
+            TEST_ASSERT_EQUAL_STRING(failure, camera_connection::failure());
             TEST_ASSERT_FALSE(fake::linkUp());
         }
     }

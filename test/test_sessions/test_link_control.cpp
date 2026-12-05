@@ -645,6 +645,62 @@ void test_link_is_off_after_a_refusal_until_link_on()
     TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
 }
 
+// The S5II ends the connection itself (HCI 0x13) at the time write when the card was deleted from its list (in
+// its menu). The third such connection in a row stops the link as a refusal does; while the camera stays on nothing
+// more happens, and switching it off and on (06, then 00) starts the link again.
+void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_switch_off_and_on()
+{
+    fake::camera.disconnectAt = {fake::Request::Write, fake::TIME};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
+    TEST_ASSERT_TRUE(fake::logged("3 connections in a row ended without camera 123456789a taking the card "
+                                  "(last: time: the camera disconnected (HCI 0x13))"));
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    TEST_ASSERT_FALSE(fake::gpsOn);
+    fake::loop(600000);
+    TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
+    fake::advertise(lumix::STATE_STANDBY);
+    fake::loop(30000);
+    TEST_ASSERT_TRUE(linkStopped());
+    fake::camera.disconnectAt = {}; // paired again meanwhile, say
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 60000));
+    TEST_ASSERT_TRUE(fake::logged("link: camera 123456789a was switched off and on - looking for it again"));
+}
+
+// A lost link (HCI 0x08, at the edge of the range) is not the camera's own close: never a sign that it forgot the
+// card, with the clock on or off.
+void test_link_does_not_take_lost_links_for_a_camera_that_forgot_the_card()
+{
+    for (const bool clockOn : {true, false}) {
+        fake::reset();
+        fake::clockOn = clockOn;
+        fake::camera.disconnectAt = {fake::Request::Write, clockOn ? fake::TIME : fake::GPS_MODE};
+        fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
+        startLink();
+        fake::loop(180000);
+        TEST_ASSERT_FALSE(linkStopped());
+        TEST_ASSERT_TRUE(fake::askedCount("connect") > 3);
+    }
+}
+
+// Two closes at the time, then a connection in which the camera takes the time, then two more: the count starts
+// again from the connection that took the card.
+void test_link_counts_closes_at_the_time_from_the_last_connection_that_took_the_card()
+{
+    fake::camera.disconnectAt = {fake::Request::Write, fake::TIME};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("connect") == 2 && linkPausing(); }, 60000));
+    fake::camera.disconnectAt = {};
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 70000));
+    fake::camera.disconnectAt = {fake::Request::Write, fake::TIME};
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("connect") == 5; }, 200000));
+    fake::loop(1000);
+    TEST_ASSERT_FALSE(linkStopped());
+}
+
 void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
 {
     fake::clockOn = false;
@@ -1005,6 +1061,9 @@ void runLinkTests()
     RUN_TEST(test_link_enables_what_the_camera_offers);
     RUN_TEST(test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock);
     RUN_TEST(test_link_is_off_after_a_refusal_until_link_on);
+    RUN_TEST(test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_switch_off_and_on);
+    RUN_TEST(test_link_does_not_take_lost_links_for_a_camera_that_forgot_the_card);
+    RUN_TEST(test_link_counts_closes_at_the_time_from_the_last_connection_that_took_the_card);
     RUN_TEST(test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off);
     RUN_TEST(test_link_looks_the_handles_up_again_after_an_error);
     RUN_TEST(test_link_looks_the_handles_up_again_after_a_connection_without_a_writable_gps_mode);

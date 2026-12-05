@@ -230,34 +230,15 @@ void test_refusal_means_unknown_card()
     }
 }
 
-// Without the time written, the third connection in a row that ends before the camera takes a
-// location stops the card; with it, such ends never count.
-void test_early_ends_mean_unknown_card()
+// The third connection in a row in which the camera did not take the card stops it; the count never wraps to 0.
+void test_not_taken_means_unknown_card_from_the_third_in_a_row()
 {
     uint8_t inARow = 0;
-    TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(false, &inARow));
-    TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(false, &inARow));
-    TEST_ASSERT_TRUE(link_policy::earlyEndMeansUnknownCard(false, &inARow));
-    TEST_ASSERT_EQUAL_UINT8(link_policy::EARLY_ENDS_FOR_UNKNOWN_CARD, inARow);
-
-    inARow = 0; // the camera took a location in between
-    TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(false, &inARow));
-    TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(false, &inARow));
-    TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(true, &inARow)); // clock on again
-    TEST_ASSERT_EQUAL_UINT8(0, inARow);
-    for (int i = 0; i < 10; i++)
-        TEST_ASSERT_FALSE(link_policy::earlyEndMeansUnknownCard(true, &inARow));
-}
-
-// The older dialect: the third connection in a row in which the camera did not take the card stops it.
-void test_older_refusals_mean_unknown_card_from_the_third_in_a_row()
-{
-    uint8_t inARow = 0;
-    TEST_ASSERT_FALSE(link_policy::olderRefusalMeansUnknownCard(&inARow));
-    TEST_ASSERT_FALSE(link_policy::olderRefusalMeansUnknownCard(&inARow));
-    TEST_ASSERT_TRUE(link_policy::olderRefusalMeansUnknownCard(&inARow));
-    inARow = UINT8_MAX; // never wraps to 0
-    TEST_ASSERT_TRUE(link_policy::olderRefusalMeansUnknownCard(&inARow));
+    TEST_ASSERT_FALSE(link_policy::notTakenMeansUnknownCard(&inARow));
+    TEST_ASSERT_FALSE(link_policy::notTakenMeansUnknownCard(&inARow));
+    TEST_ASSERT_TRUE(link_policy::notTakenMeansUnknownCard(&inARow));
+    inARow = UINT8_MAX;
+    TEST_ASSERT_TRUE(link_policy::notTakenMeansUnknownCard(&inARow));
     TEST_ASSERT_EQUAL_UINT8(UINT8_MAX, inARow);
 }
 
@@ -290,8 +271,7 @@ int main(int, char **)
     RUN_TEST(test_rate_guard);
     RUN_TEST(test_rate_guard_with_normal_chosen);
     RUN_TEST(test_refusal_means_unknown_card);
-    RUN_TEST(test_early_ends_mean_unknown_card);
-    RUN_TEST(test_older_refusals_mean_unknown_card_from_the_third_in_a_row);
+    RUN_TEST(test_not_taken_means_unknown_card_from_the_third_in_a_row);
     RUN_TEST(test_distance);
     return UNITY_END();
 }

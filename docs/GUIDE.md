@@ -50,6 +50,11 @@ When the camera is switched off, the card notices it (two falling beeps) and wai
 
 The card never wakes a camera that is switched off.
 
+When the camera has forgotten the card (removed from its list of devices), it refuses the card or
+closes each connection itself. After three such connections in a row the card stops: the card page
+says that the camera refused the card. Pair them again; switching the camera off and on makes the
+card try again.
+
 ## The time zone in detail
 
 The time zone changes only the camera's local time; the position and the GPS time in EXIF do not
@@ -76,9 +81,8 @@ connection (switch the camera off and on).
 Without writing the time, the card cannot see at once that the camera has forgotten it (removed
 from the camera's list of devices): the camera refuses the time only from a card it does not know.
 So with the clock off the card stops working with the camera when the camera refuses a step of the
-introduction (an older camera: in three connections in a row), or ends three connections in a row
-before it takes a position. The card page then says that the camera refused the card: pair them
-again.
+introduction (an older camera: in three connections in a row), or closes three connections in a row
+itself before it takes a position, as it does with the clock on (see [Normal use](#normal-use)).
 
 ## The shutter on the card's button
 

@@ -126,7 +126,10 @@ session_end::Reason disconnectedReason(uint16_t hciReason, bool connecting)
 {
     if (hciReason == BLE_HCI_CONN_FAILED_TO_BE_ESTABLISHED)
         return session_end::Reason::NotEstablished;
-    return connecting ? session_end::Reason::Failed : session_end::Reason::EndedEarly;
+    if (connecting)
+        return session_end::Reason::Failed;
+    return hciReason == BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION ? session_end::Reason::NotTaken
+                                                                   : session_end::Reason::EndedEarly;
 }
 
 bool timePacket(uint8_t data[lumix::TIME_LENGTH], TimeSource *source)

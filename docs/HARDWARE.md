@@ -681,8 +681,8 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   not established (`HCI 0x3e`) is tried again after 1 s once, other ends make the pauses longer (5, 15, 60 s). Up to
   1.5.0-beta.5 every end of an older-dialect connection made them longer. A connection in which the camera did not
   take the card (a refused write of the introduction or the time, or no `01` within 15 s) counts, and the third in a
-  row stops the link as a refusal does (`link: 3 connections in a row ended without camera … taking the card`); a
-  location the camera takes starts the count again. Up to 1.5.0-beta.5 the first one stopped it. The link also plays
+  row stops the link as a refusal does (`link: 3 connections in a row ended without camera … taking the card`); the
+  camera taking the card starts the count again. Up to 1.5.0-beta.5 the first one stopped it. The link also plays
   the connected sound when an older camera takes the card (up to 1.5.0-beta.5 only the sound of the end). Since
   1.5.1 the link sends the locations of both dialects: `older_session` ends once the camera took the card, and
   Normal or Frequent, the rate guard and the line without a fix (once) apply to older cameras too (up to 1.5.0 a
@@ -695,9 +695,10 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   introduction is the key, the identifier, the app name and the device name, then the GPS mode and the
   locations. Pairing writes the time as before. Without the time write the card does not learn at once that the
   camera has forgotten it, so with the clock off it stops (as after a refused time, until `link on`, a new
-  pairing or a restart) when the camera refuses any write of the introduction, the GPS mode or the first
-  location, or when 3 connections in a row end before the camera takes a location
-  (`link_policy::refusalMeansUnknownCard`, `earlyEndMeansUnknownCard`, tested on the PC).
+  pairing, a restart, or the camera switched off and on) when the camera refuses any write of the introduction, the
+  GPS mode or the first location, or when it closes 3 connections in a row itself (`HCI 0x13`) before it takes a
+  location; a lost link (`HCI 0x08`) does not count (`link_policy::refusalMeansUnknownCard`,
+  `notTakenMeansUnknownCard`, tested on the PC).
 
 ### Location updates
 

@@ -388,8 +388,11 @@ bool handleCommonEvent(const camera_link::Event &event)
     case camera_link::EventType::Disconnected:
         if (step != Step::Disconnecting) {
             setFailure("%s: the camera disconnected (HCI 0x%02x)", stepName(step), event.status);
-            const session_end::Reason reason =
-                camera_connection::disconnectedReason(event.status, step == Step::Connecting);
+            session_end::Reason reason = camera_connection::disconnectedReason(event.status, step == Step::Connecting);
+            // It took the time: an end at the second write says nothing about the card.
+            if (reason == session_end::Reason::NotTaken &&
+                camera_connection::endReason() == session_end::Reason::Accepted)
+                reason = session_end::Reason::EndedEarly;
             if (camera_connection::endReason() != session_end::Reason::Accepted &&
                 handle_cache::forgetAfterFailure(true, reason == session_end::Reason::NotEstablished))
                 newer_session::forgetHandles(camera_connection::failure());
