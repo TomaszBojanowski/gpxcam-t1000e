@@ -550,9 +550,12 @@ void sendLocationIfDue(uint32_t now)
     int32_t altitudeDm = 0;
     int64_t utcNow = 0;
     if (!gps::position(&latitudeE7, &longitudeE7, &altitudeDm) || !gps::utcNow(&utcNow)) {
-        if (!noFixLogged)
+        // Only once a location falls due by its timing: a short loss between two says nothing.
+        if (!noFixLogged && link_policy::locationDue(timing(), sentBefore, now - lastSentMs, 0, cameraAsked) !=
+                                link_policy::Send::No) {
             logger::line("link: no GPS fix - locations paused, the connection stays");
-        noFixLogged = true;
+            noFixLogged = true;
+        }
         return;
     }
     if (noFixLogged) {
@@ -653,7 +656,8 @@ void settingUp()
             } else {
                 // The S5II: the next characteristic follows the value at once, and
                 // the gpxcam app does not write a CCCD then either. Notifications still count.
-                logger::line("link: no CCCD on the notification characteristic (as on the S5II) - listening without it");
+                logger::transient("link: no CCCD on the notification characteristic (as on the S5II) - "
+                                  "listening without it");
                 enterConnected();
             }
         } else if (phase == Phase::EnablingNotifications && event.type == camera_link::EventType::WriteDone) {

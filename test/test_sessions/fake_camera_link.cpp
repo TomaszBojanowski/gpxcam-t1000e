@@ -4,6 +4,8 @@
 // from the Connected event until the Disconnected one, and requests without a connection are refused.
 // close() only asks for the end, as sd_ble_gap_disconnect() does: the connection stays until its
 // Disconnected, at least one connection event later.
+#include "log.h" // before the system headers: their LINE_MAX macro would break logger::LINE_MAX
+
 #include <stdio.h>
 #include <string.h>
 
@@ -434,6 +436,8 @@ bool connect(const camera_list::Report &report)
         fake::linkOpen = true;
         fake::dieOnFirstRequest = fake::camera.answer == fake::Answer::NotEstablished;
         fake::queue(fake::made(EventType::Connected));
+        // As camera_link.cpp's poll(): the parameters of each connection, as the S5II has them.
+        logger::transient("camera: connection interval 48.75 ms, latency 0, supervision timeout 5000 ms");
         break;
     case fake::Answer::NoAnswer:
     case fake::Answer::ConnectRefused:

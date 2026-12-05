@@ -437,6 +437,38 @@ void test_link_keeps_the_first_refused_location_of_a_connection()
     TEST_ASSERT_TRUE(fake::loggedCount("link: location refused") > 1);
 }
 
+// The 256 lines that 'log' keeps (and Copy log copies) are for events: over a switch-off and on of the camera the
+// scan's sightings, the connection's parameters and the S5II's missing CCCD go to the console only.
+void test_link_keeps_only_its_events_in_the_history_over_a_camera_off_and_on()
+{
+    connectLink();
+    fake::loop(1000);
+    fake::advertise(lumix::STATE_STANDBY);
+    fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+    fake::loop(30000);
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 30000));
+    fake::loop(1000);
+    TEST_ASSERT_TRUE(fake::kept("link: connected to camera"));
+    TEST_ASSERT_TRUE(fake::logged("scan: camera 123456789a changed: on (00)"));
+    TEST_ASSERT_FALSE(fake::kept("scan: camera"));
+    TEST_ASSERT_FALSE(fake::kept("camera: connection interval"));
+    TEST_ASSERT_FALSE(fake::kept("no CCCD"));
+}
+
+// A 5 s loss of the fix between two locations (Normal: every 25 s), as under trees: nothing was due meanwhile, so
+// nothing goes into the history.
+void test_link_keeps_no_line_for_a_short_fix_loss_between_locations()
+{
+    connectLink();
+    fake::loop(1000);
+    fake::gpsFix = false;
+    fake::loop(5000);
+    fake::gpsFix = true;
+    fake::loop(1000);
+    TEST_ASSERT_FALSE(fake::logged("no GPS fix"));
+}
+
 // later.
 void test_link_sends_no_location_to_a_camera_switching_off()
 {
@@ -1051,6 +1083,8 @@ void runLinkTests()
     RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
     RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
     RUN_TEST(test_link_sends_no_location_to_a_camera_switching_off);
+    RUN_TEST(test_link_keeps_only_its_events_in_the_history_over_a_camera_off_and_on);
+    RUN_TEST(test_link_keeps_no_line_for_a_short_fix_loss_between_locations);
     RUN_TEST(test_link_keeps_the_first_refused_location_of_a_connection);
     RUN_TEST(test_link_waits_in_standby_and_connects_when_the_camera_is_on_again);
     RUN_TEST(test_link_comes_back_from_the_rare_search);

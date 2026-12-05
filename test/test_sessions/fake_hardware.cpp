@@ -47,6 +47,23 @@ int8_t advertRssi = 0;
 const uint8_t CARD_UUID[lumix::UUID_LENGTH] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x46, 0x77,
                                                0x88, 0x99, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6};
 
+// As bluetooth.cpp's logCamera(): a camera seen for the first time since the scan started, or in another state,
+// where the scan's scanOn() said.
+bluetooth::LogTo camerasLogTo = bluetooth::LogTo::History;
+
+void logCamera(const char *what)
+{
+    char serial[2 * lumix::SERIAL_LENGTH + 1];
+    lumix::formatSerial(SERIAL, serial, sizeof(serial));
+    char text[logger::LINE_MAX];
+    snprintf(text, sizeof(text), "scan: camera %s %s: %s (%02x)", serial, what, lumix::stateName(advertState),
+             advertState);
+    if (camerasLogTo == bluetooth::LogTo::History)
+        logger::line("%s", text);
+    else
+        logger::transient("%s", text);
+}
+
 void refreshScan()
 {
     if (scanning && otherAdvertising) {
@@ -59,6 +76,8 @@ void refreshScan()
         seen.used = false; // as camera_list: not seen for 30 s
     if (!scanning || !advertising)
         return;
+    if (!seen.used || seen.last.camera.state != advertState)
+        logCamera(seen.used ? "changed" : "seen");
     seen.used = true;
     memcpy(seen.last.camera.serial, SERIAL, lumix::SERIAL_LENGTH);
     seen.last.camera.state = advertState;
@@ -379,6 +398,7 @@ void scanOn(LogTo logTo)
 {
     if (logTo == LogTo::History)
         fake::keptScanLines++;
+    fake::camerasLogTo = logTo;
     fake::scanning = true;
     fake::scanForDump = false;
     fake::seen.used = false; // as bluetooth::scanOn(): the camera list starts empty

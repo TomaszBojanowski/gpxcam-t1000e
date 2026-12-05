@@ -130,6 +130,7 @@ bool restartLogged = false; // one line per silence: where no device advertises 
 uint32_t resumeFailuresSeen = 0; // the watchdog's last look at resumeFailuresTotal
 bool resumeRestartLogged = false; // a restart after a failed resume: one line per scan, then counted only
 bool startFailureLogged = false;  // "could not start" once until a scan starts again
+bluetooth::LogTo camerasLogTo = bluetooth::LogTo::History; // the cameras' lines of this scan (scanOn())
 
 void logScanLine(bluetooth::LogTo logTo, const char *text)
 {
@@ -276,14 +277,17 @@ void logCamera(const char *what, const camera_list::Report &report)
     snprintf(prefix, sizeof(prefix), "scan: camera %s: ", serial);
     snprintf(rest, sizeof(rest), "%s %s, %d dBm, %s", address, camera_list::addressTypeName(report.addressType),
              report.rssi, advert_kind::name(report.kind));
-    logInParts(bluetooth::LogTo::History, first, prefix, rest); // two lines only for the longest state names
+    logInParts(camerasLogTo, first, prefix, rest); // two lines only for the longest state names
 }
 
 void logLost(const camera_list::Entry &entry)
 {
     char serial[2 * lumix::SERIAL_LENGTH + 1];
     lumix::formatSerial(entry.last.camera.serial, serial, sizeof(serial));
-    logger::line("scan: camera %s not seen for %lu s", serial, (unsigned long)(camera_list::LOST_AFTER_MS / 1000));
+    char text[logger::LINE_MAX];
+    snprintf(text, sizeof(text), "scan: camera %s not seen for %lu s", serial,
+             (unsigned long)(camera_list::LOST_AFTER_MS / 1000));
+    logScanLine(camerasLogTo, text);
 }
 
 void logStatus(uint32_t nowMs)
@@ -353,6 +357,7 @@ void scanOn(LogTo logTo)
     }
     xQueueReset(reportQueue);
     cameras.clear();
+    camerasLogTo = logTo;
     cameraReports = 0;
     untracked = 0;
     atScanStart = countsNow();
