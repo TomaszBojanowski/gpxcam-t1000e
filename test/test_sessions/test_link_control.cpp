@@ -647,6 +647,21 @@ void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
 }
 
 // The handles kept from the last connection are not trusted after an error that may mean a wrong one.
+// The first connection finds no writable GPS mode (say its characteristic search ended early): the next one
+// looks the characteristics up again instead of using what the first kept.
+void test_link_looks_the_handles_up_again_after_a_connection_without_a_writable_gps_mode()
+{
+    fake::camera.gpsMode = camera_link::PROPERTY_READ;
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkPausing, 10000));
+    fake::camera.gpsMode = camera_link::PROPERTY_WRITE;
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 30000));
+    TEST_ASSERT_EQUAL(2, fake::askedCount("service"));
+}
+
 void test_link_looks_the_handles_up_again_after_an_error()
 {
     connectLink();
@@ -975,6 +990,7 @@ void runLinkTests()
     RUN_TEST(test_link_is_off_after_a_refusal_until_link_on);
     RUN_TEST(test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off);
     RUN_TEST(test_link_looks_the_handles_up_again_after_an_error);
+    RUN_TEST(test_link_looks_the_handles_up_again_after_a_connection_without_a_writable_gps_mode);
     RUN_TEST(test_link_gives_every_connection_its_quick_retry);
     RUN_TEST(test_link_starts_afresh_after_link_off);
     RUN_TEST(test_link_switches_a_stopped_scan_on_again);

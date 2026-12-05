@@ -401,7 +401,9 @@ void onAccepted()
     if (gpsModeHandle == 0 || locationHandle == 0 ||
         (found.properties[camera_link::GPS_MODE] & camera_link::PROPERTY_WRITE) == 0 ||
         (found.properties[camera_link::LOCATION] & camera_link::PROPERTY_WRITE) == 0) {
-        connectionFailed("no writable GPS mode or location characteristic");
+        const char *why = "no writable GPS mode or location characteristic";
+        newer_session::forgetHandles(why); // the session kept them: a search that ended early would stay
+        connectionFailed(why);
         return;
     }
     logger::line("link: connected to camera %s (MTU %u)", serialText, found.mtu);
