@@ -47,6 +47,17 @@ void test_session_introduces_the_card_and_closes_the_connection()
     TEST_ASSERT_FALSE(fake::linkUp());
 }
 
+// A camera that sends its characteristics three in an answer, each 1.3 s after its request: each answer comes
+// within its time limit, the search as a whole takes longer than one.
+void test_session_gives_each_answer_of_the_characteristic_search_its_own_time_limit()
+{
+    fake::camera.characteristicsInParts = true;
+    fake::answerMs = 1300;
+    TEST_ASSERT_TRUE(startSession(false));
+    TEST_ASSERT_EQUAL(Reason::Accepted, run());
+    TEST_ASSERT_GREATER_THAN(camera_link::REQUEST_TIMEOUT_MS, fake::askedCount("characteristics") * fake::answerMs);
+}
+
 // The bytes of each write, for the key the fake camera gives (the encodings themselves: test/test_lumix).
 void test_session_writes_the_cards_identity_names_and_time()
 {
@@ -181,6 +192,7 @@ void test_session_refused_time_means_an_unknown_card_but_other_refusals_do_not()
 void runNewerSessionTests()
 {
     RUN_TEST(test_session_introduces_the_card_and_closes_the_connection);
+    RUN_TEST(test_session_gives_each_answer_of_the_characteristic_search_its_own_time_limit);
     RUN_TEST(test_session_writes_the_cards_identity_names_and_time);
     RUN_TEST(test_session_needs_an_mtu_for_its_longest_write);
     RUN_TEST(test_session_goes_on_without_the_second_time);

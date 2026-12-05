@@ -253,12 +253,13 @@ void onCharacteristics(const camera_link::Event &event)
         info.valueHandle[entry.which] = entry.valueHandle;
         info.properties[entry.which] = entry.properties;
     }
-    // ATT "attribute not found" ends the discovery; so does reaching the end of the service.
-    const uint16_t last = event.characteristics.lastHandle;
-    if (event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < info.serviceEnd)
-        requestCharacteristics(last + 1);
-    else
+    const uint16_t next = camera_link::nextCharacteristicsFrom(event, info.serviceEnd);
+    if (next == 0) {
         readKey();
+        return;
+    }
+    enter(Step::Characteristics, camera_link::REQUEST_TIMEOUT_MS);
+    requestCharacteristics(next);
 }
 
 link_policy::IntroductionWrite introductionWrite(Step s)

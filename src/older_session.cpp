@@ -607,10 +607,9 @@ void onCharacteristics(const camera_link::Event &event)
             properties[entry.which] = entry.properties;
         }
     }
-    // ATT "attribute not found" ends the discovery; so does reaching the last handle.
-    const uint16_t last = event.characteristics.lastHandle;
-    if (event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < LAST_HANDLE) {
-        if (!camera_link::findOlderCharacteristics(last + 1, LAST_HANDLE))
+    const uint16_t next = camera_link::nextCharacteristicsFrom(event, LAST_HANDLE);
+    if (next != 0) {
+        if (!camera_link::findOlderCharacteristics(next, LAST_HANDLE))
             fail("characteristics: request refused");
         else
             enter(Step::Characteristics, camera_link::REQUEST_TIMEOUT_MS);
