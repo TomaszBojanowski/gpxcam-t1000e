@@ -161,6 +161,7 @@ void enterSystemOff()
 {
     if (refuseWithUsb())
         return;
+    board::led(false); // the pin configuration survives System OFF (PS 6.9, as P0.08's): lit, it drains the cell
     pairing::stop(false);        // closes a camera connection, does not resume the link
     link_control::stop(false);   // closes a camera connection, GPS off
     bluetooth::scanOff();        // the radio must be idle
@@ -298,7 +299,6 @@ void powerOff()
         return;
     }
     sound::playToEnd();
-    board::led(false);
     enterSystemOff();
     sound::playRefuse(sound::Kind::HoldAnswer); // reached only when enterSystemOff() refused
 }
