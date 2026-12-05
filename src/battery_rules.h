@@ -15,7 +15,7 @@ constexpr uint32_t LOW_MV = 3400;
 constexpr uint8_t LOW_READINGS_TO_POWER_OFF = 2;
 
 // Counts the readings below LOW_MV in *lowReadings and says whether to power off now:
-// at start after one low reading (nothing runs yet, so it is not a dip under load),
+// at start after one low reading (taken before the start melody, with nothing running: not a dip under load),
 // otherwise after LOW_READINGS_TO_POWER_OFF in a row. Never with USB connected: then the
 // card starts normally and the charger charges the battery.
 bool powerOffForLowBattery(uint32_t millivolts, bool usb, bool atStart, uint8_t *lowReadings);
