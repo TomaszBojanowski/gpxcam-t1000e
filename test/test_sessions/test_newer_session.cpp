@@ -62,6 +62,9 @@ void test_session_gives_each_answer_of_the_characteristic_search_its_own_time_li
 void test_session_writes_the_cards_identity_names_and_time()
 {
     const uint8_t key[lumix::KEY_LENGTH] = {0x01, 0x02, 0x03, 0x04};
+    // At a whole second of the fake clock: the session (tens of ms) ends within it, so the time read after it is
+    // the one written, whatever time the earlier tests left on the clock.
+    fake::advance(1000 - fake::now() % 1000);
     TEST_ASSERT_TRUE(startSession(false));
     TEST_ASSERT_EQUAL(Reason::Accepted, run());
     uint8_t id[lumix::DEVICE_ID_LENGTH];
