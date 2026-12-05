@@ -1268,6 +1268,37 @@ test("the shutter's times in the documentation are the firmware's", () => {
   assert.ok(protocol.includes(`The down lasts ${down} ms`));
 });
 
+// The firmware's numbers that README.md and docs/GUIDE.md give: standby, pairing, the battery, the button, 'off'.
+test("the numbers in the README and the guide are the firmware's", () => {
+  const value = (file, name) => {
+    const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    const match = new RegExp(`constexpr uint(?:16|32)_t ${name} = (\\d+)( \\* MS_PER_MINUTE)?;`).exec(source);
+    assert.ok(match, name);
+    return Number(match[1]) * (match[2] ? 60000 : 1);
+  };
+  const text = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\s+/g, " ");
+  const readme = text("README.md");
+  const guide = text("docs/GUIDE.md");
+  const minutes = (ms) => ms / 60000;
+  const longStandby = minutes(value("link_policy.h", "LONG_STANDBY_AFTER_MS"));
+  assert.ok(readme.includes(`after ${longStandby} minutes its GPS sleeps`));
+  assert.equal(value("link_control.cpp", "STANDBY_SCAN_INTERVAL_MS"), 1000); // "every second"
+  assert.ok(guide.includes(`for the first ${longStandby} minutes it keeps the GPS ready and looks for the camera ` +
+    "every second"));
+  assert.ok(guide.includes(`out of sight for ${minutes(value("link_policy.h", "RARE_AFTER_MS"))} minutes`));
+  assert.ok(readme.includes(`The card waits up to ${value("pairing.cpp", "FIX_WAIT_MS") / 1000} s for GPS time, ` +
+    `then looks for the camera for up to ${value("pairing.cpp", "SEARCH_MS") / 1000} s`));
+  const hold = minutes(value("pairing.h", "GPS_HOLD_MS"));
+  assert.ok(readme.includes(`Its GPS then stays on for ${hold} minutes`));
+  assert.ok(guide.includes(`switch the GPS on for ${hold} minutes`));
+  assert.ok(readme.includes(`Below ${(value("battery_rules.h", "LOW_MV") / 1000).toFixed(2)} V`));
+  const press = value("button.h", "LONG_PRESS_MS") / 1000;
+  assert.ok(readme.includes(`within ${value("button.h", "CLICK_HOLD_GAP_MS") / 1000} s press again and hold for ` +
+    `${press} s`));
+  assert.ok(readme.includes(`**Off:** hold it for ${press} s`));
+  assert.ok(guide.includes(`power off after a ${value("power.h", "OFF_COUNTDOWN_MS") / 1000} s countdown`));
+});
+
 test("the location updates are explained with the firmware's timings", () => {
   const source = readFileSync(new URL("../../src/link_policy.h", import.meta.url), "utf8");
   const timing = (name) => {
