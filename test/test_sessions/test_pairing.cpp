@@ -53,7 +53,7 @@ void refuseTheLink()
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     fake::advertise(lumix::STATE_ON);
     link_control::start();
-    TEST_ASSERT_TRUE(fake::loopUntil([] { return link_control::state() == link_control::State::Stopped; }, 10000));
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return link_control::state() == link_control::State::Refused; }, 10000));
     fake::loop(30000);
     TEST_ASSERT_TRUE(fake::scanning);
     fake::camera.refuse = {};

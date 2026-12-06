@@ -23,8 +23,8 @@ void stop(bool keepGps);
 
 bool active();
 
-// What the link is doing, for 'status'. Stopped: the camera refused the card (see above).
-enum class State : uint8_t { Off, Searching, Connecting, Connected, Pausing, Stopped };
+// What the link is doing, for 'status'. Refused: the camera refused the card (see above); 'status' says "stopped".
+enum class State : uint8_t { Off, Searching, Connecting, Connected, Pausing, Refused };
 State state();
 
 // The location timing in effect, for 'status': in a connection the one in use (normal while

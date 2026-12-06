@@ -170,7 +170,7 @@ void test_link_stops_when_the_camera_refuses_the_time()
     link_control::start();
     fake::waitForFix();
     fake::loop(1000);
-    TEST_ASSERT_TRUE(link_control::state() == State::Stopped);
+    TEST_ASSERT_TRUE(link_control::state() == State::Refused);
     TEST_ASSERT_TRUE(fake::logged("refused the card"));
     TEST_ASSERT_FALSE(fake::linkUp());
 }
@@ -288,9 +288,9 @@ void test_older_link_ends_a_connection_whose_disconnect_was_lost()
     TEST_ASSERT_TRUE(fake::logged("the connection ended without its event"));
 }
 
-bool linkStopped()
+bool linkRefused()
 {
-    return link_control::state() == State::Stopped;
+    return link_control::state() == State::Refused;
 }
 
 void test_older_link_stops_after_three_connections_without_01()
@@ -301,7 +301,7 @@ void test_older_link_stops_after_three_connections_without_01()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 120000));
     TEST_ASSERT_EQUAL(3, fake::loggedCount("no 01 from the camera in 15 s"));
     TEST_ASSERT_TRUE(fake::logged("link: 3 connections in a row ended without camera 123456789a taking the card "
                                   "(last: no 01 from the camera in 15 s)"));
@@ -327,7 +327,7 @@ void test_older_link_counts_connections_without_01_from_the_last_one_the_camera_
     fake::camera.silent = {};
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::loggedCount("no 01 from the camera in 15 s") == 3; }, 200000));
     fake::loop(1000);
-    TEST_ASSERT_FALSE(linkStopped());
+    TEST_ASSERT_FALSE(linkRefused());
 }
 
 int refusals()
@@ -349,7 +349,7 @@ void test_older_link_counts_refusals_only_in_a_row()
     fake::advertise(lumix::STATE_ON);
     link_control::start();
     TEST_ASSERT_TRUE(fake::loopUntil(twoRefusals, 70000));
-    TEST_ASSERT_FALSE(linkStopped());
+    TEST_ASSERT_FALSE(linkRefused());
 
     fake::camera.refuse = {}; // the camera takes the card and a location: the count starts again
     olderConnectionsBefore = 0;
@@ -361,8 +361,8 @@ void test_older_link_counts_refusals_only_in_a_row()
     fake::clearLog();
     fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
     TEST_ASSERT_TRUE(fake::loopUntil(twoRefusals, 70000));
-    TEST_ASSERT_FALSE(linkStopped());
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 70000)); // the third in a row
+    TEST_ASSERT_FALSE(linkRefused());
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 70000)); // the third in a row
 }
 
 void startLink(uint8_t dialect = pairing_record::DIALECT_NEWER)
@@ -656,7 +656,7 @@ void test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock()
             fake::camera.refuse = {fake::Request::Write, handle};
             startLink();
             fake::loop(3000);
-            TEST_ASSERT_EQUAL(!clockOn, linkStopped());
+            TEST_ASSERT_EQUAL(!clockOn, linkRefused());
             TEST_ASSERT_EQUAL(clockOn, linkConnected());
             TEST_ASSERT_EQUAL(clockOn, fake::connectionWanted());
             TEST_ASSERT_EQUAL(clockOn ? 0 : 1, fake::refuseSounds);
@@ -672,7 +672,7 @@ void test_link_only_watches_after_a_refusal_until_link_on()
 {
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     startLink();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 5000));
     TEST_ASSERT_FALSE(fake::gpsOn);
     TEST_ASSERT_EQUAL(1, fake::refuseSounds);
     for (int step = 0; step < 1000 && fake::linkUp(); step++) {
@@ -687,7 +687,7 @@ void test_link_only_watches_after_a_refusal_until_link_on()
     TEST_ASSERT_EQUAL(10000, fake::scanIntervalMs);
     fake::loop(10 * 60000);
     TEST_ASSERT_EQUAL(1, fake::askedCount("connect")); // the camera on all the time: 32 min
-    TEST_ASSERT_TRUE(linkStopped());
+    TEST_ASSERT_TRUE(linkRefused());
     fake::camera.refuse = {};
     link_control::start();
     TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
@@ -700,7 +700,7 @@ void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_swi
 {
     fake::camera.disconnectAt = {fake::Request::Write, fake::TIME};
     startLink();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 120000));
     TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
     TEST_ASSERT_TRUE(fake::logged("3 connections in a row ended without camera 123456789a taking the card "
                                   "(last: time: the camera disconnected (HCI 0x13))"));
@@ -710,14 +710,14 @@ void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_swi
     TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
     fake::advertise(lumix::STATE_STANDBY); // switched off for 20 s
     fake::loop(20000);
-    TEST_ASSERT_TRUE(linkStopped());
+    TEST_ASSERT_TRUE(linkRefused());
     fake::advertise(lumix::STATE_ON);
     TEST_ASSERT_TRUE(fake::loopUntil(linkSearching, 30000));
     TEST_ASSERT_TRUE(fake::logged("link: camera 123456789a was switched off and on - looking for it again"));
     // Stopped again: the switch-off seen before does not count, the camera has to be switched off and on again.
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 120000));
     fake::loop(60000);
-    TEST_ASSERT_TRUE(linkStopped());
+    TEST_ASSERT_TRUE(linkRefused());
     fake::camera.disconnectAt = {}; // paired again meanwhile, say
     fake::advertise(lumix::STATE_STANDBY);
     fake::loop(20000);
@@ -737,7 +737,7 @@ void test_link_does_not_stop_for_closes_after_the_camera_took_the_time()
         TEST_ASSERT_TRUE(fake::lineWith("link: looking again in").find("(time again: the camera disconnected (HCI "
                                                                        "0x13))") != std::string::npos);
     }
-    TEST_ASSERT_FALSE(linkStopped());
+    TEST_ASSERT_FALSE(linkRefused());
     TEST_ASSERT_TRUE(fake::logged("link: looking again in 60 s"));
 }
 
@@ -756,7 +756,7 @@ void test_link_tries_a_scan_that_did_not_start_every_10_s()
     fake::reset();
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     startLink();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 5000));
     fake::scanStartFails = true;
     fake::loop(1000);
     fake::scanStarts = 0;
@@ -775,7 +775,7 @@ void test_link_does_not_take_lost_links_for_a_camera_that_forgot_the_card()
         fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
         startLink();
         fake::loop(180000);
-        TEST_ASSERT_FALSE(linkStopped());
+        TEST_ASSERT_FALSE(linkRefused());
         TEST_ASSERT_TRUE(fake::askedCount("connect") > 3);
     }
 }
@@ -793,7 +793,7 @@ void test_link_counts_closes_at_the_time_from_the_last_connection_that_took_the_
     fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::askedCount("connect") == 5; }, 200000));
     fake::loop(1000);
-    TEST_ASSERT_FALSE(linkStopped());
+    TEST_ASSERT_FALSE(linkRefused());
 }
 
 void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
@@ -801,7 +801,7 @@ void test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off()
     fake::clockOn = false;
     fake::camera.disconnectAt = {fake::Request::Write, fake::LOCATION};
     startLink();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 120000));
     TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
     fake::reset();
     fake::clockOn = false;
@@ -1007,7 +1007,7 @@ void test_link_counts_early_ends_after_a_connection_with_locations()
     fake::loop(1000);
     fake::camera.disconnectAt = {fake::Request::Write, fake::GPS_MODE};
     fake::endConnection(BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 120000));
     TEST_ASSERT_EQUAL(4, fake::askedCount("connect"));
 }
 
@@ -1054,7 +1054,7 @@ void test_link_starts_only_with_bluetooth_and_the_pairing_file()
     TEST_ASSERT_EQUAL(0, fake::gpsOffCount);
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     startLink();
-    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkRefused, 5000));
     link_control::stop(false);
     TEST_ASSERT_TRUE(link_control::state() == State::Off);
 }

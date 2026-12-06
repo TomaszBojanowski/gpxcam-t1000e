@@ -83,7 +83,7 @@ void test_other_values()
     state.gpsFix = false;
     state.gpsSatellites = 0;
     state.paired = false;
-    state.link = link_control::State::Stopped;
+    state.link = link_control::State::Refused;
     state.pairing = {pairing::Phase::Pausing, 2, pairing::Result::None};
     state.clockOn = false;
     state.timeZone = "<+0545>-5:45"; // a rule given directly

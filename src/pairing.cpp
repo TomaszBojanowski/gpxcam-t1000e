@@ -30,7 +30,7 @@ constexpr int MAX_ATTEMPTS = 3;
 constexpr uint32_t PAUSE_MS[MAX_ATTEMPTS - 1] = {10000, 30000}; // after attempts 1 and 2
 // A connection that never came up (session_end NoAnswer, NotEstablished) is tried again at once, at the
 // camera's next fresh pairing advertisement, this often per session: its pairing mode is short (an S5:
-// about 30 s), so the pauses above are kept for what fails after the link was made. A quick retry is not
+// about 30 s), so the pauses above are kept for what fails after the connection was made. A quick retry is not
 // an attempt.
 constexpr int QUICK_RETRIES = 5;
 constexpr uint32_t SCAN_RETRY_MS = 1000; // the search switches a stopped scan on again at most this often
@@ -149,27 +149,27 @@ void attemptFailed(const char *reason)
     enter(Phase::Pausing);
 }
 
-// A session that got no link at all: NoAnswer or NotEstablished.
-const char *noLinkText(session_end::Reason reason)
+// A session that got no connection at all: NoAnswer or NotEstablished.
+const char *noConnectionText(session_end::Reason reason)
 {
-    return reason == session_end::Reason::NotEstablished ? "link not established (0x3e)" : "no answer in connect";
+    return reason == session_end::Reason::NotEstablished ? "connection not established (0x3e)" : "no answer in connect";
 }
 
 void startSearch();
 
-// No link at all: a quick retry, or giving up when they are used up.
+// No connection at all: a quick retry, or giving up when they are used up.
 void quickRetry(session_end::Reason reason)
 {
     if (quickRetries >= QUICK_RETRIES) {
         char why[logger::LINE_MAX];
         snprintf(why, sizeof(why), "no connection to the camera after %d quick retries (last: %s)", QUICK_RETRIES,
-                 noLinkText(reason));
+                 noConnectionText(reason));
         giveUp(Result::Failed, why);
         return;
     }
     quickRetries++;
     attempt--; // the attempt did not reach the camera
-    logger::line("pair: quick retry %d/%d - %s", quickRetries, QUICK_RETRIES, noLinkText(reason));
+    logger::line("pair: quick retry %d/%d - %s", quickRetries, QUICK_RETRIES, noConnectionText(reason));
     startSearch(); // scanning again at once; a fresh pairing advertisement is needed (scanOn() clears the list)
 }
 
@@ -264,8 +264,8 @@ void switchToOlder()
     enter(Phase::WaitingForWifi);
 }
 
-// The session of either dialect. No link at all: a quick retry; a failure after the link was made, or a
-// refusal: a failed attempt with its pause.
+// The session of either dialect. No connection at all: a quick retry; a failure after the connection was made, or
+// a refusal: a failed attempt with its pause.
 void introducing()
 {
     if (olderMode ? older_session::poll() : newer_session::poll())
@@ -340,7 +340,7 @@ void startSession(bool older)
     }
     // A link the camera refused still watches for the camera's switch-off and on: it stops for the pairing as a
     // running one does, and starts again after it.
-    linkWasOn = link_control::active() || link_control::state() == link_control::State::Stopped;
+    linkWasOn = link_control::active() || link_control::state() == link_control::State::Refused;
     linkKeptOff = false;
     if (linkWasOn)
         link_control::stop(true); // keeps the GPS on

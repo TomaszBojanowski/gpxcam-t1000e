@@ -241,7 +241,8 @@ bool read(uint16_t handle);
 // The data must stay unchanged until WriteDone.
 bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withResponse = true);
 
-// Events lost because the queue was full, since start.
+// Events lost because their queue was full, since start: the connection's events and its parameter events
+// (poll()).
 uint32_t lostEvents();
 
 // Call from loop(): logs the parameters of each connection (interval, latency, supervision

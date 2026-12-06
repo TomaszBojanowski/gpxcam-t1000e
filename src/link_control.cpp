@@ -32,7 +32,7 @@ constexpr uint32_t QUICK_RETRY_MS = 1000;
 
 // Scan timing of the slower search modes (link_policy::SearchMode): this window every interval
 // (Normal: bluetooth.cpp's own).
-constexpr uint16_t SCAN_WINDOW_MS = 100;
+constexpr uint16_t SLOW_SCAN_WINDOW_MS = 100;
 constexpr uint16_t RARE_SCAN_INTERVAL_MS = 2000;
 // Standby: every 1 s, so the camera is found soon after a break between
 // photos; the GPS is on in this mode anyway, the scan adds little to the current.
@@ -40,7 +40,7 @@ constexpr uint16_t STANDBY_SCAN_INTERVAL_MS = 1000;
 constexpr uint16_t LONG_STANDBY_SCAN_INTERVAL_MS = 10000;
 
 enum class Phase { Off, Searching, Introducing, GpsMode, FindingCccd, EnablingNotifications, Connected, Pausing,
-                   Rejected };
+                   Refused };
 
 Phase phase = Phase::Off;
 uint32_t phaseStart = 0;
@@ -78,7 +78,7 @@ bool noFixLogged = false;
 bool waitingForTimeLogged = false; // "waiting for GPS time" said once per search
 bool weakSignalLogged = false;     // "too weak" said once per search
 uint32_t lastScanStartMs = 0;      // retries of a scan that failed to (re)start
-bool standbySinceRejected = false; // Phase::Rejected: the camera has been seen switched off since (watchForRestart())
+bool standbySinceRefused = false; // Phase::Refused: the camera has been seen switched off since (watchForRestart())
 constexpr uint32_t SCAN_RETRY_MS = 10000;
 // How long the search waits for the last connection to close: past its supervision timeout, 5 s (camera_link.cpp).
 // Then connecting goes on, which closes it (camera_connection::start()).
@@ -96,7 +96,7 @@ link_policy::SearchMode mode = link_policy::SearchMode::Normal;
 
 // Counters since 'link on'.
 uint32_t sentCount = 0;
-uint32_t failedCount = 0;
+uint32_t refusedCount = 0;
 
 // Data of the write in progress; the SoftDevice may read it until WriteDone.
 uint8_t txData[lumix::LOCATION_LENGTH];
@@ -183,13 +183,13 @@ void setScanFor(link_policy::SearchMode searchMode)
         bluetooth::setNormalScanTiming();
         break;
     case link_policy::SearchMode::Rare:
-        bluetooth::setScanTiming(RARE_SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+        bluetooth::setScanTiming(RARE_SCAN_INTERVAL_MS, SLOW_SCAN_WINDOW_MS);
         break;
     case link_policy::SearchMode::Standby:
-        bluetooth::setScanTiming(STANDBY_SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+        bluetooth::setScanTiming(STANDBY_SCAN_INTERVAL_MS, SLOW_SCAN_WINDOW_MS);
         break;
     case link_policy::SearchMode::LongStandby:
-        bluetooth::setScanTiming(LONG_STANDBY_SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+        bluetooth::setScanTiming(LONG_STANDBY_SCAN_INTERVAL_MS, SLOW_SCAN_WINDOW_MS);
         break;
     }
 }
@@ -208,17 +208,17 @@ void applyMode(uint32_t now)
             break;
         case link_policy::SearchMode::Rare:
             logger::line("link: camera %s not seen for %lu min - scan %u ms every %u s, GPS in Backup", serialText,
-                         (unsigned long)(link_policy::RARE_AFTER_MS / link_policy::MS_PER_MINUTE), SCAN_WINDOW_MS,
+                         (unsigned long)(link_policy::RARE_AFTER_MS / link_policy::MS_PER_MINUTE), SLOW_SCAN_WINDOW_MS,
                          RARE_SCAN_INTERVAL_MS / 1000);
             break;
         case link_policy::SearchMode::Standby:
             logger::line("link: camera %s in standby - scan %u ms every %u s, waiting for it to switch on", serialText,
-                         SCAN_WINDOW_MS, STANDBY_SCAN_INTERVAL_MS / 1000);
+                         SLOW_SCAN_WINDOW_MS, STANDBY_SCAN_INTERVAL_MS / 1000);
             break;
         case link_policy::SearchMode::LongStandby:
             logger::line("link: camera %s in standby for %lu min - scan %u ms every %u s, GPS in Backup", serialText,
                          (unsigned long)(link_policy::LONG_STANDBY_AFTER_MS / link_policy::MS_PER_MINUTE),
-                         SCAN_WINDOW_MS, LONG_STANDBY_SCAN_INTERVAL_MS / 1000);
+                         SLOW_SCAN_WINDOW_MS, LONG_STANDBY_SCAN_INTERVAL_MS / 1000);
             break;
         }
     }
@@ -297,7 +297,7 @@ void connectionFailed(const char *reason)
     pause(why);
 }
 
-void rejectedByCamera()
+void refusedByCamera()
 {
     logger::line("link: camera %s refused the card (it does not know it) - 'pair' again, or switch the camera "
                  "off for a minute, then on",
@@ -305,11 +305,11 @@ void rejectedByCamera()
     sound::playRefuse(sound::Kind::Event);
     bluetooth::scanOff(); // watchForRestart() scans again once the connection has closed
     gps::off();           // nothing to send to
-    standbySinceRejected = false;
-    enter(Phase::Rejected);
+    standbySinceRefused = false;
+    enter(Phase::Refused);
 }
 
-// Phase::Rejected: a scan for the camera being switched off (06) and on (00) again, as after it was paired again or
+// Phase::Refused: a scan for the camera being switched off (06) and on (00) again, as after it was paired again or
 // when only its own state kept it from taking the card; then the link starts afresh. For its first 20 min the scan
 // is as in a standby, so that a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so,
 // docs/PROTOCOL.md), then as in a long standby.
@@ -321,17 +321,17 @@ void watchForRestart(uint32_t now)
         if (camera_link::connected() || now - lastScanStartMs < SCAN_RETRY_MS)
             return; // the refused connection still closing, or a scan that failed to start
         lastScanStartMs = now;
-        bluetooth::setScanTiming(interval, SCAN_WINDOW_MS);
+        bluetooth::setScanTiming(interval, SLOW_SCAN_WINDOW_MS);
         bluetooth::scanOn(bluetooth::LogTo::SerialOnly);
         return;
     }
-    bluetooth::setScanTiming(interval, SCAN_WINDOW_MS); // nothing when it is the same
+    bluetooth::setScanTiming(interval, SLOW_SCAN_WINDOW_MS); // nothing when it is the same
     const camera_list::Entry *camera = pairedCamera();
     if (camera == nullptr)
         return;
     if (camera->last.camera.state == lumix::STATE_STANDBY) {
-        standbySinceRejected = true;
-    } else if (camera->last.camera.state == lumix::STATE_ON && standbySinceRejected) {
+        standbySinceRefused = true;
+    } else if (camera->last.camera.state == lumix::STATE_ON && standbySinceRefused) {
         logger::line("link: camera %s was switched off and on - looking for it again", serialText);
         link_control::start();
     }
@@ -339,22 +339,22 @@ void watchForRestart(uint32_t now)
 
 // A refused GPS mode or first location while the connection is open, when it means that the
 // camera does not know the card (link_policy::refusalMeansUnknownCard()).
-void rejectedWhileConnected(const char *what, uint16_t status)
+void refusedWhileConnected(const char *what, uint16_t status)
 {
     logger::line("link: %s refused (GATT 0x%04x)", what, status);
     camera_link::close(); // its Disconnected event is dropped by the next connect
-    rejectedByCamera();
+    refusedByCamera();
 }
 
-// A connection in which the camera did not take the card: the third in a row stops the card as a refusal does
-// (link_policy::notTakenMeansUnknownCard()). True if it stopped.
-bool notTakenStopped(const char *failure)
+// A connection in which the camera did not take the card: the third in a row counts as a refusal
+// (link_policy::notTakenMeansUnknownCard()). True if it did.
+bool notTakenIsRefusal(const char *failure)
 {
     if (!link_policy::notTakenMeansUnknownCard(&notTakenInARow))
         return false;
     logger::line("link: %u connections in a row ended without camera %s taking the card (last: %s)",
                  (unsigned)notTakenInARow, serialText, failure);
-    rejectedByCamera();
+    refusedByCamera();
     return true;
 }
 
@@ -459,7 +459,7 @@ void onDisconnected(uint16_t reason)
         newer_session::forgetHandles("disconnected during the setup");
     // With the clock off the camera has not taken the card before a location (link_policy).
     if (!sentBefore && reason == BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION && !cameraKnowsCard() &&
-        notTakenStopped("the camera disconnected (HCI 0x13)"))
+        notTakenIsRefusal("the camera disconnected (HCI 0x13)"))
         return;
     char why[logger::LINE_MAX];
     snprintf(why, sizeof(why), "disconnected from camera %s after %lu s (HCI 0x%02x)", serialText,
@@ -504,12 +504,12 @@ void onLocationWritten(const camera_link::Event &event)
                      (unsigned)rateGuard.lateAnswers(), (unsigned long)link_policy::LATE_ANSWER_MS);
     if (event.status != BLE_GATT_STATUS_SUCCESS && !sentBefore &&
         link_policy::refusalMeansUnknownCard(link_policy::IntroductionWrite::FirstLocation, cameraKnowsCard())) {
-        rejectedWhileConnected("first location", event.status);
+        refusedWhileConnected("first location", event.status);
         return;
     }
     lastRefused = event.status != BLE_GATT_STATUS_SUCCESS;
     if (lastRefused) {
-        failedCount++;
+        refusedCount++;
         // The first of a connection in the history: a camera that refuses them all looks connected otherwise.
         char text[logger::LINE_MAX];
         snprintf(text, sizeof(text), "link: location refused (GATT 0x%04x), answer %lu ms", event.status,
@@ -636,7 +636,7 @@ void settingUp()
             if (event.status != BLE_GATT_STATUS_SUCCESS &&
                 link_policy::refusalMeansUnknownCard(link_policy::IntroductionWrite::GpsMode,
                                                      newer_session::writesTime())) {
-                rejectedWhileConnected("GPS mode", event.status);
+                refusedWhileConnected("GPS mode", event.status);
                 continue;
             }
             if (event.status != BLE_GATT_STATUS_SUCCESS) {
@@ -746,7 +746,7 @@ const char *phaseText()
     case Phase::FindingCccd:
     case Phase::EnablingNotifications:
         return "connecting";
-    case Phase::Rejected:
+    case Phase::Refused:
         return "stopped: the camera refused the card";
     case Phase::Searching: // logState() has lines of its own for these
     case Phase::Connected:
@@ -782,12 +782,12 @@ void introductionEnded(session_end::Reason reason, const char *failure)
         break;
     case session_end::Reason::Refused:
         if (!olderLink)
-            rejectedByCamera(); // the newer dialect's refusal shows an unknown card at once
-        else if (!notTakenStopped(failure))
+            refusedByCamera(); // the newer dialect's refusal shows an unknown card at once
+        else if (!notTakenIsRefusal(failure))
             connectionFailed(failure);
         break;
     case session_end::Reason::NotTaken:
-        if (!notTakenStopped(failure))
+        if (!notTakenIsRefusal(failure))
             connectionFailed(failure);
         break;
     case session_end::Reason::EndedEarly:
@@ -852,7 +852,7 @@ void start()
     searchStartMs = millis();
     mode = link_policy::SearchMode::Normal;
     bluetooth::setNormalScanTiming();
-    sentCount = failedCount = 0;
+    sentCount = refusedCount = 0;
     if (!gps::isOn())
         gps::on();
     logger::line("link: on - looking for camera %s", serialText);
@@ -861,7 +861,7 @@ void start()
 
 void stop(bool keepGps)
 {
-    if (!active() && phase != Phase::Rejected)
+    if (!active() && phase != Phase::Refused)
         return;
     shutter::connectionEnded();
     newer_session::cancel();
@@ -886,7 +886,7 @@ void requestShutter()
 
 bool active()
 {
-    return phase != Phase::Off && phase != Phase::Rejected;
+    return phase != Phase::Off && phase != Phase::Refused;
 }
 
 Activity activity()
@@ -931,8 +931,8 @@ State state()
         return State::Connected;
     case Phase::Pausing:
         return State::Pausing;
-    case Phase::Rejected:
-        return State::Stopped;
+    case Phase::Refused:
+        return State::Refused;
     }
     return State::Off;
 }
@@ -960,7 +960,7 @@ void logState()
         logger::transient("link: connected to camera %s%s for %lu s, last location %s, %lu sent, %lu refused, "
                           "%s timing, %u late",
                           serialText, olderLink ? " (older dialect)" : "", (unsigned long)((now - connectedAt) / 1000),
-                          last, (unsigned long)sentCount, (unsigned long)failedCount, timingText(),
+                          last, (unsigned long)sentCount, (unsigned long)refusedCount, timingText(),
                           (unsigned)rateGuard.lateAnswers());
     else if (phase == Phase::Introducing && olderLink) {
         logger::transient("link: connecting to camera %s (older dialect)", serialText);
@@ -982,7 +982,7 @@ void poll()
     switch (phase) {
     case Phase::Off:
         break;
-    case Phase::Rejected:
+    case Phase::Refused:
         watchForRestart(now);
         break;
     case Phase::Searching:

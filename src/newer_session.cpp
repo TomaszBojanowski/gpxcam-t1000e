@@ -32,7 +32,7 @@ enum class Step { Idle, Connecting, Mtu, Service, Characteristics, Key, DeviceId
 
 Step step = Step::Idle; // the time limit of each step: camera_connection
 bool keepOpen = false;
-bool timeWritten = true; // set at the start: false only with the clock off in a lasting connection
+bool writingTime = true; // this introduction writes the time: not with the clock off in a lasting connection
 
 uint8_t cardUuid[lumix::UUID_LENGTH];
 newer_session::Discovered info = {}; // MTU, service end, handles and properties
@@ -283,7 +283,7 @@ void onWritten(const camera_link::Event &event, void (*next)())
 {
     if (event.status != BLE_GATT_STATUS_SUCCESS) {
         setFailure("%s: refused (GATT 0x%04x)", stepName(step), event.status);
-        const bool unknownCard = link_policy::refusalMeansUnknownCard(introductionWrite(step), timeWritten);
+        const bool unknownCard = link_policy::refusalMeansUnknownCard(introductionWrite(step), writingTime);
         fail(unknownCard ? session_end::Reason::Refused : session_end::Reason::Failed);
         return;
     }
@@ -447,7 +447,7 @@ void handleEvent(const camera_link::Event &event)
         break;
     case Step::DeviceName:
         if (event.type == EventType::WriteDone)
-            onWritten(event, timeWritten ? writeTime : introduceWithoutTime);
+            onWritten(event, writingTime ? writeTime : introduceWithoutTime);
         break;
     case Step::Time:
         if (event.type == EventType::WriteDone)
@@ -501,7 +501,7 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     info = {};
     info.mtu = BLE_GATT_ATT_MTU_DEFAULT;
     keepOpen = keepConnection;
-    timeWritten = !keepConnection || tz_store::setsClock();
+    writingTime = !keepConnection || tz_store::setsClock();
     return true;
 }
 
@@ -523,7 +523,7 @@ bool poll()
 
 bool writesTime()
 {
-    return timeWritten;
+    return writingTime;
 }
 
 const Discovered &discovered()

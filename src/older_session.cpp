@@ -270,7 +270,7 @@ unsigned listedCharacteristics = 0;
 // pairing ends. A failed introduction (a characteristic not there, a refusal) ends once listed.
 bool listPaused = false;
 uint16_t listResumeFrom = 0; // the next attribute search; 0: the declarations, from listIndex
-bool timeWritten = false;    // pairing: the camera has the time, so the list's end accepts the card
+bool cameraHasTime = false;  // pairing: the camera has the time, so the list's end accepts the card
 session_end::Reason endAfterListReason = session_end::Reason::Failed;
 char endAfterList[48] = ""; // why the attempt ends once listed; empty: it goes on
 // Of a notification, what goes into the log: Copy log does not hide its bytes.
@@ -300,7 +300,7 @@ bool listEndEndsAttempt()
 {
     if (endAfterList[0] != '\0')
         endWith(endAfterListReason, "%s", endAfterList);
-    else if (timeWritten)
+    else if (cameraHasTime)
         accept();
     else
         return false;
@@ -358,7 +358,7 @@ void resumeList()
 // Between two requests of the list: 01 has come, so the time goes first (afterTimeWritten() resumes the list).
 bool pauseListForTime(uint16_t resumeFrom)
 {
-    if ((!knownByLocationNotify && !knownByTimeNotify) || timeWritten || endAfterList[0] != '\0')
+    if ((!knownByLocationNotify && !knownByTimeNotify) || cameraHasTime || endAfterList[0] != '\0')
         return false;
     listPaused = true;
     listResumeFrom = resumeFrom;
@@ -370,7 +370,7 @@ bool pauseListForTime(uint16_t resumeFrom)
 // its end accepts the card.
 void afterTimeWritten()
 {
-    timeWritten = true;
+    cameraHasTime = true;
     if (listPaused)
         resumeList();
     else if (listArmed)
@@ -880,7 +880,7 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     notifyIndex = 0;
     listPaused = false;
     listResumeFrom = 0;
-    timeWritten = false;
+    cameraHasTime = false;
     endAfterList[0] = '\0';
     return true;
 }

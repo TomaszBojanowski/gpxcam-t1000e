@@ -34,8 +34,8 @@ const char *linkValue(link_control::State link)
         return "connected";
     case link_control::State::Pausing:
         return "pausing";
-    case link_control::State::Stopped:
-        return "stopped";
+    case link_control::State::Refused:
+        return "stopped"; // the card page and the app read this word
     }
     return "unknown";
 }
