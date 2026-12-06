@@ -71,8 +71,8 @@ kept between connections, link, battery and sound rules, the battery log's batch
 the lines of `status`, the console's commands and help (against the table in
 [docs/GUIDE.md](GUIDE.md#serial-console-service) and the commands of the card page) – are tested with made-up
 data and the vectors from `docs/PROTOCOL.md`. The second command runs the state machines – the introduction in
-both dialects, pairing, the link, the button and the shutter – against fakes of the hardware and a test camera
-that can disconnect, stay silent or refuse at any step. The third writes and reads the card's records on a
-fake of its file system that can fail at any step. The fourth (Node.js, tested with version 22) tests the card
-page with a simulated card. The last four check the desktop app's page and icons, that comments tell no
-history of the code, and the time zone table against its sources.
+both dialects, pairing, the link, the button, the shutter and the GPS's setup – against fakes of the hardware
+and a test camera that can disconnect, stay silent or refuse at any step. The third writes and reads the
+card's records on a fake of its file system that can fail at any step. The fourth (Node.js, tested with
+version 22) tests the card page with a simulated card. The last four check the desktop app's page and icons,
+that comments tell no history of the code, and the time zone table against its sources.

@@ -79,6 +79,7 @@ void printLog();
 extern bool gpsOn;
 extern bool gpsFix; // a fix with fresh time and position while the GPS is on
 extern int gpsOffCount;
+extern std::vector<std::string> gpsCommands; // the bodies gps::sendCommand() sent, e.g. "PAIR063,-1"
 
 // ---- The button's pin (button.h)
 

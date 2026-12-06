@@ -100,6 +100,7 @@ void addLine(const char *format, va_list args, bool kept)
 bool gpsOn = false;
 bool gpsFix = false;
 int gpsOffCount = 0;
+std::vector<std::string> gpsCommands;
 bool buttonPressed = false;
 int pairingSounds = 0;
 int pairedSounds = 0;
@@ -177,6 +178,7 @@ void reset()
     gpsFix = false;
     fixSeen = false;
     gpsOffCount = 0;
+    gpsCommands.clear();
     buttonPressed = false;
     pairingSounds = 0;
     pairedSounds = 0;
@@ -355,6 +357,11 @@ bool utcSinceFix(uint32_t maxAgeMs, int64_t *unixSeconds, uint32_t *ageMs)
     *unixSeconds = 1791930000 + fake::now() / 1000;
     *ageMs = age;
     return true;
+}
+
+void sendCommand(const char *body, bool)
+{
+    fake::gpsCommands.push_back(body);
 }
 
 bool position(int32_t *latitudeE7, int32_t *longitudeE7, int32_t *altitudeDm)
