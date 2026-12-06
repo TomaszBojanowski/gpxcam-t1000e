@@ -189,6 +189,10 @@ extern uint32_t answerMs;
 // After close() the connection lasts until its Disconnected, at the next connection event: 48.75 ms apart
 // with the card's parameters (camera_link.cpp), so this long (or answerMs, if longer).
 constexpr uint32_t CLOSE_MS = 50;
+// connect() to the connection (camera_link's handle and its Connected event): 30-500 ms with the S5II, measured on
+// the card's console; the shortest.
+constexpr uint32_t CONNECT_MS = 30;
+bool connecting(); // connect() without its connection or close() yet: the SoftDevice starts no scan meanwhile
 
 // The test camera's value handles.
 constexpr uint16_t SERVICE_START = 0x0010;

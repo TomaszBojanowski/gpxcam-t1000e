@@ -113,6 +113,7 @@ int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
 bool scanStartFails = false;
 int scanStarts = 0;
+bool startFailureLogged = false;
 pairing_record::Record record = {};
 bool storeReady = true;
 bool storeWritable = true;
@@ -189,6 +190,7 @@ void reset()
     scanIntervalMs = 100;
     scanStartFails = false;
     scanStarts = 0;
+    startFailureLogged = false;
     record = {};
     memcpy(record.uuid, CARD_UUID, sizeof(record.uuid));
     storeReady = true;
@@ -406,8 +408,13 @@ bool ready()
 void scanOn(LogTo logTo)
 {
     fake::scanStarts++;
-    if (fake::scanStartFails)
+    if (fake::scanStartFails || fake::connecting()) { // as bluetooth::scanOn(): once until a scan starts
+        if (!fake::startFailureLogged)
+            logger::line("scan: could not start (tried again quietly until it starts)");
+        fake::startFailureLogged = true;
         return;
+    }
+    fake::startFailureLogged = false;
     if (logTo == LogTo::History)
         fake::keptScanLines++;
     fake::camerasLogTo = logTo;

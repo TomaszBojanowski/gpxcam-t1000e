@@ -43,6 +43,20 @@ void startOlderPairing()
 // Three attempts that each wait 300 s for the Wi-Fi step, with the pauses between them.
 constexpr uint32_t THREE_ATTEMPTS_MS = 20 * 60000;
 
+// A link stopped because the camera refused the card, its slow watch for a switch-off and on running.
+void refuseTheLink()
+{
+    fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
+    fake::camera.refuse = {fake::Request::Write, fake::TIME};
+    fake::advertise(lumix::STATE_ON);
+    link_control::start();
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return link_control::state() == link_control::State::Stopped; }, 10000));
+    fake::loop(30000);
+    TEST_ASSERT_TRUE(fake::scanning);
+    fake::camera.refuse = {};
+}
+
 } // namespace
 
 void test_pairing_pairs_a_newer_camera_and_starts_the_link()
@@ -217,6 +231,32 @@ void test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it()
     TEST_ASSERT_FALSE(fake::scanning);
     fake::loop(600000);
     TEST_ASSERT_FALSE(fake::gpsOn);
+}
+
+// Pair again on a link the camera refused: the link's slow watch stops for the pairing, which looks for the camera
+// at the normal timing (radio 50 ms of every 100 ms, bluetooth.cpp) and alone, no scan of the link while it connects.
+void test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing()
+{
+    refuseTheLink();
+    pairing::start(); // the camera is on, not in pairing mode yet
+    fake::loop(5000);
+    TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
+    fake::advertise(lumix::STATE_PAIRING);
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 30000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::Paired);
+    TEST_ASSERT_FALSE(fake::logged("scan: could not start"));
+    TEST_ASSERT_TRUE(link_control::active());
+}
+
+// A pairing on a refused link that does not pair: the link starts again, as after a pairing on a running one; a
+// camera that still does not know the card stops it again.
+void test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again()
+{
+    refuseTheLink();
+    pairing::start(); // the camera stays on, never in pairing mode
+    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 300000));
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotInPairingMode);
+    TEST_ASSERT_TRUE(link_control::active());
 }
 
 void test_pairing_starts_the_link_again_when_it_ends()
@@ -830,6 +870,8 @@ void runPairingTests()
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_the_session);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs);
     RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
+    RUN_TEST(test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing);
+    RUN_TEST(test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again);
     RUN_TEST(test_pairing_starts_the_link_again_when_it_ends);
     RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);
     RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);

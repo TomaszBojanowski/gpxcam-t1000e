@@ -337,7 +337,9 @@ void startSession(bool older)
         lastResult = Result::NotPossible;
         return;
     }
-    linkWasOn = link_control::active();
+    // A link the camera refused still watches for the camera's switch-off and on: it stops for the pairing as a
+    // running one does, and starts again after it.
+    linkWasOn = link_control::active() || link_control::state() == link_control::State::Stopped;
     linkKeptOff = false;
     if (linkWasOn)
         link_control::stop(true); // keeps the GPS on
