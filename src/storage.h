@@ -18,7 +18,15 @@
 // Loop task only, except begin() in setup().
 #pragma once
 
+#include <stdint.h>
+
 namespace storage {
+
+// The core's file system: LFS_FLASH_ADDR, LFS_FLASH_TOTAL_SIZE (in 4 KB pages) and LFS_BLOCK_SIZE in
+// InternalFileSystem.cpp (not exported); begin() checks the size against the core's configuration.
+constexpr uint32_t AREA_START = 0xED000;
+constexpr uint32_t AREA_PAGES = 7;
+constexpr uint32_t BLOCK_SIZE = 128;
 
 // Call in setup() before bluetooth::begin(). Mounting only reads (lfs_mount, littlefs 1.7).
 void begin();

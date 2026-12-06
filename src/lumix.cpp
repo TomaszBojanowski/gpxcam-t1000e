@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "bytes.h"
+
 namespace lumix {
 
 namespace {
@@ -33,12 +35,6 @@ void putU16(uint8_t *out, uint16_t value)
 {
     out[0] = (uint8_t)value;
     out[1] = (uint8_t)(value >> 8);
-}
-
-void putU32(uint8_t *out, uint32_t value)
-{
-    for (size_t i = 0; i < 4; i++)
-        out[i] = (uint8_t)(value >> (8 * i));
 }
 
 constexpr uint8_t LOCATION_VALID = 0x41; // 'A'
@@ -111,13 +107,12 @@ const char *stateName(uint8_t state)
 
 size_t formatSerial(const uint8_t serial[SERIAL_LENGTH], char *out, size_t size)
 {
-    static const char HEX_DIGITS[] = "0123456789abcdef";
     constexpr size_t TEXT_LENGTH = 2 * SERIAL_LENGTH;
     if (out == nullptr || size < TEXT_LENGTH + 1)
         return 0;
     for (size_t i = 0; i < SERIAL_LENGTH; i++) {
-        out[2 * i] = HEX_DIGITS[serial[i] >> 4];
-        out[2 * i + 1] = HEX_DIGITS[serial[i] & 0x0F];
+        out[2 * i] = bytes::HEX_LOWER[serial[i] >> 4];
+        out[2 * i + 1] = bytes::HEX_LOWER[serial[i] & 0x0F];
     }
     out[TEXT_LENGTH] = '\0';
     return TEXT_LENGTH;
@@ -175,9 +170,9 @@ void locationData(int64_t unixSeconds, int32_t latitudeE7, int32_t longitudeE7, 
         metres = INT16_MAX;
     if (metres < INT16_MIN)
         metres = INT16_MIN;
-    putU32(&out[0], (uint32_t)gpsSeconds);
-    putU32(&out[4], (uint32_t)latitudeE7);
-    putU32(&out[8], (uint32_t)longitudeE7);
+    bytes::putU32(&out[0], (uint32_t)gpsSeconds);
+    bytes::putU32(&out[4], (uint32_t)latitudeE7);
+    bytes::putU32(&out[8], (uint32_t)longitudeE7);
     putU16(&out[12], (uint16_t)(int16_t)metres);
     out[14] = LOCATION_VALID;
     out[15] = 0x00;

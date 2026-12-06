@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "bytes.h"
-#include "pairing_record.h" // crc32(): the same checksum as the pairing file
+#include "crc32.h"
 #include "posix_tz.h"
 #include "tz_table.h"
 
@@ -77,7 +77,7 @@ void encode(const Record &record, uint8_t out[SIZE])
     out[CLOCK_OFFSET] = record.clockOff ? CLOCK_OFF : CLOCK_ON;
     memcpy(&out[NAME_OFFSET], record.name, strnlen(record.name, NAME_SIZE - 1));
     memcpy(&out[RULE_OFFSET], record.rule, strnlen(record.rule, RULE_SIZE - 1));
-    bytes::putU32(&out[CRC_OFFSET], pairing_record::crc32(out, CRC_OFFSET));
+    bytes::putU32(&out[CRC_OFFSET], crc::crc32(out, CRC_OFFSET));
 }
 
 Status decode(const uint8_t *data, size_t length, Record *record)
@@ -88,7 +88,7 @@ Status decode(const uint8_t *data, size_t length, Record *record)
         return Status::WrongMagic;
     if (data[VERSION_OFFSET] != VERSION)
         return Status::WrongVersion;
-    if (bytes::getU32(&data[CRC_OFFSET]) != pairing_record::crc32(data, CRC_OFFSET))
+    if (bytes::getU32(&data[CRC_OFFSET]) != crc::crc32(data, CRC_OFFSET))
         return Status::BadChecksum;
     const char *name = (const char *)&data[NAME_OFFSET];
     const char *rule = (const char *)&data[RULE_OFFSET];

@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "bytes.h"
+
 namespace camera_list {
 
 namespace {
@@ -98,7 +100,6 @@ const char *addressTypeName(uint8_t type)
 
 size_t formatAddress(const uint8_t address[ADDRESS_LENGTH], char *out, size_t size)
 {
-    static const char HEX_DIGITS[] = "0123456789abcdef";
     constexpr size_t TEXT_LENGTH = 3 * ADDRESS_LENGTH - 1; // "aa:" x 5 + "ff"
     if (out == nullptr || size < TEXT_LENGTH + 1)
         return 0;
@@ -107,8 +108,8 @@ size_t formatAddress(const uint8_t address[ADDRESS_LENGTH], char *out, size_t si
         const uint8_t byte = address[ADDRESS_LENGTH - 1 - i];
         if (i > 0)
             *p++ = ':';
-        *p++ = HEX_DIGITS[byte >> 4];
-        *p++ = HEX_DIGITS[byte & 0x0F];
+        *p++ = bytes::HEX_LOWER[byte >> 4];
+        *p++ = bytes::HEX_LOWER[byte & 0x0F];
     }
     *p = '\0';
     return TEXT_LENGTH;

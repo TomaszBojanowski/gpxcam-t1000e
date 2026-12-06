@@ -77,8 +77,15 @@ void printLog();
 // ---- GPS (gps.h)
 
 extern bool gpsOn;
-extern bool gpsFix; // a fix with fresh time and position while the GPS is on
+extern bool gpsFix; // the sky gives a fix: there is one FIX_AFTER_ON_MS after the GPS was switched on
+// The GPS's first fix after it is switched on (a hot start, its backup supply on): 8-50 s on the card ("first fix
+// N s after power on" in its log); the shortest.
+constexpr uint32_t FIX_AFTER_ON_MS = 8000;
+bool hasFix(); // a fix with fresh time and position now
+// Loop steps until the GPS, switched on by the card, has its first fix (at most FIX_AFTER_ON_MS), and one more.
+void waitForFix();
 extern int gpsOffCount;
+extern std::vector<std::string> gpsCommands; // the bodies gps::sendCommand() sent, e.g. "PAIR063,-1"
 
 // ---- The button's pin (button.h)
 
@@ -99,9 +106,11 @@ extern bool scanning;
 extern bool scanForDump; // the scan is on only for a 'diag scan' run
 extern int keptScanLines; // scan on/off lines that go into the history
 extern uint16_t scanIntervalMs;
+extern uint16_t scanWindowMs;
 extern bool scanStartFails; // scanOn() starts nothing, as when the SoftDevice refuses the start
 extern int scanStarts;      // scanOn() calls
-// The test camera advertises in this state: the scan sees it at every loop step while it is on.
+// The test camera advertises in this state, as often as the S5II does in it; the scan hears an advertisement only
+// within its window.
 void advertise(uint8_t state, int8_t rssi = -50);
 void stopAdvertising();
 // Another LUMIX camera (its serial number ends in 9b) advertises too, until reset().
@@ -115,6 +124,7 @@ extern bool storeWritable;
 extern bool saveOk;
 extern link_policy::Updates updates;
 extern bool clockOn;
+extern bool zoneLost; // tz_store: the time zone file was damaged; the camera's clock is left alone
 extern bool shutter;
 // The record as after pairing the test camera in this dialect.
 void pairCamera(uint8_t dialect);
@@ -153,7 +163,7 @@ struct Camera {
     uint16_t knownOn = 0x0052;     // OLDER_LOCATION_NOTIFY
     bool plainIdentifier = true;       // OlderPlain: has the identifier in the clear (false: neither identifier)
     bool plainWithoutResponse = false; // OlderPlain: its identifier and name can also be written without response
-    bool largeGatt = false; // older: as many services and characteristics as the S5II (11 and 97), for its GATT list
+    bool largeGatt = false; // older: about as many as the S5II has (11 services, 97 characteristics; here 11 and 99)
     // Each attribute search answer comes this late with one attribute (0: at once, up to 12): a camera whose 16- and
     // 128-bit types alternate answers one at a time (a tester's S5: 18 s for its search).
     uint32_t attributeAnswerMs = 0;
@@ -231,6 +241,13 @@ constexpr uint16_t NEWER_SHUTTER_COMMAND = 0x0026;
 constexpr uint16_t NEWER_SHUTTER_ANSWER = 0x0028;
 constexpr uint16_t NEWER_SHUTTER_ANSWER_CCCD = 0x0029;
 constexpr uint16_t NEWER_SHUTTER_LATE_CCCD = 0x002A;
+// The S5II's notifications 01 on two characteristics of its own while connected: one once right after connecting,
+// the other every 30 s (0x0094 and 0x0046 on the S5II, docs/PROTOCOL.md); here at handles of the fake's layout.
+constexpr uint16_t ONCE_NOTIFY = 0x0072;
+constexpr uint16_t PERIODIC_NOTIFY = 0x0070;
+constexpr uint32_t PERIODIC_NOTIFY_MS = 30000;
+// The fake camera's part of each loop step: the newer camera's notifications above while a connection is up.
+void cameraTick();
 // The handles of the shutter in the dialect the test camera speaks.
 uint16_t shutterCommandHandle();
 uint16_t shutterAnswerHandle();

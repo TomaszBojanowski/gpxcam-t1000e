@@ -28,13 +28,10 @@ constexpr uint32_t BOOT_TIMEOUT_MS = 3000;  // $PAIR011,001 arrives about 0.3 s 
 constexpr uint32_t REPLY_TIMEOUT_MS = 1000;
 constexpr int MAX_ATTEMPTS = 3;
 
-constexpr long ACK_DONE = 0;
-constexpr long ACK_IN_PROGRESS = 1;
 constexpr long ACK_RESULT_MAX = 5;
 constexpr long STARTUP_NOTIFICATION = 1;
 constexpr long COMMAND_SET_RATE = 62; // $PAIR062, as reported in $PAIR001
 constexpr long COMMAND_SET_MODE = 66; // $PAIR066
-constexpr long COMMAND_LOCK_SLEEP = 382;
 
 constexpr int NMEA_TYPES = 10; // $PAIR062/063 types 0..9
 const char *const TYPE_NAMES[NMEA_TYPES] = {"GGA", "GLL", "GSA", "GSV", "RMC", "VTG", "ZDA", "GRS", "GST", "GNS"};
@@ -184,27 +181,23 @@ void handleMode(const char *s)
     lockSleep();
 }
 
-void handleAck(const char *s)
+void handleAck(long command, long result)
 {
-    long command = 0;
-    long result = 0;
-    if (!nmea::fieldInt(s, 1, 0, 999, &command) || !nmea::fieldInt(s, 2, 0, ACK_RESULT_MAX, &result))
-        return;
-    if (result == ACK_IN_PROGRESS)
+    if (result == gps_setup::ACK_IN_PROGRESS)
         return;
     if (step == Step::SetRate && command == COMMAND_SET_RATE) {
-        if (result == ACK_DONE)
+        if (result == gps_setup::ACK_DONE)
             changedRates++;
         else
             logger::line("gps: $PAIR062 for %s failed (result %ld)", TYPE_NAMES[rateType], result);
         setRate(nextRateToSet(rateType + 1));
-    } else if (step == Step::LockSleep && command == COMMAND_LOCK_SLEEP) {
-        if (result == ACK_DONE)
+    } else if (step == Step::LockSleep && command == gps_setup::COMMAND_LOCK_SLEEP) {
+        if (result == gps_setup::ACK_DONE)
             finish("GPS CPU kept awake ($PAIR382,1)");
         else
             finish("$PAIR382,1 failed, the GPS may miss later commands");
     } else if (step == Step::SetMode && command == COMMAND_SET_MODE) {
-        if (result == ACK_DONE)
+        if (result == gps_setup::ACK_DONE)
             wait(Step::WaitBoot, BOOT_TIMEOUT_MS); // the module reboots now
         else
             finish("$PAIR066 failed, constellations left as they are");
@@ -260,6 +253,12 @@ void retryOrGiveUp()
 
 namespace gps_setup {
 
+bool readAck(const char *sentence, long *command, long *result)
+{
+    return nmea::startsWith(sentence, "$PAIR001,") && nmea::fieldInt(sentence, 1, 0, 999, command) &&
+           nmea::fieldInt(sentence, 2, 0, ACK_RESULT_MAX, result);
+}
+
 void begin()
 {
     attempts = 0;
@@ -278,6 +277,8 @@ void handleSentence(const char *s)
     if (step == Step::Idle || step == Step::Done)
         return;
     long type = 0;
+    long command = 0;
+    long result = 0;
     if (nmea::startsWith(s, "$PAIR011,")) {
         if (step == Step::WaitBoot && nmea::fieldInt(s, 1, 0, 999, &type) && type == STARTUP_NOTIFICATION)
             afterBoot();
@@ -287,8 +288,8 @@ void handleSentence(const char *s)
     } else if (nmea::startsWith(s, "$PAIR067,")) {
         if (step == Step::QueryMode)
             handleMode(s);
-    } else if (nmea::startsWith(s, "$PAIR001,")) {
-        handleAck(s);
+    } else if (readAck(s, &command, &result)) {
+        handleAck(command, result);
     }
 }
 

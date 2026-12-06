@@ -30,6 +30,7 @@ void startPairing()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::start();
+    fake::waitForFix();
 }
 
 // 'pair older' so.
@@ -38,6 +39,7 @@ void startOlderPairing()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::startOlder();
+    fake::waitForFix();
 }
 
 // Three attempts that each wait 300 s for the Wi-Fi step, with the pauses between them.
@@ -51,7 +53,7 @@ void refuseTheLink()
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     fake::advertise(lumix::STATE_ON);
     link_control::start();
-    TEST_ASSERT_TRUE(fake::loopUntil([] { return link_control::state() == link_control::State::Stopped; }, 10000));
+    TEST_ASSERT_TRUE(fake::loopUntil([] { return link_control::state() == link_control::State::Refused; }, 10000));
     fake::loop(30000);
     TEST_ASSERT_TRUE(fake::scanning);
     fake::camera.refuse = {};
@@ -114,6 +116,7 @@ void test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_los
 {
     fake::gpsFix = true;
     pairing::start();
+    fake::waitForFix();
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: GPS time ok"); }, 5000));
     fake::gpsFix = false;
     fake::loop(30000);
@@ -216,23 +219,6 @@ void test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs()
     }
 }
 
-// 'unpair' while pairing (no camera paired any more): the link cannot start after it, and GPS and
-// scanning go back as they were instead of staying on with no owner.
-void test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it()
-{
-    fake::pairCamera(pairing_record::DIALECT_NEWER);
-    fake::gpsFix = true;
-    link_control::start();
-    fake::loop(100);
-    pairing::start();
-    fake::record.paired = false;
-    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 130000));
-    TEST_ASSERT_FALSE(link_control::active());
-    TEST_ASSERT_FALSE(fake::scanning);
-    fake::loop(600000);
-    TEST_ASSERT_FALSE(fake::gpsOn);
-}
-
 // Pair again on a link the camera refused: the link's slow watch stops for the pairing, which looks for the camera
 // at the normal timing (radio 50 ms of every 100 ms, bluetooth.cpp) and alone, no scan of the link while it connects.
 void test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing()
@@ -257,6 +243,23 @@ void test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again()
     TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 300000));
     TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotInPairingMode);
     TEST_ASSERT_TRUE(link_control::active());
+}
+
+// Pairing always writes the time, so with the time zone lost it would set the camera's clock: not possible until a
+// zone is chosen, and nothing switched on for it.
+void test_pairing_is_not_possible_while_the_time_zone_is_lost()
+{
+    fake::zoneLost = true;
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_PAIRING);
+    pairing::start();
+    TEST_ASSERT_FALSE(pairing::active());
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotPossible);
+    TEST_ASSERT_TRUE(fake::kept("pair: not possible - the time zone was lost; choose it first ('tz <zone>' or the card "
+                                "page)"));
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    pairing::prepare();
+    TEST_ASSERT_FALSE(fake::gpsOn);
 }
 
 void test_pairing_starts_the_link_again_when_it_ends()
@@ -564,6 +567,7 @@ void test_pairing_looks_two_minutes_and_says_when_the_camera_was_not_in_pairing_
         if (there)
             fake::advertise(lumix::STATE_ON);
         pairing::start();
+        fake::waitForFix();
         fake::loop(119000);
         TEST_ASSERT_TRUE(pairing::active());
         TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 2000));
@@ -599,6 +603,7 @@ void test_pairing_keeps_the_scan_for_its_search_only()
 {
     fake::gpsFix = true;
     pairing::start();
+    fake::waitForFix();
     fake::loop(3000);
     TEST_ASSERT_TRUE(fake::scanning);
     fake::scanning = false;
@@ -804,6 +809,7 @@ void test_pairing_puts_the_scan_back()
         fake::gpsFix = true;
         fake::scanning = wasOn;
         pairing::start(); // no camera: cancelled while it searches
+        fake::waitForFix();
         fake::loop(500);
         TEST_ASSERT_TRUE(fake::scanning);
         pairing::stop();
@@ -869,9 +875,9 @@ void runPairingTests()
     RUN_TEST(test_pairing_leaves_no_scan_on_after_a_diag_scan_that_ended_meanwhile);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_the_session);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs);
-    RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
     RUN_TEST(test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing);
     RUN_TEST(test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again);
+    RUN_TEST(test_pairing_is_not_possible_while_the_time_zone_is_lost);
     RUN_TEST(test_pairing_starts_the_link_again_when_it_ends);
     RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);
     RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);

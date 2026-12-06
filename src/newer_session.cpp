@@ -32,7 +32,7 @@ enum class Step { Idle, Connecting, Mtu, Service, Characteristics, Key, DeviceId
 
 Step step = Step::Idle; // the time limit of each step: camera_connection
 bool keepOpen = false;
-bool timeWritten = true; // set at the start: false only with the clock off in a lasting connection
+bool writingTime = true; // this introduction writes the time: not with the clock off in a lasting connection
 
 uint8_t cardUuid[lumix::UUID_LENGTH];
 newer_session::Discovered info = {}; // MTU, service end, handles and properties
@@ -108,9 +108,11 @@ void keepHandles()
     logger::transient("camera: handles kept for the next connection");
 }
 
+// An error once connected may come from a wrong handle: the kept ones are forgotten. Without a connection (no
+// answer, or HCI 0x3e: not established) no handle was used, so they stay.
 void fail(session_end::Reason reason = session_end::Reason::Failed)
 {
-    if (handle_cache::forgetAfterFailure(step != Step::Connecting, false))
+    if (step != Step::Connecting)
         newer_session::forgetHandles(camera_connection::failure());
     camera_connection::setEndReason(reason);
     closeLink();
@@ -281,7 +283,7 @@ void onWritten(const camera_link::Event &event, void (*next)())
 {
     if (event.status != BLE_GATT_STATUS_SUCCESS) {
         setFailure("%s: refused (GATT 0x%04x)", stepName(step), event.status);
-        const bool unknownCard = link_policy::refusalMeansUnknownCard(introductionWrite(step), timeWritten);
+        const bool unknownCard = link_policy::refusalMeansUnknownCard(introductionWrite(step), writingTime);
         fail(unknownCard ? session_end::Reason::Refused : session_end::Reason::Failed);
         return;
     }
@@ -394,7 +396,7 @@ bool handleCommonEvent(const camera_link::Event &event)
                 camera_connection::endReason() == session_end::Reason::Accepted)
                 reason = session_end::Reason::EndedEarly;
             if (camera_connection::endReason() != session_end::Reason::Accepted &&
-                handle_cache::forgetAfterFailure(true, reason == session_end::Reason::NotEstablished))
+                reason != session_end::Reason::NotEstablished) // as in fail()
                 newer_session::forgetHandles(camera_connection::failure());
             camera_connection::setEndReason(reason); // the link is gone, also after an accepted time
         }
@@ -445,7 +447,7 @@ void handleEvent(const camera_link::Event &event)
         break;
     case Step::DeviceName:
         if (event.type == EventType::WriteDone)
-            onWritten(event, timeWritten ? writeTime : introduceWithoutTime);
+            onWritten(event, writingTime ? writeTime : introduceWithoutTime);
         break;
     case Step::Time:
         if (event.type == EventType::WriteDone)
@@ -499,7 +501,7 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     info = {};
     info.mtu = BLE_GATT_ATT_MTU_DEFAULT;
     keepOpen = keepConnection;
-    timeWritten = !keepConnection || tz_store::clockOn();
+    writingTime = !keepConnection || tz_store::setsClock();
     return true;
 }
 
@@ -521,7 +523,7 @@ bool poll()
 
 bool writesTime()
 {
-    return timeWritten;
+    return writingTime;
 }
 
 const Discovered &discovered()

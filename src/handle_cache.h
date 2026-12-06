@@ -36,9 +36,4 @@ Lookup find(const uint8_t serial[lumix::SERIAL_LENGTH], Handles *handles);
 // Forgets the kept handles; true if there were any.
 bool forget();
 
-// Whether a failed session forgets the handles: an error once connected may come from a
-// wrong handle. Without a connection (no answer, or HCI 0x3e: not established) no handle
-// was used, so they stay.
-bool forgetAfterFailure(bool connected, bool notEstablished);
-
 } // namespace handle_cache

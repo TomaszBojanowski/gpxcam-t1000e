@@ -1,6 +1,5 @@
 #include "settings_store.h"
 
-#include <InternalFileSystem.h>
 
 #include "log.h"
 #include "record_file.h"
@@ -8,8 +7,8 @@
 
 namespace {
 
-constexpr const char *PATH = "/gpxcam/settings.bin";
-constexpr const char *TEMP_PATH = "/gpxcam/settings.tmp";
+constexpr const char *PATH = RECORD_DIRECTORY "/settings.bin";
+constexpr const char *TEMP_PATH = RECORD_DIRECTORY "/settings.tmp";
 static_assert(settings_record::SIZE <= record_file::MAX_SIZE, "one block");
 
 settings_record::Record current = settings_record::DEFAULTS;
@@ -49,7 +48,7 @@ void begin(bool fileSystemMounted)
 {
     current = settings_record::DEFAULTS;
     savedInFile = false;
-    fileSystemReady = fileSystemMounted && InternalFS.begin(); // mounted by storage::begin(): true at once
+    fileSystemReady = fileSystemMounted;
     if (!fileSystemReady) {
         logger::line("settings: file system not available - using the defaults");
         return;

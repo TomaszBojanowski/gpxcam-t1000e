@@ -5,7 +5,7 @@
 #include <string.h>
 #include <unity.h>
 
-#include "pairing_record.h"
+#include "crc32.h"
 #include "tz_record.h"
 
 namespace data {
@@ -44,7 +44,7 @@ uint32_t storedCrc(const uint8_t *data)
 
 void resign(uint8_t *data)
 {
-    const uint32_t crc = pairing_record::crc32(data, CRC_OFFSET);
+    const uint32_t crc = crc::crc32(data, CRC_OFFSET);
     for (size_t i = 0; i < 4; i++)
         data[CRC_OFFSET + i] = (uint8_t)(crc >> (8 * i));
 }

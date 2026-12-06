@@ -17,7 +17,7 @@ using session_end::Reason;
 namespace {
 
 // What the link does after such ends, one after another: link_policy's pauses of 5, 15 and 60 s, the
-// quick retry after 1 s of a link not established, or stopping as after a refusal.
+// quick retry after 1 s of a connection not established, or stopping as after a refusal.
 enum class LinkTakes {
     Pauses,               // 5, 15, 60 s
     QuickRetryThenPauses, // 1 s once, then 5, 15, 60 s
@@ -123,14 +123,14 @@ const EndCase CASES[] = {
      Reason::Failed, LinkTakes::Pauses, PairingTakes::Attempts},
 };
 
-bool linkStopped()
+bool linkRefused()
 {
-    return link_control::state() == link_control::State::Stopped;
+    return link_control::state() == link_control::State::Refused;
 }
 
-bool linkStoppedOrPausedLongest()
+bool linkRefusedOrPausedLongest()
 {
-    return linkStopped() || fake::logged("looking again in 60 s");
+    return linkRefused() || fake::logged("looking again in 60 s");
 }
 
 bool pairingIdle()
@@ -185,10 +185,10 @@ void test_the_link_takes_each_session_end()
         fake::gpsFix = true;
         fake::advertise(lumix::STATE_ON);
         link_control::start();
-        TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkStoppedOrPausedLongest, 300000), end.name);
+        TEST_ASSERT_TRUE_MESSAGE(fake::loopUntil(linkRefusedOrPausedLongest, 300000), end.name);
         const bool stops = end.link == LinkTakes::StopsAtOnce || end.link == LinkTakes::StopsAfterThree;
         const bool pauses = end.link != LinkTakes::StopsAtOnce;
-        TEST_ASSERT_EQUAL_MESSAGE(stops, linkStopped(), end.name);
+        TEST_ASSERT_EQUAL_MESSAGE(stops, linkRefused(), end.name);
         TEST_ASSERT_EQUAL_MESSAGE(end.link == LinkTakes::QuickRetryThenPauses ? 1 : 0,
                                   fake::loggedCount("trying again in 1 s"), end.name);
         TEST_ASSERT_EQUAL_MESSAGE(pauses ? 1 : 0, fake::loggedCount("looking again in 5 s"), end.name);

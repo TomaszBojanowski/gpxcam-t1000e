@@ -2,9 +2,10 @@
 
 #include <Arduino.h>
 #include <nrf_clock.h>
-#include <nrf_sdm.h>
 #include <nrf_soc.h>
 
+#include "battery.h"
+#include "board.h"
 #include "log.h"
 
 // The original handler (dcd_nrf5x.c) and this guard, joined by the linker's --wrap.
@@ -32,38 +33,12 @@ constexpr uint32_t CLOCK_STARTING_US = 10000;
 // and the camera's ATT time limit is 30 s.
 volatile uint32_t skipped = 0;
 
-// The checks below follow the handler's own helpers (dcd_nrf5x.c is_sd_enabled(),
-// hfclk_running(), hfclk_enable()), so they are safe wherever it is called.
-bool softDeviceEnabled()
-{
-    uint8_t enabled = 0;
-    (void)sd_softdevice_is_enabled(&enabled);
-    return enabled != 0;
-}
-
-bool vbusPresent()
-{
-    if (softDeviceEnabled()) {
-        uint32_t status = 0;
-        (void)sd_power_usbregstatus_get(&status);
-        return (status & POWER_USBREGSTATUS_VBUSDETECT_Msk) != 0;
-    }
-    return (NRF_POWER->USBREGSTATUS & POWER_USBREGSTATUS_VBUSDETECT_Msk) != 0;
-}
-
+// The checks here, board::softDeviceEnabled() and board::crystalRunning() follow the handler's own helpers
+// (dcd_nrf5x.c is_sd_enabled(), hfclk_running(), hfclk_enable()), so they are safe wherever it is called; the VBUS
+// check reads its register, which the SoftDevice protects against writes only (battery::usbPowered()).
 bool usbdReady()
 {
     return (NRF_USBD->EVENTCAUSE & USBD_EVENTCAUSE_READY_Msk) != 0;
-}
-
-bool clockRunning()
-{
-    if (softDeviceEnabled()) {
-        uint32_t running = 0;
-        (void)sd_clock_hfclk_is_running(&running);
-        return running != 0;
-    }
-    return nrf_clock_hf_is_running(NRF_CLOCK, NRF_CLOCK_HFCLK_HIGH_ACCURACY);
 }
 
 // Busy wait: the handler may run in an interrupt, where delay() cannot be used.
@@ -79,7 +54,7 @@ bool waitFor(bool (*condition)(), uint32_t limitUs)
 
 void requestClock()
 {
-    if (softDeviceEnabled()) {
+    if (board::softDeviceEnabled()) {
         (void)sd_clock_hfclk_request();
         return;
     }
@@ -89,7 +64,7 @@ void requestClock()
 
 void releaseClock()
 {
-    if (softDeviceEnabled()) {
+    if (board::softDeviceEnabled()) {
         (void)sd_clock_hfclk_release();
         return;
     }
@@ -103,25 +78,25 @@ void releaseClock()
 bool clockStarts(bool *requested)
 {
     *requested = false;
-    if (waitFor(clockRunning, CLOCK_STARTING_US))
+    if (waitFor(board::crystalRunning, CLOCK_STARTING_US))
         return true;
     requestClock();
     *requested = true;
-    return waitFor(clockRunning, WAIT_LIMIT_US);
+    return waitFor(board::crystalRunning, WAIT_LIMIT_US);
 }
 
 // Pull-up on and clock running: the original returns at once (Bluefruit.begin() may send READY
 // again).
 bool alreadyUp()
 {
-    return NRF_USBD->USBPULLUP && clockRunning();
+    return NRF_USBD->USBPULLUP && board::crystalRunning();
 }
 
 // True when the original handler's waits for READY will end. A crystal asked for here is
 // released again when READY is skipped, so nothing keeps it running on the battery.
 bool readyCanFinish()
 {
-    if (!NRF_USBD->ENABLE || !vbusPresent()) // REMOVED handled already, or the cable is gone
+    if (!NRF_USBD->ENABLE || !battery::usbPowered()) // REMOVED handled already, or the cable is gone
         return false;
     if (!waitFor(usbdReady, WAIT_LIMIT_US))
         return false;

@@ -71,6 +71,7 @@ function batteryIcon(state) {
 
 // The zone may break after a "/" (zero-width space); its offset now when the browser knows the name.
 function zoneTile(state) {
+  if (state.timeZone === LOST_ZONE) return ["warn", "Lost", "Choose it again"];
   const name = state.timeZone.replaceAll("/", "/\u200b");
   if (!state.clockOn) return ["idle", name, "Clock off: set it on the camera"];
   const found = findZone(state.timeZone) || legacyZone(state.timeZone);
@@ -451,6 +452,7 @@ function startPage() {
     pairStop: element("pair-stop"),
     clock: element("clock"),
     clockNote: element("clock-note"),
+    zoneLost: element("zone-lost"),
     clockAnswer: element("clock-answer"),
     zones: element("zones"),
     search: element("search"),
@@ -524,6 +526,7 @@ function startPage() {
 
   const pairingUnderWay = () => lastState !== null && lastState.pair !== "idle";
   const storageDamaged = () => lastState !== null && lastState.storage === "damaged"; // it refuses to pair
+  const zoneLost = () => lastState !== null && lastState.timeZone === LOST_ZONE; // so does it then
 
   const refreshButtons = () => {
     ui.connect.disabled = card !== null || busy || transport === null;
@@ -531,13 +534,13 @@ function startPage() {
     ui.disconnect.disabled = locked;
     ui.save.disabled = locked || selected === null;
     ui.refresh.disabled = card === null || refreshing;
-    ui.clock.disabled = locked || clockOn === null;
+    ui.clock.disabled = locked || clockOn === null || zoneLost();
     for (const choice of soundChoices.values()) choice.disabled = locked || soundSetting === null;
     for (const choice of updatesChoices.values()) choice.disabled = locked || updatesSetting === null;
     ui.shutter.disabled = locked || shutterSetting === null;
-    const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged();
+    const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged() && !zoneLost();
     for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
-    const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged();
+    const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged() && !zoneLost();
     for (const button of [ui.pairAgain, ui.failedAgain, ui.refusedAgain]) button.disabled = !canPairAgain;
     for (const button of [ui.pairKeep, ui.failedKeep]) button.disabled = locked;
     ui.wifiRetry.disabled = locked;
@@ -648,7 +651,7 @@ function startPage() {
     const known = card !== null && lastState !== null && oldVersion === null;
     ui.cameraOld.classList.toggle("hidden", oldVersion === null);
     ui.cameraNote.textContent = card === null ? "Connect the card to pair it with your camera." :
-      storageDamaged() ? STORAGE_PAIRING_TEXT : "";
+      storageDamaged() ? STORAGE_PAIRING_TEXT : zoneLost() ? ZONE_LOST_PAIRING_TEXT : "";
     ui.cameraNote.classList.toggle("hidden", ui.cameraNote.textContent === "");
     ui.pairing.classList.toggle("hidden", !known);
     ui.pairBadge.classList.toggle("hidden", !known);
@@ -736,7 +739,8 @@ function startPage() {
     ui.clock.checked = clockOn === true || oldVersion !== null; // gpxcam 1.2 always sets it
     ui.clockNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT :
       clockNoteText(clockOn !== false, oldVersion);
-    ui.zones.disabled = clockOn === false;
+    ui.zones.disabled = clockOn === false && !zoneLost();
+    ui.zoneLost.classList.toggle("hidden", !zoneLost());
     refreshButtons();
   };
 

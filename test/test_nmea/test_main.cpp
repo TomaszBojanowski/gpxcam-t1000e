@@ -153,20 +153,15 @@ void test_gga_textbook_example()
 {
     nmea::Gga g;
     TEST_ASSERT_TRUE(nmea::parseGga("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47", &g));
-    TEST_ASSERT_EQUAL(1, g.quality);
     TEST_ASSERT_EQUAL(8, g.satellites);
     TEST_ASSERT_TRUE(g.hasAltitude);
     TEST_ASSERT_EQUAL_INT32(5454, g.altitudeDm);
-    TEST_ASSERT_TRUE(g.hasTime);
-    TEST_ASSERT_EQUAL(12, g.time.hour);
-    TEST_ASSERT_EQUAL(19, g.time.second);
 }
 
 void test_gga_no_fix_from_the_card()
 {
     nmea::Gga g;
     TEST_ASSERT_TRUE(nmea::parseGga("$GNGGA,190128.092,,,,,0,0,,,M,,M,,*5E", &g));
-    TEST_ASSERT_EQUAL(0, g.quality);
     TEST_ASSERT_EQUAL(0, g.satellites);
     TEST_ASSERT_FALSE(g.hasAltitude);
 }
@@ -181,6 +176,17 @@ void test_gga_negative_altitude_and_empty_satellites()
     TEST_ASSERT_EQUAL(-1, g.satellites);
     TEST_ASSERT_EQUAL_INT32(70, g.altitudeDm);
     TEST_ASSERT_FALSE(nmea::parseGga("$GNRMC,190128.092,V,,,,,,,070180,,,N,V*2F", &g)); // not a GGA
+}
+
+// A GGA whose fix quality or time is not one is dropped, though only its satellites and altitude are kept.
+void test_gga_rejects_a_bad_quality_or_time()
+{
+    nmea::Gga g = {};
+    TEST_ASSERT_TRUE(nmea::parseGga("$GNGGA,123519.000,5436.0000,N,01900.0000,E,1,12,0.8,7.04,M,30.1,M,,*79", &g));
+    g = {};
+    TEST_ASSERT_FALSE(nmea::parseGga("$GNGGA,123519.000,5436.0000,N,01900.0000,E,x,12,0.8,7.04,M,30.1,M,,*30", &g));
+    TEST_ASSERT_FALSE(nmea::parseGga("$GNGGA,12x519.000,5436.0000,N,01900.0000,E,1,12,0.8,7.04,M,30.1,M,,*32", &g));
+    TEST_ASSERT_EQUAL(0, g.satellites); // not written
 }
 
 int main(int, char **)
@@ -198,5 +204,6 @@ int main(int, char **)
     RUN_TEST(test_gga_textbook_example);
     RUN_TEST(test_gga_no_fix_from_the_card);
     RUN_TEST(test_gga_negative_altitude_and_empty_satellites);
+    RUN_TEST(test_gga_rejects_a_bad_quality_or_time);
     return UNITY_END();
 }

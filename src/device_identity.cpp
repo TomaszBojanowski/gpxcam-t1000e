@@ -44,7 +44,7 @@ void identityBytes(const uint8_t seed[SEED_LENGTH], uint8_t identity[IDENTITY_LE
 
 size_t identityText(const uint8_t seed[SEED_LENGTH], char *out, size_t size)
 {
-    static const char HEX_DIGITS[] = "0123456789ABCDEF";
+    static const char HEX_UPPER[] = "0123456789ABCDEF"; // the identity in upper case (docs/PROTOCOL.md)
     if (out == nullptr || size < TEXT_LENGTH + 1)
         return 0;
     uint8_t identity[IDENTITY_LENGTH];
@@ -53,8 +53,8 @@ size_t identityText(const uint8_t seed[SEED_LENGTH], char *out, size_t size)
     for (size_t i = 0; i < IDENTITY_LENGTH; i++) {
         if (hyphenBefore(i))
             out[pos++] = '-';
-        out[pos++] = HEX_DIGITS[identity[i] >> 4];
-        out[pos++] = HEX_DIGITS[identity[i] & 0x0F];
+        out[pos++] = HEX_UPPER[identity[i] >> 4];
+        out[pos++] = HEX_UPPER[identity[i] & 0x0F];
     }
     out[pos] = '\0';
     return pos;

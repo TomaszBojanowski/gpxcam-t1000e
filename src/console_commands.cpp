@@ -96,6 +96,7 @@ constexpr Entry ENTRIES[] = {
     {"diag gps fresh", Id::DiagGpsFresh, Form::Exact, nullptr, HIDDEN},
     {"diag off yes", Id::DiagOffTest, Form::Exact, nullptr, HIDDEN},
     {"diag bat start", Id::DiagBatteryStart, Form::Exact, nullptr, HIDDEN},
+    {"diag tz damage yes", Id::DiagTzDamage, Form::Exact, nullptr, HIDDEN},
 #endif
 };
 

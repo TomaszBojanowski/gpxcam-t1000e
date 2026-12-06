@@ -26,9 +26,8 @@ constexpr uint32_t NO_DATA_RESET_MS = 1500; // the first byte comes after 100-22
 // set at start-up, gps_setup.cpp) up to 4 times, then $PAIR650,0 (Backup/RTC mode) every
 // 40 ms, then the main supply is cut; the backup supply P0.08 stays on. Seeed sends 25
 // copies (1 s); on the card the GPS took the 4th to 24th, so up to 50 copies (2 s) are sent.
-// Copies stop at the first acknowledgement $PAIR001,<cmd>,<result> (Quectel spec V1.4,
-// 2.4.1: 0 done, 1 in progress, 2..5 failed). In Backup mode the GPS sends nothing, so
-// silence longer than the 1 s NMEA period confirms it.
+// Copies stop at the first acknowledgement (gps_setup::readAck()). In Backup mode the GPS
+// sends nothing, so silence longer than the 1 s NMEA period confirms it.
 constexpr uint32_t COMMAND_REPEAT_MS = 40;
 constexpr int UNLOCK_REPEATS = 4;
 constexpr int BACKUP_REPEATS = 50;
@@ -36,8 +35,7 @@ constexpr uint32_t ACK_FINAL_WAIT_MS = 1000; // after "in progress"
 constexpr uint32_t BACKUP_SILENCE_MS = 1500;
 constexpr uint32_t BACKUP_SILENCE_WAIT_MS = 3000;
 constexpr long ACK_NONE = -1;
-constexpr long ACK_DONE = 0;
-constexpr long ACK_IN_PROGRESS = 1;
+constexpr long COMMAND_BACKUP = 650; // $PAIR650
 
 // Meshtastic variant.h GPS_BAUDRATE; Seeed smtc_hal_uart.c NRF_UART_BAUDRATE_115200.
 constexpr uint32_t BAUD_RATE = 115200;
@@ -179,11 +177,14 @@ void finishSentence()
         if (!sentenceTooLong && nmea::checksumOk(sentence)) {
             handleNavigation();
             gps_setup::handleSentence(sentence);
+            long command = 0;
             long result = 0;
-            if (nmea::startsWith(sentence, "$PAIR001,382,") && nmea::fieldInt(sentence, 2, 0, 9, &result))
-                unlockAck = result;
-            if (nmea::startsWith(sentence, "$PAIR001,650,") && nmea::fieldInt(sentence, 2, 0, 9, &result))
-                backupAck = result;
+            if (gps_setup::readAck(sentence, &command, &result)) {
+                if (command == gps_setup::COMMAND_LOCK_SLEEP)
+                    unlockAck = result;
+                else if (command == COMMAND_BACKUP)
+                    backupAck = result;
+            }
         } else if (!sentenceTooLong && sentence[0] == '$') {
             badChecksums++;
         }
@@ -243,7 +244,7 @@ long sendUntilAcknowledged(const char *body, long *ack, int repeats, int *sent)
         waitMs(COMMAND_REPEAT_MS);
     }
     const uint32_t start = millis();
-    while (*ack == ACK_IN_PROGRESS && millis() - start < ACK_FINAL_WAIT_MS) {
+    while (*ack == gps_setup::ACK_IN_PROGRESS && millis() - start < ACK_FINAL_WAIT_MS) {
         readUart();
         delay(1);
     }
@@ -274,7 +275,7 @@ bool enterBackupMode()
     int backupSent = 0;
     const long unlock = sendUntilAcknowledged("PAIR382,0", &unlockAck, UNLOCK_REPEATS, &unlockSent);
     const long backup = sendUntilAcknowledged("PAIR650,0", &backupAck, BACKUP_REPEATS, &backupSent);
-    const bool refused = backup != ACK_NONE && backup != ACK_DONE && backup != ACK_IN_PROGRESS;
+    const bool refused = backup != ACK_NONE && backup != gps_setup::ACK_DONE && backup != gps_setup::ACK_IN_PROGRESS;
     const bool silent = !refused && waitForSilence();
     // In the history only when Backup mode is not confirmed.
     if (silent)

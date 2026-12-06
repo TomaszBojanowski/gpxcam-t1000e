@@ -15,7 +15,7 @@ const html = read("index.html");
 const css = read("page.css");
 // The page's scripts in its order: zones.js (the card's time zone table, made by tools/gen_tz_table.py), then
 // its own, whose code the tests also read.
-const PAGE_SCRIPTS = [...html.matchAll(/<script src="([a-z_]+\.js)"><\/script>/g)].map((match) => match[1]);
+const PAGE_SCRIPTS = [...html.matchAll(/<script src="([a-z_]+\.js)(?:\?v=[0-9.]+)?"><\/script>/g)].map((match) => match[1]);
 const scripts = PAGE_SCRIPTS.map((name) => [name, read(name)]);
 const appCode = scripts.filter(([name]) => name !== "zones.js").map(([, code]) => code).join("\n");
 
@@ -651,11 +651,20 @@ test("the page fetches nothing but its own files next to it, and has nothing inl
   assert.match(policy[1], /style-src 'self';/);
   assert.doesNotMatch(policy[1], /unsafe|connect-src|https?:/);
   assert.match(policy[1], /img-src data:/); // the favicon is a data: image
-  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]), PAGE_SCRIPTS.map((name) =>
-    `<script src="${name}">`));
+  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0].replace(/\?v=[0-9.]+/, "")),
+    PAGE_SCRIPTS.map((name) => `<script src="${name}">`));
   assert.deepEqual(PAGE_SCRIPTS, ["zones.js", "card.js", "page.js"]);
-  assert.deepEqual([...html.matchAll(/<link[^>]+href="(?!data:)([^"]*)"/g)].map((match) => match[1]), ["page.css"]);
+  assert.deepEqual([...html.matchAll(/<link[^>]+href="(?!data:)([^"?]*)/g)].map((match) => match[1]), ["page.css"]);
   assert.doesNotMatch(html, /<style| style=| on[a-z]+=/); // the policy would block them
+});
+
+// GitHub Pages lets a browser keep the page's files for 10 minutes: without a new address for each release, a page
+// just deployed could run its new script with the last release's.
+test("the page's own files carry the firmware's version, so that a browser never mixes two releases' files", () => {
+  const version = /#define FW_VERSION "(\d+\.\d+\.\d+)"/.exec(
+    readFileSync(new URL("../../src/version.h", import.meta.url), "utf8"))[1];
+  const files = [...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(files, ["page.css", "zones.js", "card.js", "page.js"].map((name) => `${name}?v=${version}`));
 });
 
 test("a refused command is not written; no answer ends after the time limit", async () => {
@@ -763,6 +772,36 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   assert.equal(tile(page.zoneTile, { timeZone: "<+0545>-5:45" })[2], "Clock on \u00b7 a rule given directly");
   assert.deepEqual(tile(page.zoneTile, { clockOn: false }),
     ["idle", "Europe/\u200bWarsaw", "Clock off: set it on the camera"]);
+  // A damaged time zone file (status tz=damaged): the card leaves the camera's clock alone until a zone is chosen.
+  assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged" }), ["warn", "Lost", "Choose it again"]);
+  assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged", clockOn: false }), ["warn", "Lost", "Choose it again"]);
+});
+
+test("a lost time zone is shown by the word the firmware gives in 'status'", () => {
+  const header = readFileSync(new URL("../../src/tz_store.h", import.meta.url), "utf8");
+  assert.ok(header.includes(`constexpr const char *LOST_ZONE_TEXT = "${page.LOST_ZONE}";`));
+});
+
+// The time zone lost: a warning above the zones, the clock switch off until a zone is chosen, and no pairing, which
+// would set the camera's clock; a zone saved, all as before.
+test("a lost time zone is shown, and choosing one puts everything back", async () => {
+  const answers = { v: VERSION_1_3, status: statusWith({ tz: "damaged" }), "tz Europe/Warsaw": TZ_SAVED };
+  const { ui } = await connected(answers);
+  assert.equal(ui["zone-lost"].hidden, false);
+  assert.match(html, /<p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again\.<\/p>/);
+  assert.equal(ui.clock.disabled, true);
+  assert.equal(ui.zones.disabled, false);
+  assert.equal(ui["camera-note"].textContent, "Choose the time zone first: the card lost it.");
+  answers.status = statusWith({ tz: "damaged", paired: 0, link: "off" });
+  await ui.refresh.fire("click");
+  assert.equal(ui["pair-start"].disabled, true);
+  await chooseZone(ui, "Europe/Warsaw");
+  answers.status = STATUS_ANSWER;
+  await ui.save.fire("click");
+  await until(() => ui["zone-lost"].hidden);
+  assert.equal(ui.clock.disabled, false);
+  assert.equal(ui["camera-note"].hidden, true);
+  await ui.disconnect.fire("click");
 });
 
 test("commands go one at a time: the next after the answer to the one before", async () => {
@@ -1933,7 +1972,8 @@ test("a card the camera refused says so in the camera section, with Pair again",
   assert.equal(ui["pair-steps"].hidden, true);
   assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Refused", "pair-badge refused"]);
   assert.ok(screenHtml("refused").replace(/\s+/g, " ").includes("<h3>The camera refused the card</h3> <p>The card " +
-    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off and on; otherwise pair " +
+    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off for a minute, then on; " +
+    "otherwise pair " +
     "them again.</p>"));
   answers.status = statusWith({ link: "searching" });
   await ui.refresh.fire("click");

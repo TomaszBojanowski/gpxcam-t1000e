@@ -132,9 +132,9 @@ uint32_t distanceMetres(int32_t latitude1E7, int32_t longitude1E7, int32_t latit
     return (uint32_t)lround(EARTH_RADIUS_M * sqrt(x * x + y * y));
 }
 
-bool refusalMeansUnknownCard(IntroductionWrite write, bool timeWritten)
+bool refusalMeansUnknownCard(IntroductionWrite write, bool writesTime)
 {
-    return write == IntroductionWrite::Time || !timeWritten;
+    return write == IntroductionWrite::Time || !writesTime;
 }
 
 bool notTakenMeansUnknownCard(uint8_t *notTakenInARow)

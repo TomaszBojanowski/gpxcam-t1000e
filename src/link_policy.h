@@ -122,9 +122,9 @@ enum class IntroductionWrite : uint8_t { Identifier, AppName, DeviceName, Time, 
 // paired, or forgotten), so that the card stops connecting instead of trying again: after a
 // few refused connections the S5II stops advertising. The S5II takes the identifier, app name
 // and device name of an unknown device and refuses the time (docs/PROTOCOL.md);
-// without the time write ('clock off', timeWritten false) nothing shows it so clearly, so any
+// without the time write ('clock off', writesTime false) nothing shows it so clearly, so any
 // refusal in the introduction counts.
-bool refusalMeansUnknownCard(IntroductionWrite write, bool timeWritten);
+bool refusalMeansUnknownCard(IntroductionWrite write, bool writesTime);
 
 // A connection in which the camera did not take the card counts in *notTakenInARow, and the
 // NOT_TAKEN_FOR_UNKNOWN_CARD-th in a row stops the card as a refusal does; one alone may be a slow, busy or

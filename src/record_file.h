@@ -10,12 +10,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "storage.h"
+
+// The records' directory; a macro, so that a record's path is a literal: RECORD_DIRECTORY "/pairing.bin".
+#define RECORD_DIRECTORY "/gpxcam"
+
 namespace record_file {
 
-constexpr const char *DIRECTORY = "/gpxcam";
+constexpr const char *DIRECTORY = RECORD_DIRECTORY;
 
-// One block of the file system (LFS_BLOCK_SIZE in the core's InternalFileSystem.cpp).
-constexpr size_t MAX_SIZE = 128;
+constexpr size_t MAX_SIZE = storage::BLOCK_SIZE; // one block of the file system
 
 // Reads the file at path into data, at most capacity bytes, and sets *length. False if the
 // file is missing. A capacity one byte above the record's size shows a longer file.

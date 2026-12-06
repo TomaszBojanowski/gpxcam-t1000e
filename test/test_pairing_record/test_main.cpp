@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unity.h>
 
+#include "crc32.h"
 #include "pairing_record.h"
 
 void setUp() {}
@@ -42,8 +43,8 @@ pairing_record::Record madeUp(bool paired)
 void test_crc32()
 {
     // the standard check value of CRC-32/ISO-HDLC
-    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pairing_record::crc32((const uint8_t *)"123456789", 9));
-    TEST_ASSERT_EQUAL_HEX32(0x00000000, pairing_record::crc32(nullptr, 0));
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, crc::crc32((const uint8_t *)"123456789", 9));
+    TEST_ASSERT_EQUAL_HEX32(0x00000000, crc::crc32(nullptr, 0));
 }
 
 void test_encode()
@@ -88,7 +89,7 @@ void test_decode_rejects()
     // a flag of 2 with a matching checksum
     memcpy(data, PAIRED, sizeof(PAIRED));
     data[5] = 2;
-    const uint32_t crc = pairing_record::crc32(data, 28);
+    const uint32_t crc = crc::crc32(data, 28);
     for (int i = 0; i < 4; i++)
         data[28 + i] = (uint8_t)(crc >> (8 * i));
     TEST_ASSERT_EQUAL(pairing_record::Status::BadFlag, pairing_record::decode(data, sizeof(PAIRED), &record));

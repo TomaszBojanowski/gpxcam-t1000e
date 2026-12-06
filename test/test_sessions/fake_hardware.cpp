@@ -25,6 +25,7 @@ namespace {
 uint32_t nowMs = 0;
 bool fixSeen = false;  // the GPS had a fix since it was switched on
 uint32_t lastFixMs = 0; // when, for gps::utcSinceFix()
+uint32_t gpsOnAtMs = 0;  // gps::on()
 
 struct LogLine {
     std::string text;
@@ -41,6 +42,10 @@ bool advertising = false;
 bool otherAdvertising = false;
 uint8_t advertState = 0;
 uint8_t otherState = 0;
+uint32_t nextAdvertMs = 0;      // the test camera's next advertisement
+uint32_t otherNextAdvertMs = 0; // the other camera's
+uint32_t advDelaySeed = 1;
+uint32_t scanStartedMs = 0;     // the scan's windows open from here (scanOn(), setScanTiming())
 int8_t advertRssi = 0;
 
 // The card UUID of test/device_identity_vectors.txt (made up).
@@ -64,18 +69,37 @@ void logCamera(const char *what)
         logger::transient("%s", text);
 }
 
-void refreshScan()
+// The S5II's advertising interval in each state, from 'diag scan' on the card (30 s with a 50 ms window every
+// 100 ms): on (00) about 160 ms, switched off (06) about 1.3 s, in pairing mode (03) about 35 ms.
+uint32_t advertIntervalMs(uint8_t state)
 {
-    if (scanning && otherAdvertising) {
-        other.used = true;
-        other.last = cameraIn(otherState);
-        other.last.camera.serial[lumix::SERIAL_LENGTH - 1]++;
-        other.lastSeenMs = nowMs;
+    switch (state) {
+    case lumix::STATE_STANDBY:
+        return 1300;
+    case lumix::STATE_PAIRING:
+        return 35;
+    default:
+        return 160;
     }
-    if (seen.used && nowMs - seen.lastSeenMs >= camera_list::LOST_AFTER_MS)
-        seen.used = false; // as camera_list: not seen for 30 s
-    if (!scanning || !advertising)
-        return;
+}
+
+// advDelay: 0-10 ms added to each advertising interval (Core Vol 6, Part B, 4.4.2.2.1), made up the same way in every
+// test run.
+uint32_t advDelay()
+{
+    advDelaySeed = advDelaySeed * 1103515245u + 12345u;
+    return (advDelaySeed >> 16) % 11;
+}
+
+// The scan hears an advertisement sent at this time: on, and within the window that opens at the start of each
+// interval since the scan started (setScanTiming()).
+bool heard(uint32_t atMs)
+{
+    return scanning && (atMs - scanStartedMs) % scanIntervalMs < scanWindowMs;
+}
+
+void sightCamera()
+{
     if (!seen.used || seen.last.camera.state != advertState)
         logCamera(seen.used ? "changed" : "seen");
     seen.used = true;
@@ -84,6 +108,23 @@ void refreshScan()
     seen.last.rssi = advertRssi;
     seen.last.kind = advert_kind::Kind::Connectable;
     seen.lastSeenMs = nowMs;
+}
+
+void refreshScan()
+{
+    for (; (int32_t)(nowMs - otherNextAdvertMs) >= 0; otherNextAdvertMs += advertIntervalMs(otherState) + advDelay()) {
+        if (otherAdvertising && heard(otherNextAdvertMs)) {
+            other.used = true;
+            other.last = cameraIn(otherState);
+            other.last.camera.serial[lumix::SERIAL_LENGTH - 1]++;
+            other.lastSeenMs = nowMs;
+        }
+    }
+    if (seen.used && nowMs - seen.lastSeenMs >= camera_list::LOST_AFTER_MS)
+        seen.used = false; // as camera_list: not seen for 30 s
+    for (; (int32_t)(nowMs - nextAdvertMs) >= 0; nextAdvertMs += advertIntervalMs(advertState) + advDelay())
+        if (advertising && heard(nextAdvertMs))
+            sightCamera();
 }
 
 void addLine(const char *format, va_list args, bool kept)
@@ -100,6 +141,7 @@ void addLine(const char *format, va_list args, bool kept)
 bool gpsOn = false;
 bool gpsFix = false;
 int gpsOffCount = 0;
+std::vector<std::string> gpsCommands;
 bool buttonPressed = false;
 int pairingSounds = 0;
 int pairedSounds = 0;
@@ -111,6 +153,7 @@ bool scanning = false;
 bool scanForDump = false;
 int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
+uint16_t scanWindowMs = 50;
 bool scanStartFails = false;
 int scanStarts = 0;
 bool startFailureLogged = false;
@@ -120,6 +163,7 @@ bool storeWritable = true;
 bool saveOk = true;
 link_policy::Updates updates = link_policy::Updates::Normal;
 bool clockOn = true;
+bool zoneLost = false;
 bool shutter = false;
 
 void resetCameraLink(); // fake_camera_link.cpp
@@ -127,6 +171,17 @@ void resetCameraLink(); // fake_camera_link.cpp
 uint32_t now()
 {
     return nowMs;
+}
+
+bool hasFix()
+{
+    return gpsOn && gpsFix && nowMs - gpsOnAtMs >= FIX_AFTER_ON_MS;
+}
+
+void waitForFix()
+{
+    loopUntil(hasFix, FIX_AFTER_ON_MS + LOOP_STEP_MS);
+    loop(LOOP_STEP_MS); // the card's next loop step sees it
 }
 
 void advance(uint32_t ms)
@@ -138,11 +193,12 @@ void loop(uint32_t ms)
 {
     for (uint32_t done = 0; done < ms; done += LOOP_STEP_MS) {
         nowMs += LOOP_STEP_MS;
-        if (gpsOn && gpsFix) {
+        if (hasFix()) {
             fixSeen = true;
             lastFixMs = nowMs;
         }
         refreshScan();
+        cameraTick();
         pairing::poll();
         link_control::poll();
     }
@@ -173,10 +229,15 @@ void reset()
     other = {};
     advertising = false;
     otherAdvertising = false;
+    nextAdvertMs = nowMs;
+    otherNextAdvertMs = nowMs;
+    advDelaySeed = 1;
+    scanStartedMs = nowMs;
     gpsOn = false;
     gpsFix = false;
     fixSeen = false;
     gpsOffCount = 0;
+    gpsCommands.clear();
     buttonPressed = false;
     pairingSounds = 0;
     pairedSounds = 0;
@@ -188,6 +249,7 @@ void reset()
     scanForDump = false;
     keptScanLines = 0;
     scanIntervalMs = 100;
+    scanWindowMs = 50;
     scanStartFails = false;
     scanStarts = 0;
     startFailureLogged = false;
@@ -198,6 +260,7 @@ void reset()
     saveOk = true;
     updates = link_policy::Updates::Normal;
     clockOn = true;
+    zoneLost = false;
     shutter = false;
     resetCameraLink();
 }
@@ -324,6 +387,9 @@ namespace gps {
 
 void on()
 {
+    if (fake::gpsOn)
+        return; // as gps.cpp: already on
+    fake::gpsOnAtMs = fake::now();
     fake::gpsOn = true;
     fake::fixSeen = false; // as gps.cpp: a GPS switched on again forgets the last fix
 }
@@ -341,7 +407,7 @@ bool isOn()
 
 bool utcNow(int64_t *unixSeconds)
 {
-    if (!fake::gpsOn || !fake::gpsFix)
+    if (!fake::hasFix())
         return false;
     *unixSeconds = 1791930000 + fake::now() / 1000; // a made-up moment in 2026
     return true;
@@ -357,9 +423,14 @@ bool utcSinceFix(uint32_t maxAgeMs, int64_t *unixSeconds, uint32_t *ageMs)
     return true;
 }
 
+void sendCommand(const char *body, bool)
+{
+    fake::gpsCommands.push_back(body);
+}
+
 bool position(int32_t *latitudeE7, int32_t *longitudeE7, int32_t *altitudeDm)
 {
-    if (!fake::gpsOn || !fake::gpsFix)
+    if (!fake::hasFix())
         return false;
     *latitudeE7 = 546000000; // 5436.0000N
     *longitudeE7 = 190000000; // 01900.0000E
@@ -419,6 +490,7 @@ void scanOn(LogTo logTo)
         fake::keptScanLines++;
     fake::camerasLogTo = logTo;
     fake::scanning = true;
+    fake::scanStartedMs = fake::now();
     fake::scanForDump = false;
     fake::seen.used = false; // as bluetooth::scanOn(): the camera list starts empty
     fake::other.used = false;
@@ -441,15 +513,18 @@ bool scanForDumpOnly()
     return fake::scanning && fake::scanForDump;
 }
 
-bool setScanTiming(uint16_t intervalMs, uint16_t)
+// As bluetooth.cpp: the scan restarts with its new timing.
+bool setScanTiming(uint16_t intervalMs, uint16_t windowMs)
 {
     fake::scanIntervalMs = intervalMs;
+    fake::scanWindowMs = windowMs;
+    fake::scanStartedMs = fake::now();
     return true;
 }
 
 void setNormalScanTiming()
 {
-    fake::scanIntervalMs = 100;
+    setScanTiming(100, 50); // bluetooth.cpp: SCAN_INTERVAL_MS, SCAN_WINDOW_MS
 }
 
 const camera_list::Entry *camera(size_t i)
@@ -474,6 +549,16 @@ const posix_tz::Rule &rule()
 bool clockOn()
 {
     return fake::clockOn;
+}
+
+bool lost()
+{
+    return fake::zoneLost;
+}
+
+bool setsClock()
+{
+    return fake::clockOn && !fake::zoneLost; // as tz_store.cpp
 }
 
 } // namespace tz_store
@@ -511,7 +596,7 @@ const pairing_record::Record &record()
 
 bool saveCamera(const uint8_t serial[lumix::SERIAL_LENGTH], uint8_t dialect)
 {
-    if (!fake::saveOk)
+    if (!fake::storeWritable || !fake::saveOk) // as pairing_store.cpp: nothing without a writable file system
         return false;
     memcpy(fake::record.serial, serial, sizeof(fake::record.serial));
     fake::record.paired = true;

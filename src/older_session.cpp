@@ -209,7 +209,7 @@ void afterKnown()
                  knownByLocationNotify && knownByTimeNotify ? "both notify characteristics"
                  : knownByLocationNotify                    ? "the location notify"
                                                             : "the time notify");
-    if (keepOpen && !tz_store::clockOn()) {
+    if (keepOpen && !tz_store::setsClock()) {
         logStep("older: clock off - no time written");
         accept();
         return;
@@ -270,7 +270,7 @@ unsigned listedCharacteristics = 0;
 // pairing ends. A failed introduction (a characteristic not there, a refusal) ends once listed.
 bool listPaused = false;
 uint16_t listResumeFrom = 0; // the next attribute search; 0: the declarations, from listIndex
-bool timeWritten = false;    // pairing: the camera has the time, so the list's end accepts the card
+bool cameraHasTime = false;  // pairing: the camera has the time, so the list's end accepts the card
 session_end::Reason endAfterListReason = session_end::Reason::Failed;
 char endAfterList[48] = ""; // why the attempt ends once listed; empty: it goes on
 // Of a notification, what goes into the log: Copy log does not hide its bytes.
@@ -300,7 +300,7 @@ bool listEndEndsAttempt()
 {
     if (endAfterList[0] != '\0')
         endWith(endAfterListReason, "%s", endAfterList);
-    else if (timeWritten)
+    else if (cameraHasTime)
         accept();
     else
         return false;
@@ -358,7 +358,7 @@ void resumeList()
 // Between two requests of the list: 01 has come, so the time goes first (afterTimeWritten() resumes the list).
 bool pauseListForTime(uint16_t resumeFrom)
 {
-    if ((!knownByLocationNotify && !knownByTimeNotify) || timeWritten || endAfterList[0] != '\0')
+    if ((!knownByLocationNotify && !knownByTimeNotify) || cameraHasTime || endAfterList[0] != '\0')
         return false;
     listPaused = true;
     listResumeFrom = resumeFrom;
@@ -370,7 +370,7 @@ bool pauseListForTime(uint16_t resumeFrom)
 // its end accepts the card.
 void afterTimeWritten()
 {
-    timeWritten = true;
+    cameraHasTime = true;
     if (listPaused)
         resumeList();
     else if (listArmed)
@@ -542,20 +542,17 @@ void nextNotifyCharacteristic()
 void onDescriptors(const camera_link::Event &event)
 {
     const camera_link::OlderCharacteristic which = NOTIFY_CHARACTERISTICS[notifyIndex];
-    const uint16_t last = event.descriptors.lastHandle;
+    const uint16_t next = camera_link::nextDescriptorsFrom(event, LAST_HANDLE);
     if (event.descriptors.cccdHandle != 0) {
-        const bool indicate = (properties[which] & camera_link::PROPERTY_NOTIFY) == 0;
-        memcpy(txData, indicate ? camera_link::CCCD_INDICATIONS : camera_link::CCCD_NOTIFICATIONS,
-               sizeof(camera_link::CCCD_NOTIFICATIONS));
-        if (!camera_link::write(event.descriptors.cccdHandle, txData, sizeof(camera_link::CCCD_NOTIFICATIONS)))
+        memcpy(txData, camera_link::cccdValue(properties[which]), camera_link::CCCD_LENGTH);
+        if (!camera_link::write(event.descriptors.cccdHandle, txData, camera_link::CCCD_LENGTH))
             fail("%s CCCD: write refused by the SoftDevice", CHARACTERISTIC_NAMES[which]);
         else
             enter(Step::Notifications, camera_link::REQUEST_TIMEOUT_MS);
         return;
     }
-    if (event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic && last != 0 &&
-        last < LAST_HANDLE) {
-        findCccd(last + 1);
+    if (next != 0) {
+        findCccd(next);
         return;
     }
     logStep("older: no CCCD on the %s", CHARACTERISTIC_NAMES[which]);
@@ -602,7 +599,7 @@ void onCharacteristics(const camera_link::Event &event)
 {
     for (uint8_t i = 0; i < event.characteristics.olderCount; i++) {
         const camera_link::FoundOlderCharacteristic &entry = event.characteristics.olderList[i];
-        if (entry.which < camera_link::OLDER_CHARACTERISTIC_COUNT && handles[entry.which] == 0) {
+        if (handles[entry.which] == 0) { // the first, should the camera list one twice
             handles[entry.which] = entry.valueHandle;
             properties[entry.which] = entry.properties;
         }
@@ -883,7 +880,7 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     notifyIndex = 0;
     listPaused = false;
     listResumeFrom = 0;
-    timeWritten = false;
+    cameraHasTime = false;
     endAfterList[0] = '\0';
     return true;
 }
@@ -947,7 +944,7 @@ void cancel()
 
 void logState()
 {
-    logger::transient("older: %s", step == Step::Idle ? "idle" : stepName(step));
+    logger::transient("older: %s", stepName(step));
 }
 
 } // namespace older_session

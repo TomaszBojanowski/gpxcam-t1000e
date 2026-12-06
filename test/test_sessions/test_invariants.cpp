@@ -27,6 +27,7 @@ void startLink(uint8_t dialect)
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
+    fake::waitForFix();
     fake::loop(500);
 }
 
@@ -109,6 +110,7 @@ void test_pairing_closes_the_connection_when_cancelled_or_done()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::start();
+    fake::waitForFix();
     fake::loop(1000);
     TEST_ASSERT_TRUE(fake::linkUp());
     pairing::stop();
@@ -121,6 +123,7 @@ void test_pairing_closes_the_connection_when_cancelled_or_done()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::startOlder();
+    fake::waitForFix();
     fake::loop(3000);
     TEST_ASSERT_TRUE(fake::linkUp());
     pairing::stop();
@@ -132,6 +135,7 @@ void test_pairing_closes_the_connection_when_cancelled_or_done()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::startOlder();
+    fake::waitForFix();
     fake::loop(5000);
     TEST_ASSERT_FALSE(pairing::active());
     TEST_ASSERT_TRUE(fake::record.paired);

@@ -13,6 +13,7 @@ void runInvariantTests();
 void runSessionEndTests();
 void runShutterTests();
 void runCameraConnectionTests();
+void runGpsSetupTests();
 
 void setUp()
 {
@@ -38,5 +39,6 @@ int main(int, char **)
     runSessionEndTests();
     runShutterTests();
     runCameraConnectionTests();
+    runGpsSetupTests();
     return UNITY_END();
 }

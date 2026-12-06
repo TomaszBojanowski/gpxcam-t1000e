@@ -8,7 +8,7 @@
 //   5..7    0, reserved
 //   8..11   sequence number: 1 for the first copy, one more with every copy written
 //   12..43  the pairing record as in /gpxcam/pairing.bin (pairing_record.h, with its own CRC)
-//   44..47  CRC-32 (pairing_record::crc32()) of bytes 0..43
+//   44..47  CRC-32 (crc32.h) of bytes 0..43
 // The rest of the page is erased (0xFF).
 #pragma once
 

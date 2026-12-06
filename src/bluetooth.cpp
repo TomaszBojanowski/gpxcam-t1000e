@@ -24,13 +24,13 @@ constexpr uint8_t CENTRAL_LINKS = 1;    // the camera
 
 // Scanning: active scan, the radio listens 50 ms of every 100 ms, until stopped; slower in the
 // link's search modes (setScanTiming()).
-constexpr uint16_t SCAN_INTERVAL_MS = 100;
-constexpr uint16_t SCAN_WINDOW_MS = 50;
+constexpr uint16_t NORMAL_SCAN_INTERVAL_MS = 100;
+constexpr uint16_t NORMAL_SCAN_WINDOW_MS = 50;
 // The SoftDevice accepts a legacy scan interval up to 10.24 s (ble_gap.h, BLE_GAP_SCAN_INTERVAL_MAX).
 constexpr uint16_t SCAN_INTERVAL_MAX_MS = 10240;
 
-uint16_t scanIntervalMs = SCAN_INTERVAL_MS;
-uint16_t scanWindowMs = SCAN_WINDOW_MS;
+uint16_t scanIntervalMs = NORMAL_SCAN_INTERVAL_MS;
+uint16_t scanWindowMs = NORMAL_SCAN_WINDOW_MS;
 constexpr uint16_t SCAN_UNTIL_STOPPED = 0; // BLEScanner::start() timeout: 0 = none
 
 constexpr uint32_t STATUS_PERIOD_MS = 10000;
@@ -81,8 +81,8 @@ uint8_t dumpSeen[DUMP_SEEN_MAX][scan_dump::ADDRESS_LENGTH + 1]; // address + the
 size_t dumpSeenCount = 0;                                       // loop task only
 volatile uint32_t dumpReports = 0; // every report of a run, weak ones and scan responses too (BLE task)
 // A run listens at the normal timing; a timing the link asks for meanwhile is used when it ends.
-uint16_t afterDumpIntervalMs = SCAN_INTERVAL_MS; // loop task only
-uint16_t afterDumpWindowMs = SCAN_WINDOW_MS;
+uint16_t afterDumpIntervalMs = NORMAL_SCAN_INTERVAL_MS; // loop task only
+uint16_t afterDumpWindowMs = NORMAL_SCAN_WINDOW_MS;
 bool dumpStartedScan = false; // the run switched the scan on, so it switches it off at its end
 uint32_t dumpResumeFailuresAtStart = 0; // loop task only: the totals when the run started
 uint32_t dumpRestartsAtStart = 0;
@@ -339,7 +339,7 @@ bool begin()
     dumpQueue = xQueueCreateStatic(DUMP_QUEUE_LENGTH, sizeof(scan_dump::Advert), dumpQueueStorage, &dumpQueueControl);
     Bluefruit.setEventCallback(onBleEvent);
     Bluefruit.Scanner.useActiveScan(true);
-    Bluefruit.Scanner.setIntervalMS(SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+    Bluefruit.Scanner.setIntervalMS(NORMAL_SCAN_INTERVAL_MS, NORMAL_SCAN_WINDOW_MS);
     Bluefruit.Scanner.restartOnDisconnect(false); // we decide when to scan
     started = true;
     return true;
@@ -408,7 +408,7 @@ bool setScanTiming(uint16_t intervalMs, uint16_t windowMs)
 
 void setNormalScanTiming()
 {
-    setScanTiming(SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+    setScanTiming(NORMAL_SCAN_INTERVAL_MS, NORMAL_SCAN_WINDOW_MS);
 }
 
 void scanOff(LogTo logTo)
@@ -490,7 +490,7 @@ void watchScan()
     const uint32_t failures = resumeFailuresTotal;
     const bool resumeFailed = failures != resumeFailuresSeen;
     resumeFailuresSeen = failures;
-    if (scanIntervalMs != SCAN_INTERVAL_MS || scanWindowMs != SCAN_WINDOW_MS) {
+    if (scanIntervalMs != NORMAL_SCAN_INTERVAL_MS || scanWindowMs != NORMAL_SCAN_WINDOW_MS) {
         if (!resumeFailed)
             return; // a search mode's slower timing: silences are normal there
         restarts++;

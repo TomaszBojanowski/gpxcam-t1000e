@@ -320,6 +320,11 @@ function updatesNowText(state) {
 const STORAGE_PAIRING_TEXT = "The card cannot change the pairing while it cannot read its saved settings " +
   "(see the note above).";
 
+// 'status' tz= of a time zone the card lost with a damaged file (src/tz_store.h LOST_ZONE_TEXT): it leaves the
+// camera's clock alone, and cannot pair, until a zone is chosen.
+const LOST_ZONE = "damaged";
+const ZONE_LOST_PAIRING_TEXT = "Choose the time zone first: the card lost it.";
+
 // When the card cannot mount its file system (src/storage.h): it works with the default settings and
 // the pairing from its copy, if it has one (src/pairing_copy.h); only the console command
 // 'storage format yes' erases what is there. Null otherwise.

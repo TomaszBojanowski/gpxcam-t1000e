@@ -12,9 +12,9 @@
 namespace {
 
 // Written through a temporary file and read back (record_file.h), as the time zone and the settings.
-constexpr const char *PATH = "/gpxcam/pairing.bin";
+constexpr const char *PATH = RECORD_DIRECTORY "/pairing.bin";
 static_assert(pairing_record::SIZE <= record_file::MAX_SIZE, "the record fits a record file");
-constexpr const char *TEMP_PATH = "/gpxcam/pairing.tmp";
+constexpr const char *TEMP_PATH = RECORD_DIRECTORY "/pairing.tmp";
 
 constexpr uint32_t RANDOM_WAIT_MS = 100; // the SoftDevice fills its pool within milliseconds
 
@@ -86,6 +86,7 @@ namespace pairing_store {
 
 bool begin()
 {
+    loaded = false;
     pairing_copy::begin();
     pairing_record::Record copy;
     const bool haveCopy = pairing_copy::read(&copy);

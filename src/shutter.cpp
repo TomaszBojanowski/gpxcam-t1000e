@@ -52,7 +52,7 @@ CommandTimes times[MAX_COMMANDS];
 uint8_t timesCount = 0;
 
 uint8_t txData[2]; // the write in progress; the SoftDevice may read it until WriteDone
-static_assert(sizeof(camera_link::CCCD_NOTIFICATIONS) == sizeof(txData), "the CCCD value fits");
+static_assert(camera_link::CCCD_LENGTH == sizeof(txData), "the CCCD value fits");
 
 void enter(Step next)
 {
@@ -216,12 +216,11 @@ void onCharacteristicsFound(const camera_link::Event &event)
 
 void onDescriptorsFound(const camera_link::Event &event)
 {
-    const uint16_t last = event.descriptors.lastHandle;
+    const uint16_t next = camera_link::nextDescriptorsFrom(event, serviceEnd);
     if (event.descriptors.cccdHandle != 0)
         enableAnswers(event.descriptors.cccdHandle);
-    else if (event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic && last != 0 &&
-             last < serviceEnd)
-        searchDescriptors(last + 1);
+    else if (next != 0)
+        searchDescriptors(next);
     else
         ready();
 }

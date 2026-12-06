@@ -12,7 +12,7 @@
 %3Cpath d='M38 30c-3-5-8-9-8-14a8 8 0 1 1 16 0c0 5-5 9-8 14z' fill='%23e5202e'/%3E
 %3Ccircle cx='38' cy='16' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <title>gpxcam card</title>
-<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="page.css?v=1.9.0">
 </head>
 <body>
 <main>
@@ -244,8 +244,8 @@
               <path d="M12 10v4.5M12 17.2v.1"/>
             </svg>
             <h3>The camera refused the card</h3>
-            <p>The card stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off and
-               on; otherwise pair them again.</p>
+            <p>The card stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off for a
+               minute, then on; otherwise pair them again.</p>
             <div class="row"><button id="refused-again" type="button">Pair again</button></div>
           </div>
         </div>
@@ -309,6 +309,7 @@
         <span>The card sets the camera's clock and time zone</span></label>
       <p id="clock-note" class="note"></p>
       <p id="clock-answer" role="status"></p>
+      <p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again.</p>
 
       <fieldset id="zones">
         <legend class="visually-hidden">Time zone</legend>
@@ -422,8 +423,8 @@
   </details>
 </main>
 
-<script src="zones.js"></script>
-<script src="card.js"></script>
-<script src="page.js"></script>
+<script src="zones.js?v=1.9.0"></script>
+<script src="card.js?v=1.9.0"></script>
+<script src="page.js?v=1.9.0"></script>
 </body>
 </html>

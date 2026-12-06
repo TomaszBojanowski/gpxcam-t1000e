@@ -11,12 +11,8 @@ using namespace Adafruit_LittleFS_Namespace;
 
 namespace {
 
-// The area of the core's file system: LFS_FLASH_ADDR and LFS_FLASH_TOTAL_SIZE in
-// InternalFileSytem/src/InternalFileSystem.cpp (not exported); begin() checks the size against
-// the core's configuration.
-constexpr uint32_t AREA_START = 0xED000;
-constexpr uint32_t AREA_PAGES = 7;
-constexpr uint32_t AREA_SIZE = AREA_PAGES * FLASH_NRF52_PAGE_SIZE;
+using storage::AREA_START;
+constexpr uint32_t AREA_SIZE = storage::AREA_PAGES * FLASH_NRF52_PAGE_SIZE;
 // The area ends where the bootloader starts (its linker/nrf52840.ld), so areaErased() and the
 // format command cover all of it: 0xED000-0xF3FFF.
 constexpr uint32_t BOOTLOADER_START = 0xF4000;
@@ -25,7 +21,7 @@ constexpr uint32_t ERASED_WORD = 0xFFFFFFFF;
 
 // The file system in RAM that Bluefruit gets when the one in flash does not mount: room for the
 // superblock, the root and Bluefruit's two bond directories (bond_init()), two blocks each.
-constexpr lfs_size_t RAM_BLOCK_SIZE = 128; // as the core's LFS_BLOCK_SIZE
+constexpr lfs_size_t RAM_BLOCK_SIZE = storage::BLOCK_SIZE; // as the core's
 constexpr lfs_size_t RAM_BLOCKS = 16;
 constexpr lfs_size_t RAM_LOOKAHEAD = 32; // littlefs 1.7 needs a multiple of 32
 uint8_t ramDisk[RAM_BLOCKS * RAM_BLOCK_SIZE];
@@ -126,6 +122,7 @@ namespace storage {
 
 void begin()
 {
+    damagedInside = false;
     if (mount()) {
         if (wholeFileSystemUsable()) {
             state = State::Ok;

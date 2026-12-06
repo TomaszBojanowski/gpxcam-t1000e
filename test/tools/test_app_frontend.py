@@ -46,7 +46,8 @@ class AppPage(unittest.TestCase):
         for element in ['<script src="https://example.com/x.js"></script>', '<script src="../zones.js"></script>',
                         '<script type="module" src="zones.js"></script>',
                         '<link rel="stylesheet" href="https://example.com/x.css">',
-                        '<link rel="stylesheet" href="../page.css">']:
+                        '<link rel="stylesheet" href="../page.css">', '<script src="zones.js?x=1"></script>',
+                        '<script src="zones.js?v=1.9"></script>']:
             with self.assertRaises(ValueError, msg=element):
                 app_frontend.page_files(element)
 

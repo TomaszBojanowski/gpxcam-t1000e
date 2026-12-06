@@ -1,7 +1,10 @@
 #include "board.h"
 
 #include <SPI.h>
+#include <nrf_clock.h>
 #include <nrf_gpio.h>
+#include <nrf_sdm.h>
+#include <nrf_soc.h>
 
 #include "log.h"
 
@@ -170,6 +173,23 @@ void releasePin(uint32_t pin)
 void logPowerState()
 {
     logger::transient("power: LR1110 %s", radioStateText(radioState));
+}
+
+bool softDeviceEnabled()
+{
+    uint8_t enabled = 0;
+    (void)sd_softdevice_is_enabled(&enabled);
+    return enabled != 0;
+}
+
+bool crystalRunning()
+{
+    if (softDeviceEnabled()) {
+        uint32_t running = 0;
+        (void)sd_clock_hfclk_is_running(&running);
+        return running != 0;
+    }
+    return nrf_clock_hf_is_running(NRF_CLOCK, NRF_CLOCK_HFCLK_HIGH_ACCURACY);
 }
 
 } // namespace board

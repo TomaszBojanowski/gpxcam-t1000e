@@ -52,8 +52,8 @@ The card never wakes a camera that is switched off.
 
 When the camera has forgotten the card (removed from its list of devices), it refuses the card or
 closes each connection itself. After three such connections in a row the card stops: the card page
-says that the camera refused the card. If the camera still lists T1000-E, switching it off and on
-makes the card try again; otherwise pair them again.
+says that the camera refused the card. If the camera still lists T1000-E, switch the camera off for a
+minute, then on; otherwise pair them again.
 
 ## The time zone in detail
 
@@ -68,6 +68,10 @@ With a [serial terminal](../README.md#with-a-serial-terminal):
 | `tz` | shows the time zone, its rule and, with a GPS fix, what the camera gets now |
 | `tz Europe/Warsaw` | sets a time zone by its name in the tz database (any case; old names such as `Poland` work too) |
 | `tz <+0545>-5:45` | sets a POSIX TZ rule directly (summer-time dates in the `Mm.w.d` form, offsets within ±15 h) |
+
+If the file that keeps the time zone is damaged, the card does not guess one: it leaves the
+camera's clock alone, and does not pair, until you choose a zone again. The card page says "The
+time zone was lost – choose it again"; `status` has `tz=damaged`.
 
 ## Leave the camera's clock alone
 

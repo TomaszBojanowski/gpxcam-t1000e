@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "bytes.h"
-#include "pairing_record.h" // crc32(): the same checksum as the other files
+#include "crc32.h"
 
 namespace settings_record {
 
@@ -43,7 +43,7 @@ void encode(const Record &record, uint8_t out[SIZE])
     out[SOUND_OFFSET] = (uint8_t)record.sound;
     out[UPDATES_OFFSET] = (uint8_t)record.updates;
     out[SHUTTER_OFFSET] = record.shutter ? SHUTTER_ALLOWED : 0;
-    bytes::putU32(&out[CRC_OFFSET], pairing_record::crc32(out, CRC_OFFSET));
+    bytes::putU32(&out[CRC_OFFSET], crc::crc32(out, CRC_OFFSET));
 }
 
 Status decode(const uint8_t *data, size_t length, Record *record)
@@ -54,7 +54,7 @@ Status decode(const uint8_t *data, size_t length, Record *record)
         return Status::WrongMagic;
     if (data[VERSION_OFFSET] != VERSION)
         return Status::WrongVersion;
-    if (bytes::getU32(&data[CRC_OFFSET]) != pairing_record::crc32(data, CRC_OFFSET))
+    if (bytes::getU32(&data[CRC_OFFSET]) != crc::crc32(data, CRC_OFFSET))
         return Status::BadChecksum;
     if (!isSound(data[SOUND_OFFSET]))
         return Status::BadSound;
