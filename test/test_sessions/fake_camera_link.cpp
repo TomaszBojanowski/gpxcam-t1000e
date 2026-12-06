@@ -255,6 +255,33 @@ std::vector<Attribute> attributeTable()
     return table;
 }
 
+// The properties of the characteristic whose value is at this handle, as the camera lists them to the card
+// (camera_link::PROPERTY_*); a descriptor (a CCCD) or any other handle takes a write with a response.
+uint8_t writeProperties(uint16_t handle)
+{
+    using namespace camera_link;
+    const bool plain = camera.dialect == Dialect::OlderPlain;
+    if (handle == DEVICE_ID || handle == APP_NAME || handle == DEVICE_NAME || handle == TIME)
+        return PROPERTY_WRITE;
+    if (handle == GPS_MODE)
+        return camera.gpsMode;
+    if (handle == LOCATION)
+        return camera.location;
+    if (handle == KEY || handle == OLDER_KEY || handle == OLDER_CAMERA_NAME || handle == OLDER_CAMERA_TEXT)
+        return PROPERTY_READ;
+    if (handle == GPS_NOTIFY)
+        return camera.gpsNotify;
+    if (handle == OLDER_TIME_NOTIFY || handle == OLDER_LOCATION_NOTIFY)
+        return PROPERTY_NOTIFY;
+    if (plain && (handle == OLDER_PLAIN_DEVICE_ID || handle == OLDER_PLAIN_DEVICE_NAME))
+        return PROPERTY_WRITE | (camera.plainWithoutResponse ? PROPERTY_WRITE_NO_RESPONSE : 0);
+    if (handle == shutterCommandHandle())
+        return camera.shutterCommandProperties;
+    if (handle == shutterAnswerHandle())
+        return camera.shutterAnswerProperties;
+    return PROPERTY_WRITE;
+}
+
 // The write after which a camera that knows the card sends 01: the device name of its introduction by default.
 uint16_t knownAfter()
 {
@@ -721,7 +748,15 @@ bool write(uint16_t handle, const uint8_t *data, uint16_t length, bool withRespo
     // A write command gets no answer: the SoftDevice reports it sent (a success) as long as the connection lasts.
     const bool answered =
         fake::answers(Request::Write, handle, &accepted, !withResponse) || (accepted && !withResponse && fake::open());
-    if (answered) {
+    // As an ATT server (Core Vol 3, Part F, 3.4.5): a write request to a value without the write property is refused
+    // (Write Not Permitted), a write command to one without write-without-response dropped.
+    const uint8_t properties = fake::writeProperties(handle);
+    const bool permitted =
+        (properties & (withResponse ? PROPERTY_WRITE : PROPERTY_WRITE_NO_RESPONSE)) != 0;
+    if (answered && !permitted) {
+        fake::queue(fake::made(EventType::WriteDone, withResponse ? BLE_GATT_STATUS_ATTERR_WRITE_NOT_PERMITTED
+                                                                 : BLE_GATT_STATUS_SUCCESS));
+    } else if (answered) {
         fake::writtenData[handle] = std::vector<uint8_t>(data, data + length);
         const uint16_t status = withResponse ? fake::status(Request::Write, handle) : BLE_GATT_STATUS_SUCCESS;
         const uint16_t cccd = fake::camera.shutterCccdLate ? fake::shutterLateCccdHandle() : fake::shutterCccdHandle();
