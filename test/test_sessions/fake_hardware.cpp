@@ -25,6 +25,7 @@ namespace {
 uint32_t nowMs = 0;
 bool fixSeen = false;  // the GPS had a fix since it was switched on
 uint32_t lastFixMs = 0; // when, for gps::utcSinceFix()
+uint32_t gpsOnAtMs = 0;  // gps::on()
 
 struct LogLine {
     std::string text;
@@ -130,6 +131,17 @@ uint32_t now()
     return nowMs;
 }
 
+bool hasFix()
+{
+    return gpsOn && gpsFix && nowMs - gpsOnAtMs >= FIX_AFTER_ON_MS;
+}
+
+void waitForFix()
+{
+    loopUntil(hasFix, FIX_AFTER_ON_MS + LOOP_STEP_MS);
+    loop(LOOP_STEP_MS); // the card's next loop step sees it
+}
+
 void advance(uint32_t ms)
 {
     nowMs += ms;
@@ -139,7 +151,7 @@ void loop(uint32_t ms)
 {
     for (uint32_t done = 0; done < ms; done += LOOP_STEP_MS) {
         nowMs += LOOP_STEP_MS;
-        if (gpsOn && gpsFix) {
+        if (hasFix()) {
             fixSeen = true;
             lastFixMs = nowMs;
         }
@@ -326,6 +338,9 @@ namespace gps {
 
 void on()
 {
+    if (fake::gpsOn)
+        return; // as gps.cpp: already on
+    fake::gpsOnAtMs = fake::now();
     fake::gpsOn = true;
     fake::fixSeen = false; // as gps.cpp: a GPS switched on again forgets the last fix
 }
@@ -343,7 +358,7 @@ bool isOn()
 
 bool utcNow(int64_t *unixSeconds)
 {
-    if (!fake::gpsOn || !fake::gpsFix)
+    if (!fake::hasFix())
         return false;
     *unixSeconds = 1791930000 + fake::now() / 1000; // a made-up moment in 2026
     return true;
@@ -366,7 +381,7 @@ void sendCommand(const char *body, bool)
 
 bool position(int32_t *latitudeE7, int32_t *longitudeE7, int32_t *altitudeDm)
 {
-    if (!fake::gpsOn || !fake::gpsFix)
+    if (!fake::hasFix())
         return false;
     *latitudeE7 = 546000000; // 5436.0000N
     *longitudeE7 = 190000000; // 01900.0000E

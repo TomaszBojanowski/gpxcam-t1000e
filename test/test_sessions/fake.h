@@ -77,7 +77,13 @@ void printLog();
 // ---- GPS (gps.h)
 
 extern bool gpsOn;
-extern bool gpsFix; // a fix with fresh time and position while the GPS is on
+extern bool gpsFix; // the sky gives a fix: there is one FIX_AFTER_ON_MS after the GPS was switched on
+// The GPS's first fix after it is switched on (a hot start, its backup supply on): 8-50 s on the card ("first fix
+// N s after power on" in its log); the shortest.
+constexpr uint32_t FIX_AFTER_ON_MS = 8000;
+bool hasFix(); // a fix with fresh time and position now
+// Loop steps until the GPS, switched on by the card, has its first fix (at most FIX_AFTER_ON_MS), and one more.
+void waitForFix();
 extern int gpsOffCount;
 extern std::vector<std::string> gpsCommands; // the bodies gps::sendCommand() sent, e.g. "PAIR063,-1"
 

@@ -30,6 +30,7 @@ void startPairing()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::start();
+    fake::waitForFix();
 }
 
 // 'pair older' so.
@@ -38,6 +39,7 @@ void startOlderPairing()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_PAIRING);
     pairing::startOlder();
+    fake::waitForFix();
 }
 
 // Three attempts that each wait 300 s for the Wi-Fi step, with the pauses between them.
@@ -114,6 +116,7 @@ void test_pairing_a_newer_camera_takes_the_time_of_the_last_fix_when_the_gps_los
 {
     fake::gpsFix = true;
     pairing::start();
+    fake::waitForFix();
     TEST_ASSERT_TRUE(fake::loopUntil([] { return fake::logged("pair: GPS time ok"); }, 5000));
     fake::gpsFix = false;
     fake::loop(30000);
@@ -564,6 +567,7 @@ void test_pairing_looks_two_minutes_and_says_when_the_camera_was_not_in_pairing_
         if (there)
             fake::advertise(lumix::STATE_ON);
         pairing::start();
+        fake::waitForFix();
         fake::loop(119000);
         TEST_ASSERT_TRUE(pairing::active());
         TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 2000));
@@ -599,6 +603,7 @@ void test_pairing_keeps_the_scan_for_its_search_only()
 {
     fake::gpsFix = true;
     pairing::start();
+    fake::waitForFix();
     fake::loop(3000);
     TEST_ASSERT_TRUE(fake::scanning);
     fake::scanning = false;
@@ -804,6 +809,7 @@ void test_pairing_puts_the_scan_back()
         fake::gpsFix = true;
         fake::scanning = wasOn;
         pairing::start(); // no camera: cancelled while it searches
+        fake::waitForFix();
         fake::loop(500);
         TEST_ASSERT_TRUE(fake::scanning);
         pairing::stop();

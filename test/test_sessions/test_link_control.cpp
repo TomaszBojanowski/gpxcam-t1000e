@@ -90,14 +90,19 @@ void test_link_finds_a_cccd_in_a_later_answer()
     TEST_ASSERT_FALSE(fake::logged("no answer in time"));
 }
 
+// The camera needs the time when the card introduces itself: the link waits, with the camera on next to it, for the
+// GPS's first fix after it was switched on, and connects once it has it.
 void test_link_waits_for_gps_time_before_connecting()
 {
     fake::pairCamera(pairing_record::DIALECT_NEWER);
+    fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
-    fake::loop(3000);
-    TEST_ASSERT_TRUE(fake::logged("link: waiting for GPS time"));
+    fake::loop(fake::FIX_AFTER_ON_MS - 1000);
+    TEST_ASSERT_TRUE(fake::logged("link: waiting for GPS time - the camera needs it when the card introduces itself"));
     TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
+    fake::waitForFix();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 2000));
 }
 
 void test_link_pauses_5_s_after_every_switch_off()
@@ -159,6 +164,7 @@ void test_link_tries_a_link_not_established_again_after_1_s_once()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
+    fake::waitForFix();
     fake::loop(500);
     TEST_ASSERT_TRUE(fake::logged("not established - trying again in 1 s"));
     fake::loop(1500);
@@ -173,6 +179,7 @@ void test_link_stops_when_the_camera_refuses_the_time()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
+    fake::waitForFix();
     fake::loop(1000);
     TEST_ASSERT_TRUE(link_control::state() == State::Stopped);
     TEST_ASSERT_TRUE(fake::logged("refused the card"));
@@ -278,6 +285,7 @@ void test_older_link_tries_a_link_not_established_again_after_1_s_once()
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
+    fake::waitForFix();
     fake::loop(500);
     TEST_ASSERT_TRUE(fake::logged("not established - trying again in 1 s"));
     fake::loop(1500);
@@ -390,6 +398,7 @@ void startLink(uint8_t dialect = pairing_record::DIALECT_NEWER)
     fake::gpsFix = true;
     fake::advertise(lumix::STATE_ON);
     link_control::start();
+    fake::waitForFix();
 }
 
 void test_link_begins_by_itself_only_when_a_camera_is_paired()
@@ -917,8 +926,8 @@ void test_link_starts_afresh_after_link_off()
         link_control::stop(false);
         fake::camera.silent = {};
         fake::loop(1000); // the connection closes
-        link_control::start();
-        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 3000));
+        link_control::start(); // the GPS switched on again
+        TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, fake::FIX_AFTER_ON_MS + 3000));
         TEST_ASSERT_FALSE(fake::logged("a session is running"));
     }
     fake::reset(); // from the rare search
