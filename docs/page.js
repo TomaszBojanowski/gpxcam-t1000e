@@ -192,7 +192,8 @@ function pairingSteps(screen, older) {
 // The short state beside the section's title: { text, kind }, kind the badge's class.
 function pairingBadge(state) {
   if (state.pair !== "idle") return { text: "Pairing\u2026", kind: "pairing" };
-  return state.paired ? { text: "Paired", kind: "paired" } : { text: "Not paired yet", kind: "" };
+  if (!state.paired) return { text: "Not paired yet", kind: "" };
+  return state.link === "stopped" ? { text: "Refused", kind: "refused" } : { text: "Paired", kind: "paired" };
 }
 
 // The state of the step at index in a row whose current step is at `at`.

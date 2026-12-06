@@ -560,6 +560,7 @@ test("text and the edges of fields stand out enough in both themes", () => {
     }
     assert.ok(contrast(c["--accent"], c["--panel"]) >= 3, `icons on a card, dark ${dark}`); // WCAG 1.4.11
     assert.ok(contrast(c["--good"], c["--field"]) >= 3, `the charged battery's fill on a tile, dark ${dark}`);
+    assert.ok(contrast(c["--warn"], c["--panel"]) >= 4.5, `the Refused badge on a card, dark ${dark}`);
   }
 });
 
@@ -1584,6 +1585,8 @@ test("the row of steps shows where the pairing is, with the Wi-Fi step only for 
 test("the badge beside the title says whether the card is paired or pairing", () => {
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: false })), { text: "Not paired yet", kind: "" });
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true })), { text: "Paired", kind: "paired" });
+  assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true, link: "stopped" })),
+    { text: "Refused", kind: "refused" });
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true, pair: "searching" })),
     { text: "Pairing\u2026", kind: "pairing" });
 });
@@ -1928,10 +1931,14 @@ test("a card the camera refused says so in the camera section, with Pair again",
   const { ui } = await connected(answers);
   assert.deepEqual(shownScreen(ui), ["refused"]);
   assert.equal(ui["pair-steps"].hidden, true);
-  assert.match(screenHtml("refused"), /<h3>The camera refused the card<\/h3>/);
+  assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Refused", "pair-badge refused"]);
+  assert.ok(screenHtml("refused").replace(/\s+/g, " ").includes("<h3>The camera refused the card</h3> <p>The card " +
+    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off and on; otherwise pair " +
+    "them again.</p>"));
   answers.status = statusWith({ link: "searching" });
   await ui.refresh.fire("click");
   assert.deepEqual(shownScreen(ui), ["done"]);
+  assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Paired", "pair-badge paired"]);
   answers.status = statusWith({ link: "stopped" });
   await ui.refresh.fire("click");
   await ui["refused-again"].fire("click");

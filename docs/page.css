@@ -399,6 +399,7 @@ button.big { min-height: 48px; padding: var(--s2) var(--s6); font-size: var(--fs
 .pair-badge { margin-left: auto; font-size: var(--fs-small); font-weight: 600; color: var(--muted); }
 .pair-badge.paired { color: var(--good); }
 .pair-badge.pairing { color: var(--link); }
+.pair-badge.refused { color: var(--warn); }
 .pair-steps { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); padding: 0; list-style: none; }
 .pair-steps li {
   display: inline-flex;
