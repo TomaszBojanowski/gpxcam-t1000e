@@ -2,8 +2,8 @@
 changes: the content security policy lets the page talk to the app's Rust side over Tauri's IPC
 (connect-src ipc: http://ipc.localhost, as Tauri's documentation of security.csp gives it), and
 "About this app" shows the app's version from app/src-tauri/Cargo.toml. The files the page loads
-from docs/ (its style sheet and scripts) are copied as they are. Everything else stays as on GitHub
-Pages. Run by tauri.conf.json before 'cargo tauri dev' and 'cargo tauri build'.
+from docs/ (its style sheet and scripts) are copied as they are; their "?v=x.y.z" stays, as Tauri ignores
+the query of a request (tauri 2.12.5, src/protocol/tauri.rs). Everything else stays as on GitHub Pages. Run by tauri.conf.json before 'cargo tauri dev' and 'cargo tauri build'.
 Usage: python3 tools/app_frontend.py (Python 3.11 or newer, for tomllib)"""
 import pathlib
 import re
@@ -21,9 +21,9 @@ APP_POLICY_START = "default-src 'none'; connect-src ipc: http://ipc.localhost; "
 VERSION_SLOT = ('<p id="about-version" class="hidden">'
                 "<!-- the desktop app's version, written by tools/app_frontend.py --></p>")
 VERSION = re.compile(r"\d+\.\d+\.\d+")  # only digits and dots reach the page
-# A file of docs/, next to the page.
-SCRIPT = re.compile(r'<script src="([a-z_]+\.js)"></script>')
-STYLE_SHEET = re.compile(r'<link rel="stylesheet" href="([a-z_]+\.css)">')
+# A file of docs/, next to the page, with the release against the browser's cache (test/web/card_page.test.mjs).
+SCRIPT = re.compile(r'<script src="([a-z_]+\.js)(?:\?v=\d+\.\d+\.\d+)?"></script>')
+STYLE_SHEET = re.compile(r'<link rel="stylesheet" href="([a-z_]+\.css)(?:\?v=\d+\.\d+\.\d+)?">')
 
 
 def app_version(cargo_toml):

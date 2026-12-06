@@ -15,7 +15,7 @@ const html = read("index.html");
 const css = read("page.css");
 // The page's scripts in its order: zones.js (the card's time zone table, made by tools/gen_tz_table.py), then
 // its own, whose code the tests also read.
-const PAGE_SCRIPTS = [...html.matchAll(/<script src="([a-z_]+\.js)"><\/script>/g)].map((match) => match[1]);
+const PAGE_SCRIPTS = [...html.matchAll(/<script src="([a-z_]+\.js)(?:\?v=[0-9.]+)?"><\/script>/g)].map((match) => match[1]);
 const scripts = PAGE_SCRIPTS.map((name) => [name, read(name)]);
 const appCode = scripts.filter(([name]) => name !== "zones.js").map(([, code]) => code).join("\n");
 
@@ -651,11 +651,20 @@ test("the page fetches nothing but its own files next to it, and has nothing inl
   assert.match(policy[1], /style-src 'self';/);
   assert.doesNotMatch(policy[1], /unsafe|connect-src|https?:/);
   assert.match(policy[1], /img-src data:/); // the favicon is a data: image
-  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]), PAGE_SCRIPTS.map((name) =>
-    `<script src="${name}">`));
+  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0].replace(/\?v=[0-9.]+/, "")),
+    PAGE_SCRIPTS.map((name) => `<script src="${name}">`));
   assert.deepEqual(PAGE_SCRIPTS, ["zones.js", "card.js", "page.js"]);
-  assert.deepEqual([...html.matchAll(/<link[^>]+href="(?!data:)([^"]*)"/g)].map((match) => match[1]), ["page.css"]);
+  assert.deepEqual([...html.matchAll(/<link[^>]+href="(?!data:)([^"?]*)/g)].map((match) => match[1]), ["page.css"]);
   assert.doesNotMatch(html, /<style| style=| on[a-z]+=/); // the policy would block them
+});
+
+// GitHub Pages lets a browser keep the page's files for 10 minutes: without a new address for each release, a page
+// just deployed could run its new script with the last release's.
+test("the page's own files carry the firmware's version, so that a browser never mixes two releases' files", () => {
+  const version = /#define FW_VERSION "(\d+\.\d+\.\d+)"/.exec(
+    readFileSync(new URL("../../src/version.h", import.meta.url), "utf8"))[1];
+  const files = [...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(files, ["page.css", "zones.js", "card.js", "page.js"].map((name) => `${name}?v=${version}`));
 });
 
 test("a refused command is not written; no answer ends after the time limit", async () => {
