@@ -1366,12 +1366,12 @@ test("a note on the page while the card cannot read what it saved", async () => 
   assert.equal(ui["storage-note"].hidden, false);
   assert.match(ui["storage-note"].textContent, /^The card cannot read its saved settings/);
   // Pairing and forgetting would be refused: the buttons are off, and the camera note says why.
-  for (const id of ["pair-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
+  for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
   assert.match(ui["camera-note"].textContent, /^The card cannot change the pairing while/);
   answers.status = statusWith({ storage: "ok" }, STATUS_1_4);
   await ui.refresh.fire("click");
   assert.equal(ui["storage-note"].hidden, true);
-  for (const id of ["pair-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
+  for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");
 });
@@ -1491,7 +1491,9 @@ const screenHtml = (name) => new RegExp(String.raw`<div id="pair-screen-${name}"
   String.raw`(?=\n {8}<div id="pair-screen-|\n {8}<p id="pair-status")`).exec(pairingHtml)[0];
 
 test("the pairing screens are made of real buttons, labelled checkboxes and one status line, 44 px high", () => {
-  for (const name of ["prepare", "camera", "connect", "wifi", "done", "failed"]) assert.ok(screenHtml(name), name);
+  for (const name of ["prepare", "camera", "connect", "wifi", "done", "refused", "failed"]) {
+    assert.ok(screenHtml(name), name);
+  }
   const buttons = [...pairingHtml.matchAll(/<button [^>]*>/g)].map((match) => match[0]);
   assert.ok(buttons.length >= 9);
   for (const button of buttons) assert.match(button, /type="button"/, button);
@@ -1538,6 +1540,12 @@ test("the camera section's screen follows the card's pairing phase and how the l
   assert.deepEqual(screen({ pair: "a_later_phase" }), { screen: "connect", variant: null });
   // A pairing under way is shown whatever ended before.
   assert.deepEqual(screen({ pair: "searching" }, { ended: "no_camera" }), { screen: "camera", variant: "search" });
+  // A camera that refused the card (link=stopped), also after a pairing the page followed.
+  const refused = { screen: "refused", variant: null };
+  assert.deepEqual(screen({ paired: true, link: "stopped" }), refused);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { ended: "paired" }), refused);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { pairAgain: true }), prepare);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { ended: "failed" }), { screen: "failed", variant: null });
   // How the last pairing the page followed ended.
   assert.deepEqual(screen({ paired: true }, { ended: "paired" }), done);
   const failed = { screen: "failed", variant: null };
@@ -1774,7 +1782,7 @@ test("the answers to 'unpair' are told apart, also the card's line for damaged s
 });
 
 // The camera section as shown: its screen, and the steps of the row.
-const shownScreen = (ui) => ["prepare", "camera", "connect", "wifi", "done", "failed"]
+const shownScreen = (ui) => ["prepare", "camera", "connect", "wifi", "done", "refused", "failed"]
   .filter((name) => !ui[`pair-screen-${name}`].hidden);
 const shownSteps = (ui) => ["prepare", "camera", "connect", "wifi", "done"]
   .filter((name) => !ui[`pair-step-${name}`].hidden).map((name) => `${name}:${ui[`pair-step-${name}`].className}`);
@@ -1911,6 +1919,23 @@ test("a cancelled pairing, one refused at once, and one from the card's button t
   assert.equal(port.written.filter((command) => command === "pair\n").length, 3);
   assert.deepEqual(shownScreen(ui), ["camera"]);
   await ui.disconnect.fire("click");
+});
+
+// A camera that refused the card: the camera section says so, with Pair again, until the link runs again (the
+// camera switched off and on).
+test("a card the camera refused says so in the camera section, with Pair again", async () => {
+  const answers = { v: VERSION_1_3, status: statusWith({ link: "stopped" }), pair: PAIR_STARTED };
+  const { ui } = await connected(answers);
+  assert.deepEqual(shownScreen(ui), ["refused"]);
+  assert.equal(ui["pair-steps"].hidden, true);
+  assert.match(screenHtml("refused"), /<h3>The camera refused the card<\/h3>/);
+  answers.status = statusWith({ link: "searching" });
+  await ui.refresh.fire("click");
+  assert.deepEqual(shownScreen(ui), ["done"]);
+  answers.status = statusWith({ link: "stopped" });
+  await ui.refresh.fire("click");
+  await ui["refused-again"].fire("click");
+  assert.deepEqual(shownScreen(ui), ["prepare"]);
 });
 
 test("How pairing works folds on each new screen; a failed pairing of a paired card keeps its camera", async () => {
