@@ -97,8 +97,6 @@ link_policy::SearchMode mode = link_policy::SearchMode::Normal;
 // Counters since 'link on'.
 uint32_t sentCount = 0;
 uint32_t failedCount = 0;
-bool everSent = false;
-uint32_t everSentMs = 0;
 
 // Data of the write in progress; the SoftDevice may read it until WriteDone.
 uint8_t txData[lumix::LOCATION_LENGTH];
@@ -534,9 +532,7 @@ void onLocationWritten(const camera_link::Event &event)
         logger::transient("link: location %lu sent (%s), answer %lu ms, %s", (unsigned long)sentCount,
                           reasonText(pendingReason), (unsigned long)answerMs, timingText());
     sentBefore = true;
-    everSent = true;
     lastSentMs = writeStartMs;
-    everSentMs = writeStartMs;
     lastLatitudeE7 = pendingLatitudeE7;
     lastLongitudeE7 = pendingLongitudeE7;
     cameraAsked = false; // whatever the reason, the camera has a fresh location
@@ -718,34 +714,26 @@ void search(uint32_t now)
                      link_policy::MIN_RSSI_DBM);
         weakSignalLogged = true;
     }
-    for (size_t i = 0; i < camera_list::MAX_CAMERAS; i++) {
-        const camera_list::Entry *camera = bluetooth::camera(i);
-        if (camera == nullptr || !link_policy::shouldConnect(record, *camera, now))
-            continue;
-        // A pairing that just ended closed its connection; the camera may take seconds to let it go (a tester's S5:
-        // over 2 s). Connecting before its end would only find it open.
-        if (camera_link::connected() && now - phaseStart < CLOSE_WAIT_MS) {
-            if (!closeWaitLogged)
-                logger::line("link: waiting for the last connection to close (up to %lu s)",
-                             (unsigned long)(CLOSE_WAIT_MS / 1000));
-            closeWaitLogged = true;
-            return;
-        }
-        bluetooth::scanOff(bluetooth::LogTo::SerialOnly); // connecting needs the radio; one per attempt
-        logger::transient("link: camera %s is on, %d dBm - connecting", serialText, camera->last.rssi);
-        olderLink = pairing_record::isOlderDialect(record);
-        if (olderLink) {
-            if (older_session::start(camera->last, record.uuid, true))
-                enter(Phase::Introducing);
-            else
-                connectionFailed(camera_connection::failure());
-        } else if (newer_session::start(camera->last, record.uuid, true)) {
-            enter(Phase::Introducing);
-        } else {
-            connectionFailed(camera_connection::failure());
-        }
+    if (paired == nullptr || !link_policy::shouldConnect(record, *paired, now))
+        return;
+    // A pairing that just ended closed its connection; the camera may take seconds to let it go (a tester's S5:
+    // over 2 s). Connecting before its end would only find it open.
+    if (camera_link::connected() && now - phaseStart < CLOSE_WAIT_MS) {
+        if (!closeWaitLogged)
+            logger::line("link: waiting for the last connection to close (up to %lu s)",
+                         (unsigned long)(CLOSE_WAIT_MS / 1000));
+        closeWaitLogged = true;
         return;
     }
+    bluetooth::scanOff(bluetooth::LogTo::SerialOnly); // connecting needs the radio; one per attempt
+    logger::transient("link: camera %s is on, %d dBm - connecting", serialText, paired->last.rssi);
+    olderLink = pairing_record::isOlderDialect(record);
+    const bool started = olderLink ? older_session::start(paired->last, record.uuid, true)
+                                   : newer_session::start(paired->last, record.uuid, true);
+    if (started)
+        enter(Phase::Introducing);
+    else
+        connectionFailed(camera_connection::failure());
 }
 
 const char *phaseText()
@@ -753,19 +741,17 @@ const char *phaseText()
     switch (phase) {
     case Phase::Off:
         return "off";
-    case Phase::Searching:
-        return "looking for the camera";
     case Phase::Introducing:
     case Phase::GpsMode:
     case Phase::FindingCccd:
     case Phase::EnablingNotifications:
         return "connecting";
-    case Phase::Connected:
-        return "connected";
-    case Phase::Pausing:
-        return "pause";
     case Phase::Rejected:
         return "stopped: the camera refused the card";
+    case Phase::Searching: // logState() has lines of its own for these
+    case Phase::Connected:
+    case Phase::Pausing:
+        break;
     }
     return "?";
 }
@@ -867,7 +853,6 @@ void start()
     mode = link_policy::SearchMode::Normal;
     bluetooth::setNormalScanTiming();
     sentCount = failedCount = 0;
-    everSent = false;
     if (!gps::isOn())
         gps::on();
     logger::line("link: on - looking for camera %s", serialText);
@@ -969,8 +954,8 @@ void logState()
 {
     const uint32_t now = millis();
     char last[32] = "none yet";
-    if (everSent)
-        snprintf(last, sizeof(last), "%lu s ago", (unsigned long)((now - everSentMs) / 1000));
+    if (sentCount > 0)
+        snprintf(last, sizeof(last), "%lu s ago", (unsigned long)((now - lastSentMs) / 1000));
     if (phase == Phase::Connected)
         logger::transient("link: connected to camera %s%s for %lu s, last location %s, %lu sent, %lu refused, "
                           "%s timing, %u late",

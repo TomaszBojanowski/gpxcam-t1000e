@@ -238,18 +238,15 @@ bool parseGga(const char *s, Gga *out)
 {
     if (!isType(s, "GGA") || !checksumOk(s))
         return false;
-    Gga g = {};
     long quality = 0;
-    if (!fieldInt(s, 6, 0, 9, &quality))
+    Time time;
+    if (!fieldInt(s, 6, 0, 9, &quality) || (!parseTime(field(s, 1), &time) && !emptyField(field(s, 1))))
         return false;
-    g.quality = (uint8_t)quality;
+    Gga g = {};
     long satellites = 0;
     g.satellites = fieldInt(s, 7, 0, 99, &satellites) ? (int8_t)satellites : (int8_t)-1;
-    g.hasTime = parseTime(field(s, 1), &g.time);
     const char *unit = field(s, 10);
     g.hasAltitude = unit != nullptr && unit[0] == 'M' && parseDecimetres(field(s, 9), &g.altitudeDm);
-    if (!g.hasTime && !emptyField(field(s, 1)))
-        return false;
     *out = g;
     return true;
 }

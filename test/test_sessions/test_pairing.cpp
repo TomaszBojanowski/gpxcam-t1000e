@@ -219,23 +219,6 @@ void test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs()
     }
 }
 
-// 'unpair' while pairing (no camera paired any more): the link cannot start after it, and GPS and
-// scanning go back as they were instead of staying on with no owner.
-void test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it()
-{
-    fake::pairCamera(pairing_record::DIALECT_NEWER);
-    fake::gpsFix = true;
-    link_control::start();
-    fake::loop(100);
-    pairing::start();
-    fake::record.paired = false;
-    TEST_ASSERT_TRUE(fake::loopUntil(pairingIdle, 130000));
-    TEST_ASSERT_FALSE(link_control::active());
-    TEST_ASSERT_FALSE(fake::scanning);
-    fake::loop(600000);
-    TEST_ASSERT_FALSE(fake::gpsOn);
-}
-
 // Pair again on a link the camera refused: the link's slow watch stops for the pairing, which looks for the camera
 // at the normal timing (radio 50 ms of every 100 ms, bluetooth.cpp) and alone, no scan of the link while it connects.
 void test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing()
@@ -892,7 +875,6 @@ void runPairingTests()
     RUN_TEST(test_pairing_leaves_no_scan_on_after_a_diag_scan_that_ended_meanwhile);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_the_session);
     RUN_TEST(test_pairing_keeps_the_link_off_when_asked_during_a_session_that_pairs);
-    RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
     RUN_TEST(test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing);
     RUN_TEST(test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again);
     RUN_TEST(test_pairing_is_not_possible_while_the_time_zone_is_lost);

@@ -40,9 +40,4 @@ bool forget()
     return had;
 }
 
-bool forgetAfterFailure(bool connected, bool notEstablished)
-{
-    return connected && !notEstablished;
-}
-
 } // namespace handle_cache

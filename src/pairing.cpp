@@ -97,10 +97,8 @@ void finish(bool resumeLink = true)
     older_session::cancel();
     phase = Phase::Idle;
     if (resumeLink && !linkKeptOff && (linkWasOn || paired)) {
-        link_control::start();
-        if (link_control::active())
-            return;
-        // not started (no camera paired any more): GPS and scanning go back as below
+        link_control::start(); // a camera is paired: 'unpair' meanwhile keeps the link off (keepLinkOff())
+        return;
     }
     if (scanWasOn && !bluetooth::scanning())
         bluetooth::scanOn();
@@ -300,8 +298,8 @@ void introducing()
 const char *phaseText()
 {
     switch (phase) {
-    case Phase::Idle:
-        return "idle";
+    case Phase::Idle: // logState() has lines of its own for it
+        break;
     case Phase::WaitingForFix:
         return "waiting for GPS time";
     case Phase::Searching:

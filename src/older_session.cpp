@@ -599,7 +599,7 @@ void onCharacteristics(const camera_link::Event &event)
 {
     for (uint8_t i = 0; i < event.characteristics.olderCount; i++) {
         const camera_link::FoundOlderCharacteristic &entry = event.characteristics.olderList[i];
-        if (entry.which < camera_link::OLDER_CHARACTERISTIC_COUNT && handles[entry.which] == 0) {
+        if (handles[entry.which] == 0) { // the first, should the camera list one twice
             handles[entry.which] = entry.valueHandle;
             properties[entry.which] = entry.properties;
         }
@@ -944,7 +944,7 @@ void cancel()
 
 void logState()
 {
-    logger::transient("older: %s", step == Step::Idle ? "idle" : stepName(step));
+    logger::transient("older: %s", stepName(step));
 }
 
 } // namespace older_session

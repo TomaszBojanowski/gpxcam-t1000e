@@ -161,21 +161,6 @@ void test_link_pauses_longer_after_each_lost_connection()
     TEST_ASSERT_EQUAL(2, fake::loggedCount("looking again in 5 s"));
 }
 
-void test_link_tries_a_link_not_established_again_after_1_s_once()
-{
-    fake::camera.answer = fake::Answer::NotEstablished;
-    fake::pairCamera(pairing_record::DIALECT_NEWER);
-    fake::gpsFix = true;
-    fake::advertise(lumix::STATE_ON);
-    link_control::start();
-    fake::waitForFix();
-    fake::loop(500);
-    TEST_ASSERT_TRUE(fake::logged("not established - trying again in 1 s"));
-    fake::loop(1500);
-    TEST_ASSERT_EQUAL(2, fake::askedCount("connect"));
-    TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 5 s"));
-}
-
 void test_link_stops_when_the_camera_refuses_the_time()
 {
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
@@ -279,22 +264,6 @@ void test_older_link_pauses_longer_after_each_lost_connection()
     TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 5 s"));
     TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 15 s"));
     TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 60 s"));
-}
-
-void test_older_link_tries_a_link_not_established_again_after_1_s_once()
-{
-    fake::camera.dialect = fake::Dialect::Older;
-    fake::camera.answer = fake::Answer::NotEstablished;
-    fake::pairCamera(pairing_record::DIALECT_OLDER);
-    fake::gpsFix = true;
-    fake::advertise(lumix::STATE_ON);
-    link_control::start();
-    fake::waitForFix();
-    fake::loop(500);
-    TEST_ASSERT_TRUE(fake::logged("not established - trying again in 1 s"));
-    fake::loop(1500);
-    TEST_ASSERT_EQUAL(2, fake::askedCount("connect"));
-    TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 5 s"));
 }
 
 void test_link_ends_a_connection_whose_disconnect_was_lost()
@@ -941,6 +910,23 @@ void test_link_gives_every_connection_its_quick_retry()
     }
 }
 
+// A connection not established is tried again after 1 s, once; then the link pauses as after any failure.
+void test_link_tries_a_link_not_established_again_after_1_s_once()
+{
+    for (const uint8_t dialect : {pairing_record::DIALECT_NEWER, pairing_record::DIALECT_OLDER}) {
+        fake::reset();
+        if (dialect == pairing_record::DIALECT_OLDER)
+            fake::camera.dialect = fake::Dialect::Older;
+        fake::camera.answer = fake::Answer::NotEstablished;
+        startLink(dialect);
+        fake::loop(500);
+        TEST_ASSERT_TRUE(fake::logged("not established - trying again in 1 s"));
+        fake::loop(1500);
+        TEST_ASSERT_EQUAL(2, fake::askedCount("connect"));
+        TEST_ASSERT_EQUAL(1, fake::loggedCount("looking again in 5 s"));
+    }
+}
+
 // 'link off' in the middle of an introduction, then 'link on': nothing of the first is left.
 void test_link_starts_afresh_after_link_off()
 {
@@ -1166,7 +1152,6 @@ void runLinkTests()
     RUN_TEST(test_link_sounds_each_connection_and_its_end_in_both_dialects);
     RUN_TEST(test_older_link_pauses_5_s_after_every_switch_off);
     RUN_TEST(test_older_link_pauses_longer_after_each_lost_connection);
-    RUN_TEST(test_older_link_tries_a_link_not_established_again_after_1_s_once);
     RUN_TEST(test_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_ends_a_connection_whose_disconnect_was_lost);
     RUN_TEST(test_older_link_stops_after_three_connections_without_01);

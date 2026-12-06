@@ -50,24 +50,20 @@ void test_other_camera_forgets()
     TEST_ASSERT_TRUE(handle_cache::find(CAMERA_A, &found) == Lookup::Empty);
 }
 
-// An error in the introduction once connected forgets the handles.
-void test_error_in_introduction_forgets()
+// Forgetting empties the cache.
+void test_forget_empties()
 {
     handle_cache::keep(CAMERA_A, someHandles());
-    TEST_ASSERT_TRUE(handle_cache::forgetAfterFailure(true, false));
     TEST_ASSERT_TRUE(handle_cache::forget());
     Handles found = {};
     TEST_ASSERT_TRUE(handle_cache::find(CAMERA_A, &found) == Lookup::Empty);
 }
 
-// No connection (HCI 0x3e, or no answer to connecting): the handles stay and are found
-// unchanged for the same camera.
-void test_no_connection_keeps()
+// The kept handles are found unchanged for the same camera.
+void test_kept_handles_are_found()
 {
     const Handles handles = someHandles();
     handle_cache::keep(CAMERA_A, handles);
-    TEST_ASSERT_FALSE(handle_cache::forgetAfterFailure(true, true));
-    TEST_ASSERT_FALSE(handle_cache::forgetAfterFailure(false, false));
     Handles found = {};
     TEST_ASSERT_TRUE(handle_cache::find(CAMERA_A, &found) == Lookup::Found);
     TEST_ASSERT_EQUAL_HEX16(handles.serviceEnd, found.serviceEnd);
@@ -80,7 +76,7 @@ int main(int, char **)
     UNITY_BEGIN();
     RUN_TEST(test_empty_after_start);
     RUN_TEST(test_other_camera_forgets);
-    RUN_TEST(test_error_in_introduction_forgets);
-    RUN_TEST(test_no_connection_keeps);
+    RUN_TEST(test_forget_empties);
+    RUN_TEST(test_kept_handles_are_found);
     return UNITY_END();
 }

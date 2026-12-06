@@ -33,11 +33,8 @@ struct Rmc {
 };
 
 // $xxGGA: fix data. Fields: 1 time, 6 fix quality (0 = no fix), 7 satellites in use,
-// 9-10 altitude above mean sea level + "M".
+// 9-10 altitude above mean sea level + "M"; the time and the quality are only checked.
 struct Gga {
-    bool hasTime;
-    Time time;
-    uint8_t quality;
     int8_t satellites; // -1 when the field is empty
     bool hasAltitude;
     int32_t altitudeDm; // decimetres

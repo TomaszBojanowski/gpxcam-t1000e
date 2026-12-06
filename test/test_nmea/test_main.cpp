@@ -153,20 +153,15 @@ void test_gga_textbook_example()
 {
     nmea::Gga g;
     TEST_ASSERT_TRUE(nmea::parseGga("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47", &g));
-    TEST_ASSERT_EQUAL(1, g.quality);
     TEST_ASSERT_EQUAL(8, g.satellites);
     TEST_ASSERT_TRUE(g.hasAltitude);
     TEST_ASSERT_EQUAL_INT32(5454, g.altitudeDm);
-    TEST_ASSERT_TRUE(g.hasTime);
-    TEST_ASSERT_EQUAL(12, g.time.hour);
-    TEST_ASSERT_EQUAL(19, g.time.second);
 }
 
 void test_gga_no_fix_from_the_card()
 {
     nmea::Gga g;
     TEST_ASSERT_TRUE(nmea::parseGga("$GNGGA,190128.092,,,,,0,0,,,M,,M,,*5E", &g));
-    TEST_ASSERT_EQUAL(0, g.quality);
     TEST_ASSERT_EQUAL(0, g.satellites);
     TEST_ASSERT_FALSE(g.hasAltitude);
 }

@@ -108,9 +108,11 @@ void keepHandles()
     logger::transient("camera: handles kept for the next connection");
 }
 
+// An error once connected may come from a wrong handle: the kept ones are forgotten. Without a connection (no
+// answer, or HCI 0x3e: not established) no handle was used, so they stay.
 void fail(session_end::Reason reason = session_end::Reason::Failed)
 {
-    if (handle_cache::forgetAfterFailure(step != Step::Connecting, false))
+    if (step != Step::Connecting)
         newer_session::forgetHandles(camera_connection::failure());
     camera_connection::setEndReason(reason);
     closeLink();
@@ -394,7 +396,7 @@ bool handleCommonEvent(const camera_link::Event &event)
                 camera_connection::endReason() == session_end::Reason::Accepted)
                 reason = session_end::Reason::EndedEarly;
             if (camera_connection::endReason() != session_end::Reason::Accepted &&
-                handle_cache::forgetAfterFailure(true, reason == session_end::Reason::NotEstablished))
+                reason != session_end::Reason::NotEstablished) // as in fail()
                 newer_session::forgetHandles(camera_connection::failure());
             camera_connection::setEndReason(reason); // the link is gone, also after an accepted time
         }
