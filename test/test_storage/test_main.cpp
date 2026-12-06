@@ -2,6 +2,7 @@
 // pio test -e native_storage. Each test starts with an empty file system; a failing test prints the log.
 #include <unity.h>
 
+#include "fake_flash.h"
 #include "fake_fs.h"
 #include "fake_gps.h"
 #include "fake_log.h"
@@ -9,10 +10,12 @@
 void runRecordFileTests();
 void runSettingsStoreTests();
 void runTzStoreTests();
+void runStorageTests();
 
 void setUp()
 {
     fake_fs::reset();
+    fake_flash::reset();
     fake_log::clear();
     fake_gps::hasTime = false;
 }
@@ -29,5 +32,6 @@ int main(int, char **)
     runRecordFileTests();
     runSettingsStoreTests();
     runTzStoreTests();
+    runStorageTests();
     return UNITY_END();
 }

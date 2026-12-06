@@ -126,6 +126,7 @@ namespace storage {
 
 void begin()
 {
+    damagedInside = false;
     if (mount()) {
         if (wholeFileSystemUsable()) {
             state = State::Ok;

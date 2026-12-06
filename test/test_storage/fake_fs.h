@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include <InternalFileSystem.h>
 #include <map>
 #include <set>
 #include <string>
@@ -15,6 +16,20 @@ enum class Call { Mkdir, Remove, OpenRead, OpenWrite, Write, Rename };
 
 extern std::map<std::string, std::vector<uint8_t>> files;
 extern std::set<std::string> directories;
+
+// The flash file system: whether it mounts, the blocks its traversal visits (a block past the end, or one visited
+// far too often, is damage), whether formatting works, and whether the RAM stand-in mounts or formats.
+extern bool flashMounts;
+extern std::vector<uint32_t> blocks;
+extern bool formatWorks;
+extern bool ramMounts;
+enum class Mounted { None, Flash, Ram };
+extern Mounted mounted;
+extern int formats;
+constexpr uint32_t BLOCK_SIZE = 128;  // the core's LFS_BLOCK_SIZE
+// The core configured with another file system: the configuration lfs_mount() keeps until reset().
+void _getOther(const struct lfs_config *config);
+constexpr uint32_t BLOCK_COUNT = 224; // 7 pages of 4 KB (0xED000-0xF3FFF)
 
 // The next call of this kind fails; skip: the first `skip` of them go through.
 void failNext(Call call, int skip = 0);

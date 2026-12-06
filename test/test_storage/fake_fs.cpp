@@ -10,9 +10,26 @@ namespace fake_fs {
 
 std::map<std::string, std::vector<uint8_t>> files;
 std::set<std::string> directories;
+bool flashMounts = true;
+std::vector<uint32_t> blocks;
+bool formatWorks = true;
+bool ramMounts = false;
+Mounted mounted = Mounted::Flash;
+int formats = 0;
 
 namespace {
 
+const lfs_config flashConfig = {nullptr, nullptr, nullptr, nullptr, nullptr, BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE,
+                                 BLOCK_COUNT, 128};
+const lfs_config *lastConfig = &flashConfig; // kept by a failed mount too (lfs_init())
+lfs_t lfs = {&flashConfig};
+const lfs_config *otherConfig = nullptr; // _getOther()
+
+// The configuration the core gives InternalFS: the flash file system, or another one (_getOther()).
+const lfs_config *coreConfig()
+{
+    return otherConfig != nullptr ? otherConfig : &flashConfig;
+}
 std::map<Call, int> failAfter; // the calls of each kind that still go through before one fails
 std::map<Call, int> counts;
 bool shortWrite = false;
@@ -61,6 +78,13 @@ void corruptNextWrite()
     corruptWrite = true;
 }
 
+void _getOther(const lfs_config *config)
+{
+    otherConfig = config;
+    lastConfig = config;
+    lfs.cfg = config;
+}
+
 int calls(Call call)
 {
     return counts[call];
@@ -70,6 +94,15 @@ void reset()
 {
     files.clear();
     directories.clear();
+    flashMounts = true;
+    blocks = {0, 1};
+    formatWorks = true;
+    ramMounts = false;
+    mounted = Mounted::Flash; // as after storage::begin() on a good card
+    formats = 0;
+    lastConfig = &flashConfig;
+    lfs.cfg = &flashConfig;
+    otherConfig = nullptr;
     failAfter.clear();
     counts.clear();
     shortWrite = false;
@@ -82,9 +115,49 @@ namespace Adafruit_LittleFS_Namespace {
 
 using fake_fs::Call;
 
-bool Adafruit_LittleFS::begin()
+// As the library (Adafruit_LittleFS.cpp): mounted already, nothing changes; a config given is kept for the next
+// calls; lfs_mount() keeps it in the file system also when it fails.
+bool Adafruit_LittleFS::begin(lfs_config *config)
 {
-    return true; // mounted already (storage::begin())
+    if (fake_fs::mounted != fake_fs::Mounted::None)
+        return true;
+    if (config != nullptr)
+        fake_fs::lastConfig = config;
+    fake_fs::lfs.cfg = fake_fs::lastConfig;
+    const bool ram = fake_fs::lastConfig != fake_fs::coreConfig();
+    if (ram ? fake_fs::ramMounts : fake_fs::flashMounts)
+        fake_fs::mounted = ram ? fake_fs::Mounted::Ram : fake_fs::Mounted::Flash;
+    return fake_fs::mounted != fake_fs::Mounted::None;
+}
+
+void Adafruit_LittleFS::end()
+{
+    fake_fs::mounted = fake_fs::Mounted::None;
+}
+
+// Formats the file system of the last config, and mounts it again only if it was mounted.
+bool Adafruit_LittleFS::format()
+{
+    fake_fs::formats++;
+    if (!fake_fs::formatWorks)
+        return false;
+    const bool ram = fake_fs::lastConfig != fake_fs::coreConfig();
+    if (ram) {
+        fake_fs::ramMounts = true;
+    } else {
+        fake_fs::files.clear();
+        fake_fs::directories.clear();
+        fake_fs::flashMounts = true;
+        fake_fs::blocks = {0, 1};
+    }
+    if (fake_fs::mounted != fake_fs::Mounted::None)
+        fake_fs::mounted = ram ? fake_fs::Mounted::Ram : fake_fs::Mounted::Flash;
+    return true;
+}
+
+lfs_t *Adafruit_LittleFS::_getFS()
+{
+    return &fake_fs::lfs;
 }
 
 bool Adafruit_LittleFS::exists(const char *path)
@@ -168,3 +241,20 @@ void File::close()
 }
 
 } // namespace Adafruit_LittleFS_Namespace
+
+bool InternalFileSystem::begin()
+{
+    if (Adafruit_LittleFS::begin())
+        return true;
+    return format() && Adafruit_LittleFS::begin();
+}
+
+int lfs_traverse(lfs_t *, int (*cb)(void *, lfs_block_t), void *data)
+{
+    for (const uint32_t block : fake_fs::blocks) {
+        const int error = cb(data, block);
+        if (error != 0)
+            return error;
+    }
+    return 0;
+}
