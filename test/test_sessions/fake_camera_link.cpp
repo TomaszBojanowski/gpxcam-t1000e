@@ -131,8 +131,11 @@ bool answers(Request request, uint16_t handle, bool *accepted, bool command = fa
         return false;
     }
     if (matches(camera.disconnectAt, request, handle)) {
-        endConnection(camera.disconnectReason);
-        return false;
+        if (camera.disconnectAt.skip == 0) {
+            endConnection(camera.disconnectReason);
+            return false;
+        }
+        camera.disconnectAt.skip--;
     }
     if (matches(camera.silent, request, handle)) {
         if (camera.silent.skip == 0)

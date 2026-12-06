@@ -65,6 +65,7 @@ bool logged(const char *part);
 int loggedCount(const char *part);
 std::string lineWith(const char *part); // the last line with part, empty without one
 bool kept(const char *part); // a line with part that the card keeps in its history (logger::line)
+int keptCount(const char *part);
 // Lines longer than the 125 characters a line of the card can have (log.cpp cuts them).
 int longLines();
 // Lines kept in the history (logger::line) since the last clearLog().
@@ -98,6 +99,8 @@ extern bool scanning;
 extern bool scanForDump; // the scan is on only for a 'diag scan' run
 extern int keptScanLines; // scan on/off lines that go into the history
 extern uint16_t scanIntervalMs;
+extern bool scanStartFails; // scanOn() starts nothing, as when the SoftDevice refuses the start
+extern int scanStarts;      // scanOn() calls
 // The test camera advertises in this state: the scan sees it at every loop step while it is on.
 void advertise(uint8_t state, int8_t rssi = -50);
 void stopAdvertising();

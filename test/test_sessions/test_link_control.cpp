@@ -433,8 +433,11 @@ void test_link_keeps_the_first_refused_location_of_a_connection()
     connectLink();
     fake::loop(120000);
     TEST_ASSERT_TRUE(linkConnected());
-    TEST_ASSERT_TRUE(fake::kept("link: location refused (GATT 0x0103)"));
     TEST_ASSERT_TRUE(fake::loggedCount("link: location refused") > 1);
+    TEST_ASSERT_EQUAL(1, fake::keptCount("link: location refused (GATT 0x0103)"));
+    endAndReconnect(BLE_HCI_CONNECTION_TIMEOUT);
+    fake::loop(60000);
+    TEST_ASSERT_EQUAL(2, fake::keptCount("link: location refused (GATT 0x0103)"));
 }
 
 // The 256 lines that 'log' keeps (and Copy log copies) are for events: over a switch-off and on of the camera the
@@ -661,16 +664,23 @@ void test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock()
     }
 }
 
-// Once the camera has refused the card nothing runs on: radio, GPS, connection; 'link on' starts again.
-void test_link_is_off_after_a_refusal_until_link_on()
+// Once the camera has refused the card: no GPS and no connection, only a slow scan for the camera's switch-off
+// and on (100 ms every 10 s, as in a long standby), once the refused connection has closed; 'link on' starts
+// again.
+void test_link_only_watches_slowly_after_a_refusal_until_link_on()
 {
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     startLink();
     TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
-    TEST_ASSERT_FALSE(fake::scanning);
     TEST_ASSERT_FALSE(fake::gpsOn);
     TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    for (int step = 0; step < 1000 && fake::linkUp(); step++) {
+        TEST_ASSERT_FALSE(fake::scanning);
+        fake::loop(10);
+    }
     fake::loop(120000);
+    TEST_ASSERT_TRUE(fake::scanning);
+    TEST_ASSERT_EQUAL(10000, fake::scanIntervalMs);
     TEST_ASSERT_EQUAL(1, fake::askedCount("connect"));
     fake::camera.refuse = {};
     link_control::start();
@@ -695,10 +705,57 @@ void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_swi
     fake::advertise(lumix::STATE_STANDBY);
     fake::loop(30000);
     TEST_ASSERT_TRUE(linkStopped());
+    fake::advertise(lumix::STATE_ON);
+    TEST_ASSERT_TRUE(fake::loopUntil(linkSearching, 60000));
+    TEST_ASSERT_TRUE(fake::logged("link: camera 123456789a was switched off and on - looking for it again"));
+    // Stopped again: the switch-off seen before does not count, the camera has to be switched off and on again.
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
+    fake::loop(60000);
+    TEST_ASSERT_TRUE(linkStopped());
     fake::camera.disconnectAt = {}; // paired again meanwhile, say
+    fake::advertise(lumix::STATE_STANDBY);
+    fake::loop(30000);
     fake::advertise(lumix::STATE_ON);
     TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 60000));
-    TEST_ASSERT_TRUE(fake::logged("link: camera 123456789a was switched off and on - looking for it again"));
+}
+
+// A camera that takes the time and ends each connection at the second time write (the zone's, docs/PROTOCOL.md):
+// those ends say nothing about the card, the link keeps trying.
+void test_link_does_not_stop_for_closes_after_the_camera_took_the_time()
+{
+    startLink();
+    for (int ended = 1; ended <= 3; ended++) {
+        fake::camera.disconnectAt = {fake::Request::Write, fake::TIME, 1}; // in the next connection
+        for (int step = 0; step < 1000 && fake::loggedCount("link: looking again in") < ended; step++)
+            fake::loop(100);
+        TEST_ASSERT_TRUE(fake::lineWith("link: looking again in").find("(time again: the camera disconnected (HCI "
+                                                                       "0x13))") != std::string::npos);
+    }
+    TEST_ASSERT_FALSE(linkStopped());
+    TEST_ASSERT_TRUE(fake::logged("link: looking again in 60 s"));
+}
+
+// A scan that does not start (the SoftDevice refuses it) is tried again every 10 s, while searching and while
+// watching after a refusal: not at every loop step.
+void test_link_tries_a_scan_that_did_not_start_every_10_s()
+{
+    fake::scanStartFails = true;
+    startLink();
+    fake::loop(1000);
+    fake::scanStarts = 0;
+    fake::loop(30000);
+    TEST_ASSERT_EQUAL(3, fake::scanStarts);
+    fake::scanStartFails = false;
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 15000));
+    fake::reset();
+    fake::camera.refuse = {fake::Request::Write, fake::TIME};
+    startLink();
+    TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 5000));
+    fake::scanStartFails = true;
+    fake::loop(1000);
+    fake::scanStarts = 0;
+    fake::loop(30000);
+    TEST_ASSERT_EQUAL(3, fake::scanStarts);
 }
 
 // A lost link (HCI 0x08, at the edge of the range) is not the camera's own close: never a sign that it forgot the
@@ -1094,8 +1151,10 @@ void runLinkTests()
     RUN_TEST(test_link_ends_a_setup_whose_disconnect_was_lost);
     RUN_TEST(test_link_enables_what_the_camera_offers);
     RUN_TEST(test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock);
-    RUN_TEST(test_link_is_off_after_a_refusal_until_link_on);
+    RUN_TEST(test_link_only_watches_slowly_after_a_refusal_until_link_on);
     RUN_TEST(test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_switch_off_and_on);
+    RUN_TEST(test_link_does_not_stop_for_closes_after_the_camera_took_the_time);
+    RUN_TEST(test_link_tries_a_scan_that_did_not_start_every_10_s);
     RUN_TEST(test_link_does_not_take_lost_links_for_a_camera_that_forgot_the_card);
     RUN_TEST(test_link_counts_closes_at_the_time_from_the_last_connection_that_took_the_card);
     RUN_TEST(test_link_counts_early_ends_only_before_a_location_and_with_the_clock_off);

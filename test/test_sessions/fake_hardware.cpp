@@ -111,6 +111,8 @@ bool scanning = false;
 bool scanForDump = false;
 int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
+bool scanStartFails = false;
+int scanStarts = 0;
 pairing_record::Record record = {};
 bool storeReady = true;
 bool storeWritable = true;
@@ -185,6 +187,8 @@ void reset()
     scanForDump = false;
     keptScanLines = 0;
     scanIntervalMs = 100;
+    scanStartFails = false;
+    scanStarts = 0;
     record = {};
     memcpy(record.uuid, CARD_UUID, sizeof(record.uuid));
     storeReady = true;
@@ -201,12 +205,17 @@ bool logged(const char *part)
     return loggedCount(part) > 0;
 }
 
+int keptCount(const char *part)
+{
+    int count = 0;
+    for (const LogLine &line : logLines)
+        count += line.kept && line.text.find(part) != std::string::npos;
+    return count;
+}
+
 bool kept(const char *part)
 {
-    for (const LogLine &line : logLines)
-        if (line.kept && line.text.find(part) != std::string::npos)
-            return true;
-    return false;
+    return keptCount(part) > 0;
 }
 
 int loggedCount(const char *part)
@@ -396,6 +405,9 @@ bool ready()
 
 void scanOn(LogTo logTo)
 {
+    fake::scanStarts++;
+    if (fake::scanStartFails)
+        return;
     if (logTo == LogTo::History)
         fake::keptScanLines++;
     fake::camerasLogTo = logTo;
