@@ -52,8 +52,8 @@ The card never wakes a camera that is switched off.
 
 When the camera has forgotten the card (removed from its list of devices), it refuses the card or
 closes each connection itself. After three such connections in a row the card stops: the card page
-says that the camera refused the card. Pair them again; switching the camera off and on makes the
-card try again.
+says that the camera refused the card. If the camera still lists T1000-E, switching it off and on
+makes the card try again; otherwise pair them again.
 
 ## The time zone in detail
 

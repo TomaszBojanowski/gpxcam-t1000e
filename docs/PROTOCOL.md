@@ -131,7 +131,10 @@ name and the device name; at the time write the camera answered nothing and clos
 (`HCI 0x13`) about 3 s later, every time, without an ATT error. Since 1.8.2 the card counts such a close by the
 camera before it took the card (the time, or with the clock off a location) – a lost link (`HCI 0x08`) does not
 count – and the third in a row stops it as a refusal does; switching the camera off and on (`06`, then `00`)
-starts it again.
+starts it again. Without another paired device (S5II, 2026-12-06) the camera ended the running connection with its
+`02` and `HCI 0x13` when "T1000-E" was deleted, kept advertising until it was switched off (the card stopped after
+three closes at the time write, 91 s later), and switched on again advertised nothing at all: the card stays
+stopped until it is paired again.
 
 **Without the time write** (1.3.0, `clock off`; tested on the S5II on 2026-10-23): the camera takes the connection
 just the same. It accepted the GPS mode and the locations, showed its GPS icon, and the photo had the time zone set
