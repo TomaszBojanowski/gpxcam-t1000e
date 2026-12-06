@@ -142,6 +142,10 @@ void test_a_zone_whose_rule_cannot_be_used_is_lost()
     tz_store::begin(true);
     expectLost();
     TEST_ASSERT_TRUE(fake_log::kept("tz: the rule in /gpxcam/timezone.bin cannot be used"));
+    saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"); // a good file at the next start
+    tz_store::begin(true);
+    TEST_ASSERT_FALSE(tz_store::lost());
+    TEST_ASSERT_EQUAL_STRING("Europe/London", tz_store::zoneText());
 }
 
 // Choosing a zone saves it with the clock on: all as before. The clock setting alone cannot be saved meanwhile, as it
