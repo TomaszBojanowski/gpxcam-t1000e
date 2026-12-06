@@ -3,14 +3,18 @@
 #include <unity.h>
 
 #include "fake_fs.h"
+#include "fake_gps.h"
 #include "fake_log.h"
 
 void runRecordFileTests();
+void runSettingsStoreTests();
+void runTzStoreTests();
 
 void setUp()
 {
     fake_fs::reset();
     fake_log::clear();
+    fake_gps::hasTime = false;
 }
 
 void tearDown()
@@ -23,5 +27,7 @@ int main(int, char **)
 {
     UNITY_BEGIN();
     runRecordFileTests();
+    runSettingsStoreTests();
+    runTzStoreTests();
     return UNITY_END();
 }
