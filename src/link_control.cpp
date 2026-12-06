@@ -302,27 +302,32 @@ void connectionFailed(const char *reason)
 void rejectedByCamera()
 {
     logger::line("link: camera %s refused the card (it does not know it) - 'pair' again, or switch the camera "
-                 "off and on",
+                 "off for a minute, then on",
                  serialText);
     sound::playRefuse(sound::Kind::Event);
-    bluetooth::scanOff(); // watchForRestart() scans again, slowly, once the connection has closed
+    bluetooth::scanOff(); // watchForRestart() scans again once the connection has closed
     gps::off();           // nothing to send to
     standbySinceRejected = false;
     enter(Phase::Rejected);
 }
 
-// Phase::Rejected: a slow scan for the camera being switched off (06) and on (00) again, as after it was paired
-// again or when only its own state kept it from taking the card; then the link starts afresh.
+// Phase::Rejected: a scan for the camera being switched off (06) and on (00) again, as after it was paired again or
+// when only its own state kept it from taking the card; then the link starts afresh. For its first 20 min the scan
+// is as in a standby, so that a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so,
+// docs/PROTOCOL.md), then as in a long standby.
 void watchForRestart(uint32_t now)
 {
+    const bool firstMinutes = now - phaseStart < link_policy::LONG_STANDBY_AFTER_MS;
+    const uint16_t interval = firstMinutes ? STANDBY_SCAN_INTERVAL_MS : LONG_STANDBY_SCAN_INTERVAL_MS;
     if (!bluetooth::scanning()) {
         if (camera_link::connected() || now - lastScanStartMs < SCAN_RETRY_MS)
             return; // the refused connection still closing, or a scan that failed to start
         lastScanStartMs = now;
-        bluetooth::setScanTiming(LONG_STANDBY_SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+        bluetooth::setScanTiming(interval, SCAN_WINDOW_MS);
         bluetooth::scanOn(bluetooth::LogTo::SerialOnly);
         return;
     }
+    bluetooth::setScanTiming(interval, SCAN_WINDOW_MS); // nothing when it is the same
     const camera_list::Entry *camera = pairedCamera();
     if (camera == nullptr)
         return;

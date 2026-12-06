@@ -691,10 +691,11 @@ void test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock()
     }
 }
 
-// Once the camera has refused the card: no GPS and no connection, only a slow scan for the camera's switch-off
-// and on (100 ms every 10 s, as in a long standby), once the refused connection has closed; 'link on' starts
-// again.
-void test_link_only_watches_slowly_after_a_refusal_until_link_on()
+// Once the camera has refused the card: no GPS and no connection, only a scan for the camera's switch-off and on
+// (06, then 00), once the refused connection has closed: 100 ms every 1 s for its first 20 min, as a standby, so that
+// a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so), then every 10 s. A camera that stays on
+// meanwhile never starts it again; 'link on' does.
+void test_link_only_watches_after_a_refusal_until_link_on()
 {
     fake::camera.refuse = {fake::Request::Write, fake::TIME};
     startLink();
@@ -707,8 +708,12 @@ void test_link_only_watches_slowly_after_a_refusal_until_link_on()
     }
     fake::loop(120000);
     TEST_ASSERT_TRUE(fake::scanning);
+    TEST_ASSERT_EQUAL(1000, fake::scanIntervalMs);
+    fake::loop(link_policy::LONG_STANDBY_AFTER_MS);
     TEST_ASSERT_EQUAL(10000, fake::scanIntervalMs);
-    TEST_ASSERT_EQUAL(1, fake::askedCount("connect"));
+    fake::loop(10 * 60000);
+    TEST_ASSERT_EQUAL(1, fake::askedCount("connect")); // the camera on all the time: 32 min
+    TEST_ASSERT_TRUE(linkStopped());
     fake::camera.refuse = {};
     link_control::start();
     TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
@@ -1179,7 +1184,7 @@ void runLinkTests()
     RUN_TEST(test_link_ends_a_setup_whose_disconnect_was_lost);
     RUN_TEST(test_link_enables_what_the_camera_offers);
     RUN_TEST(test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock);
-    RUN_TEST(test_link_only_watches_slowly_after_a_refusal_until_link_on);
+    RUN_TEST(test_link_only_watches_after_a_refusal_until_link_on);
     RUN_TEST(test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_switch_off_and_on);
     RUN_TEST(test_link_does_not_stop_for_closes_after_the_camera_took_the_time);
     RUN_TEST(test_link_tries_a_scan_that_did_not_start_every_10_s);

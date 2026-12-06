@@ -1963,7 +1963,8 @@ test("a card the camera refused says so in the camera section, with Pair again",
   assert.equal(ui["pair-steps"].hidden, true);
   assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Refused", "pair-badge refused"]);
   assert.ok(screenHtml("refused").replace(/\s+/g, " ").includes("<h3>The camera refused the card</h3> <p>The card " +
-    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off and on; otherwise pair " +
+    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off for a minute, then on; " +
+    "otherwise pair " +
     "them again.</p>"));
   answers.status = statusWith({ link: "searching" });
   await ui.refresh.fire("click");

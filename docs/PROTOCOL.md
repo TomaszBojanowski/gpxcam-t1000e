@@ -22,7 +22,8 @@ document is the public description of the protocol.
   `3a 00`. Panasonic data in another layout (other devices of the company) is not a camera. The data may come
   in the advertisement or in the scan response – the card reads both (`src/lumix.cpp`).
 - Seen on the S5II (M3, active scan 50 ms of every 100 ms): the manufacturer data is only in the
-  advertisement, never in the scan response; about 3 reports per second. Every change of state changes the
+  advertisement, never in the scan response; about 3 reports per second. From `diag scan` (30 s, 2026-12-06):
+  an advertisement about every 160 ms in `00`, 1.3 s in `06` and 35 ms in `03`. Every change of state changes the
   address: `00` → `03` and `03` → `00` – a new RPA, `00` → `06` – the public address, `06` → `00` – a new RPA
   again. In standby (`06`) the camera keeps advertising, but only for a while – about 20 minutes after
   it was switched off, seen twice on 2026-10-21/22 – and then falls silent until it is switched on.
@@ -127,14 +128,15 @@ id was the same).
 
 **A card the camera no longer lists** (S5II, 2026-12-05): with "T1000-E" deleted in the camera's menu (and a phone
 still paired, so that the camera kept advertising), each lasting connection took the key, the identifier, the app
-name and the device name; at the time write the camera answered nothing and closed the connection itself
-(`HCI 0x13`) about 3 s later, every time, without an ATT error. Since 1.8.2 the card counts such a close by the
-camera before it took the card (the time, or with the clock off a location) – a lost link (`HCI 0x08`) does not
-count – and the third in a row stops it as a refusal does; switching the camera off and on (`06`, then `00`)
-starts it again. Without another paired device (S5II, 2026-12-06) the camera ended the running connection with its
-`02` and `HCI 0x13` when "T1000-E" was deleted, kept advertising until it was switched off (the card stopped after
-three closes at the time write, 91 s later), and switched on again advertised nothing at all: the card stays
-stopped until it is paired again.
+name and the device name; at the time write the camera answered nothing and closed the connection itself (`HCI 0x13`)
+about 3 s later, every time, without an ATT error. Since 1.8.2 the card counts such a close by the camera before it
+took the card (the time, or with the clock off a location) – a lost link (`HCI 0x08`) does not count – and the third
+in a row stops it as a refusal does; switching the camera off and on (`06`, then `00`) starts it again: for its first
+20 min the card then scans 100 ms every 1 s, as the S5II's `06` comes only every 1.3 s or so ("The camera's advertisement"), so that a
+switch-off of a minute is heard. Without another paired device (S5II, 2026-12-06) the camera ended the running
+connection with its `02` and `HCI 0x13` when "T1000-E" was deleted, kept advertising until it was switched off (the
+card stopped after three closes at the time write, 91 s later), and switched on again advertised nothing at all: the
+card stays stopped until it is paired again.
 
 **Without the time write** (1.3.0, `clock off`; tested on the S5II on 2026-10-23): the camera takes the connection
 just the same. It accepted the GPS mode and the locations, showed its GPS icon, and the photo had the time zone set
