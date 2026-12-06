@@ -72,9 +72,8 @@ bool same(const pairing_record::Record &a, const pairing_record::Record &b)
 // A start of the card: storage first (a good file system, or one that does not mount), then the pairing.
 bool start(bool fileSystemGood = true)
 {
-    fake_fs::mounted = fake_fs::Mounted::None;
+    fake_fs::restart();
     fake_fs::flashMounts = fileSystemGood;
-    fake_fs::ramMounts = true;
     *fake_flash::at(0xED000) = 0x00; // data in the area: never formatted at start
     storage::begin();
     return pairing_store::begin();
@@ -94,7 +93,9 @@ void test_a_new_card_makes_its_id_and_a_copy()
     TEST_ASSERT_TRUE(fileHolds(record));
     TEST_ASSERT_TRUE(pageAt(FIRST_PAGE).kind == Kind::Copy);
     TEST_ASSERT_TRUE(same(record, pageAt(FIRST_PAGE).record));
-    TEST_ASSERT_TRUE(fake_log::kept("pair: new card id "));
+    TEST_ASSERT_TRUE(fake_log::kept("pair: new card id 11121314-1516-4718-991a-1b1c1d1e1f20 saved in /gpxcam/pairing.bin"));
+    TEST_ASSERT_TRUE(fake_log::logged("pair copy: 0xEC000 empty, 0xEB000 empty"));
+    TEST_ASSERT_FALSE(fake_log::kept("pair copy: 0xEC000 empty")); // nothing unusual: the console only
 }
 
 // The first start with a copy writes it; later starts with the same copy write nothing.
@@ -183,6 +184,58 @@ void test_a_card_id_needs_random_numbers_and_its_file()
     TEST_ASSERT_FALSE(pairing_store::ready());
     TEST_ASSERT_TRUE(fake_log::kept("pair: could not write /gpxcam/pairing.bin"));
     TEST_ASSERT_TRUE(pageAt(FIRST_PAGE).kind == Kind::Empty);
+}
+
+// The SoftDevice fills its pool within milliseconds: the card waits up to 100 ms for the 16 bytes of an id.
+void test_a_card_id_waits_for_the_random_numbers()
+{
+    fake_flash::nowMs = 1000;
+    fake_soc::availableAtMs = 1080;
+    TEST_ASSERT_TRUE(start());
+    TEST_ASSERT_EQUAL_HEX8(0x11, pairing_store::record().uuid[0]);
+    fake_fs::reset();
+    fake_flash::reset();
+    fake_flash::nowMs = 1000;
+    fake_soc::availableAtMs = 1200;
+    TEST_ASSERT_FALSE(start());
+    TEST_ASSERT_TRUE(fake_flash::nowMs >= 1100);
+}
+
+// The copy brings the pairing back also when the file cannot be written again: the copy is used.
+void test_a_pairing_from_its_copy_is_used_when_its_file_cannot_be_written()
+{
+    saveCopy(FIRST_PAGE, madeUp(true, 0xd0), 7);
+    fake_fs::failNext(Call::OpenWrite);
+    TEST_ASSERT_TRUE(start());
+    TEST_ASSERT_TRUE(pairing_store::ready());
+    TEST_ASSERT_TRUE(same(madeUp(true, 0xd0), pairing_store::record()));
+    TEST_ASSERT_TRUE(fake_log::kept("pair: could not write /gpxcam/pairing.bin - the copy is used"));
+}
+
+// A copy the flash does not take (its bytes, or the erased rest of its page): reported, the file is the pairing.
+void test_a_copy_the_flash_does_not_take_is_reported()
+{
+    for (const int skip : {0, 1}) {
+        fake_fs::reset();
+        fake_flash::reset();
+        fake_log::clear();
+        saveFile(madeUp(false));
+        TEST_ASSERT_TRUE(start());
+        fake_flash::failNextWrite(skip);
+        TEST_ASSERT_TRUE(pairing_store::saveCamera(CAMERA, pairing_record::DIALECT_NEWER));
+        TEST_ASSERT_TRUE(fake_log::kept("pair copy: writing copy 2 to 0xEB000 failed"));
+        TEST_ASSERT_TRUE(fileHolds(madeUp(true)));
+    }
+}
+
+// An unusual page (a broken copy, a page left alone, Meshtastic's cache) puts the pages' line into the history.
+void test_an_unusual_copy_page_is_kept_in_the_history()
+{
+    saveFile(madeUp(false));
+    saveCopy(FIRST_PAGE, madeUp(false), 1);
+    *fake_flash::at(FIRST_PAGE + 20) ^= 0x01; // a copy cut off: our magic, a wrong CRC
+    TEST_ASSERT_TRUE(start());
+    TEST_ASSERT_TRUE(fake_log::kept("pair copy: 0xEC000 broken copy, 0xEB000 empty"));
 }
 
 void test_a_camera_is_saved_and_forgotten_in_the_file_and_its_copy()
@@ -276,6 +329,10 @@ void runPairingStoreTests()
     RUN_TEST(test_a_damaged_file_system_uses_the_copy_read_only);
     RUN_TEST(test_a_damaged_file_system_without_a_copy_has_no_pairing);
     RUN_TEST(test_a_card_id_needs_random_numbers_and_its_file);
+    RUN_TEST(test_a_card_id_waits_for_the_random_numbers);
+    RUN_TEST(test_a_pairing_from_its_copy_is_used_when_its_file_cannot_be_written);
+    RUN_TEST(test_a_copy_the_flash_does_not_take_is_reported);
+    RUN_TEST(test_an_unusual_copy_page_is_kept_in_the_history);
     RUN_TEST(test_a_camera_is_saved_and_forgotten_in_the_file_and_its_copy);
     RUN_TEST(test_a_camera_that_cannot_be_saved_leaves_the_pairing);
     RUN_TEST(test_a_copy_lost_in_a_power_cut_is_written_again_at_the_next_start);

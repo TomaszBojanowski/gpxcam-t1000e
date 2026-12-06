@@ -17,7 +17,7 @@ constexpr uint32_t AREA_START = 0xED000;
 // The card at start: nothing mounted; the area holds the data of a file system unless a test erases it.
 void startCard()
 {
-    fake_fs::mounted = Mounted::None;
+    fake_fs::restart();
     *fake_flash::at(AREA_START) = 0x00;
 }
 
@@ -32,7 +32,7 @@ void test_a_good_file_system_is_used()
     TEST_ASSERT_TRUE(storage::safeForBluefruit());
     TEST_ASSERT_EQUAL_STRING("ok", storage::stateName());
     TEST_ASSERT_TRUE(fake_fs::mounted == Mounted::Flash);
-    TEST_ASSERT_EQUAL(0, fake_fs::formats);
+    TEST_ASSERT_EQUAL(0, fake_fs::flashFormats);
     storage::logStart();
     TEST_ASSERT_FALSE(fake_log::kept("storage:"));
 }
@@ -47,7 +47,6 @@ void test_a_file_system_with_a_damaged_block_is_left_as_it_is()
         fake_log::clear();
         startCard();
         fake_fs::blocks = blocks;
-        fake_fs::ramMounts = true;
         fake_fs::files["/gpxcam/settings.bin"] = {1, 2, 3};
         storage::begin();
         TEST_ASSERT_FALSE(storage::ready());
@@ -70,7 +69,7 @@ void test_an_empty_area_is_formatted()
     fake_fs::flashMounts = false;
     storage::begin();
     TEST_ASSERT_TRUE(storage::ready());
-    TEST_ASSERT_EQUAL(1, fake_fs::formats);
+    TEST_ASSERT_EQUAL(1, fake_fs::flashFormats);
     TEST_ASSERT_TRUE(fake_fs::mounted == Mounted::Flash);
     storage::logStart();
     TEST_ASSERT_TRUE(fake_log::kept("storage: the file system area was empty - formatted"));
@@ -86,10 +85,9 @@ void test_an_area_with_data_that_does_not_mount_is_left_as_it_is()
         *fake_flash::at(AREA_START) = 0xFF;
         *fake_flash::at(dataAt) = 0x00;
         fake_fs::flashMounts = false;
-        fake_fs::ramMounts = true;
         storage::begin();
         TEST_ASSERT_FALSE(storage::ready());
-        TEST_ASSERT_EQUAL(0, fake_fs::formats);
+        TEST_ASSERT_EQUAL(0, fake_fs::flashFormats);
         TEST_ASSERT_TRUE(fake_fs::mounted == Mounted::Ram);
         TEST_ASSERT_EQUAL(0x00, *fake_flash::at(dataAt));
         storage::logStart();
@@ -104,11 +102,10 @@ void test_an_empty_area_of_another_size_is_not_formatted()
     startCard();
     *fake_flash::at(AREA_START) = 0xFF;
     fake_fs::flashMounts = false;
-    fake_fs::ramMounts = true;
     fake_fs::_getOther(&other);
     storage::begin();
     TEST_ASSERT_FALSE(storage::ready());
-    TEST_ASSERT_EQUAL(0, fake_fs::formats);
+    TEST_ASSERT_EQUAL(0, fake_fs::flashFormats);
 }
 
 // Not even the RAM stand-in mounts (and its format fails): BLE must not start, as Bluefruit would format the area.
@@ -124,7 +121,7 @@ void test_without_a_ram_stand_in_ble_does_not_start()
     TEST_ASSERT_TRUE(fake_log::kept("does not mount; left as it is, BLE not started"));
 }
 
-// A RAM stand-in that does not mount at first is formatted (in RAM) and mounted.
+// The RAM stand-in, empty at each start, is formatted (in RAM) and mounted.
 void test_the_ram_stand_in_is_formatted_when_it_does_not_mount()
 {
     startCard();
@@ -132,7 +129,7 @@ void test_the_ram_stand_in_is_formatted_when_it_does_not_mount()
     storage::begin();
     TEST_ASSERT_TRUE(storage::safeForBluefruit());
     TEST_ASSERT_TRUE(fake_fs::mounted == Mounted::Ram);
-    TEST_ASSERT_EQUAL(1, fake_fs::formats);
+    TEST_ASSERT_EQUAL(0, fake_fs::flashFormats);
 }
 
 // 'storage format yes': all seven pages erased, then a restart; a page that cannot be erased stops it, without one.
@@ -144,6 +141,7 @@ void test_the_format_command_erases_the_area_and_restarts()
     for (uint32_t page = AREA_START; page < 0xF4000; page += 0x1000)
         TEST_ASSERT_EQUAL(0xFF, *fake_flash::at(page + 8));
     TEST_ASSERT_EQUAL(1, fake_flash::resets);
+    TEST_ASSERT_TRUE(fake_flash::resetAtMs >= 100); // the log line has left by then
     fake_flash::reset();
     *fake_flash::at(0xF3008) = 0x00;
     fake_flash::failEraseAt(0xEF000);

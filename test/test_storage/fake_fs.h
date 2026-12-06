@@ -18,14 +18,15 @@ extern std::map<std::string, std::vector<uint8_t>> files;
 extern std::set<std::string> directories;
 
 // The flash file system: whether it mounts, the blocks its traversal visits (a block past the end, or one visited
-// far too often, is damage), whether formatting works, and whether the RAM stand-in mounts or formats.
+// far too often, is damage), and whether formatting works. A file system in RAM (a config given to begin()) mounts
+// only once it was formatted through the config's own erase, prog and read, which a restart() of the card undoes.
 extern bool flashMounts;
 extern std::vector<uint32_t> blocks;
 extern bool formatWorks;
-extern bool ramMounts;
+void restart(); // the card starts again: its RAM is lost
 enum class Mounted { None, Flash, Ram };
 extern Mounted mounted;
-extern int formats;
+extern int flashFormats; // formats of the flash file system
 constexpr uint32_t BLOCK_SIZE = 128;  // the core's LFS_BLOCK_SIZE
 // The core configured with another file system: the configuration lfs_mount() keeps until reset().
 void _getOther(const struct lfs_config *config);
@@ -39,6 +40,8 @@ void shortNextWrite();
 void corruptNextWrite();
 // How many calls of this kind were made since reset().
 int calls(Call call);
+// Files opened and not closed: each keeps littlefs's memory.
+extern int openFiles;
 
 void reset();
 

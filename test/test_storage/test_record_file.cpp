@@ -65,6 +65,16 @@ void test_a_longer_file_shows_in_its_length()
     TEST_ASSERT_EQUAL(record_file::MAX_SIZE + 1, length);
 }
 
+// A record as long as a block (the largest the stores could have) is written and read back whole.
+void test_a_record_as_long_as_a_block_is_written()
+{
+    uint8_t block[record_file::MAX_SIZE];
+    for (size_t i = 0; i < sizeof(block); i++)
+        block[i] = (uint8_t)i;
+    TEST_ASSERT_TRUE(record_file::write(PATH, TEMP, block, sizeof(block)));
+    TEST_ASSERT_TRUE(holds(PATH, block, sizeof(block)));
+}
+
 void test_a_record_longer_than_a_block_is_not_written()
 {
     uint8_t big[record_file::MAX_SIZE + 1] = {};
@@ -136,6 +146,7 @@ void runRecordFileTests()
     RUN_TEST(test_a_record_is_written_and_read_back);
     RUN_TEST(test_a_missing_record_reads_as_missing);
     RUN_TEST(test_a_longer_file_shows_in_its_length);
+    RUN_TEST(test_a_record_as_long_as_a_block_is_written);
     RUN_TEST(test_a_record_longer_than_a_block_is_not_written);
     RUN_TEST(test_the_directory_is_made_once);
     RUN_TEST(test_a_failed_write_leaves_the_old_record);

@@ -22,11 +22,13 @@ namespace fake_power {
 
 uint32_t nowMs = 0;
 uint32_t releaseAtMs = 0;
+std::vector<Press> presses;
 bool usb = false;
 uint32_t resetReason = 0;
 bool softDevice = true;
 bool radioSleeps = true;
 bool latchStuck = false;
+uint32_t latchClearsAtMs = 0;
 bool systemOff = false;
 uint32_t systemOffAtMs = 0;
 uint32_t gpregret = 0;
@@ -41,6 +43,11 @@ bool pairingStopped = false;
 std::vector<std::string> sounds;
 std::vector<uint32_t> powerOffEntries;
 bool sensing = false;
+bool wakeArmed = false;
+bool soundPlayingAtOff = false;
+bool batteryLogSaved = false;
+uint32_t resetAtMs = 0;
+bool soundPlaying = false;
 
 namespace {
 std::vector<std::string> lines;
@@ -54,15 +61,34 @@ void add(const char *fmt, va_list args)
 
 bool pressed()
 {
+    for (const Press &press : presses)
+        if (nowMs >= press.fromMs && nowMs < press.untilMs)
+            return true;
     return nowMs < releaseAtMs;
+}
+
+bool latchHeld()
+{
+    return latchStuck || nowMs < latchClearsAtMs;
 }
 
 void enterSystemOff()
 {
     systemOff = true;
     systemOffAtMs = nowMs;
+    wakeArmed = sensing && fakeP0.DETECTMODE == GPIO_DETECTMODE_DETECTMODE_Default &&
+                fakeP1.DETECTMODE == GPIO_DETECTMODE_DETECTMODE_Default;
+    soundPlayingAtOff = soundPlaying;
 }
 } // namespace
+
+int loggedCount(const char *part)
+{
+    int count = 0;
+    for (const std::string &line : lines)
+        count += line.find(part) != std::string::npos;
+    return count;
+}
 
 bool logged(const char *part)
 {
@@ -82,14 +108,16 @@ void reset()
 {
     nowMs = 0;
     releaseAtMs = 0;
+    presses.clear();
     usb = false;
     resetReason = 0;
     softDevice = true;
     radioSleeps = true;
     latchStuck = false;
+    latchClearsAtMs = 0;
     systemOff = false;
     systemOffAtMs = 0;
-    gpregret = 0;
+    gpregret = 0x02; // another bit left set: the bootloader must see exactly its value
     resets = 0;
     ledOn = true;
     ledOffAtMs = 0;
@@ -101,8 +129,15 @@ void reset()
     sounds.clear();
     powerOffEntries.clear();
     sensing = false;
+    wakeArmed = false;
+    soundPlayingAtOff = false;
+    batteryLogSaved = false;
+    resetAtMs = 0;
+    soundPlaying = false;
     lines.clear();
     fakePower = {};
+    fakeP0.DETECTMODE = 1; // LDETECT, as something else may have left it: System OFF needs DETECT from the pins
+    fakeP1.DETECTMODE = 1;
     fakeP0.LATCH.value = 0;
     fakeP1.LATCH.value = 0;
 }
@@ -118,7 +153,7 @@ const uint32_t g_ADigitalPinMap[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
 Latch &Latch::operator=(uint32_t written)
 {
     value &= ~written;
-    const bool buttonSensed = this == &fakeP0.LATCH && sensing && (pressed() || latchStuck);
+    const bool buttonSensed = this == &fakeP0.LATCH && sensing && (pressed() || latchHeld());
     if (buttonSensed)
         value |= 1u << BUTTON_PIN;
     return *this;
@@ -137,6 +172,7 @@ void delay(uint32_t ms)
 void NVIC_SystemReset()
 {
     resets++;
+    resetAtMs = nowMs;
 }
 
 uint32_t readResetReason()
@@ -155,7 +191,7 @@ void pinMode(int pin, int mode)
         return;
     sensing = mode == INPUT_PULLDOWN_SENSE;
     fakeP0.PIN_CNF[pin] = (uint32_t)mode;
-    if (sensing && (pressed() || latchStuck))
+    if (sensing && (pressed() || latchHeld()))
         fakeP0.LATCH.value |= 1u << BUTTON_PIN;
 }
 
@@ -212,7 +248,10 @@ void addPowerOffEntry(uint32_t millivolts)
 {
     fake_power::powerOffEntries.push_back(millivolts);
 }
-void save() {}
+void save()
+{
+    fake_power::batteryLogSaved = true;
+}
 } // namespace battery_log
 
 namespace bluetooth {
@@ -247,9 +286,14 @@ bool active()
 {
     return fake_power::linkActive;
 }
-void stop(bool)
+// As link_control.cpp: nothing to do when it is off; otherwise the GPS off unless kept.
+void stop(bool keepGps)
 {
+    if (!fake_power::linkActive)
+        return;
     fake_power::linkActive = false;
+    if (!keepGps)
+        fake_power::gpsOn = false;
 }
 void start()
 {
@@ -259,21 +303,29 @@ void start()
 } // namespace link_control
 
 namespace pairing {
-void stop(bool)
+// As pairing.cpp: a pairing ended with resumeLink starts the link again.
+void stop(bool resumeLink)
 {
     fake_power::pairingStopped = true;
+    if (resumeLink)
+        fake_power::linkActive = true;
 }
 } // namespace pairing
 
 namespace sound {
 void poll() {}
-void playToEnd() {}
+void playToEnd()
+{
+    fake_power::soundPlaying = false;
+}
 void playShutdown()
 {
     fake_power::sounds.push_back("shutdown");
+    fake_power::soundPlaying = true;
 }
 void playRefuse(Kind kind)
 {
     fake_power::sounds.push_back(kind == Kind::Event ? "refuse event" : "refuse hold");
+    fake_power::soundPlaying = true;
 }
 } // namespace sound

@@ -73,6 +73,10 @@ void test_gps_setup_sets_what_differs_and_keeps_the_gps_awake()
     TEST_ASSERT_EQUAL_STRING("PAIR063,-1", lastSent().c_str());
     const long rates[10] = {1, 1, 0, 1, 1, 0, 0, 0, 0, 0}; // GLL and GSV on, as Seeed's firmware leaves them
     ratesAre(rates);
+    TEST_ASSERT_TRUE(fake::logged("gps: NMEA rates GGA1 GLL1 GSA0 GSV1 RMC1 VTG0 ZDA0 GRS0 GST0 GNS0"));
+    TEST_ASSERT_EQUAL_STRING("PAIR062,1,0", lastSent().c_str());
+    gpsSays("PAIR011,001"); // a startup message now is not the one waited for: ignored
+    gpsSays("PAIR001,382,0"); // the acknowledgement of another command: ignored
     TEST_ASSERT_EQUAL_STRING("PAIR062,1,0", lastSent().c_str());
     gpsSays("PAIR001,062,1"); // in progress: wait for the result
     TEST_ASSERT_EQUAL_STRING("PAIR062,1,0", lastSent().c_str());
@@ -83,10 +87,69 @@ void test_gps_setup_sets_what_differs_and_keeps_the_gps_awake()
     TEST_ASSERT_EQUAL_STRING("PAIR067", lastSent().c_str());
     gpsSays("PAIR067,1,1,1,1,0,0");
     TEST_ASSERT_EQUAL_STRING("PAIR382,1", lastSent().c_str());
+    gpsSays("PAIR001,062,0");
+    TEST_ASSERT_EQUAL_STRING("setup: locking GPS sleep", gps_setup::stateText());
     gpsSays("PAIR001,382,0");
     TEST_ASSERT_TRUE(fake::logged("gps: setup done - GPS CPU kept awake ($PAIR382,1)"));
     TEST_ASSERT_EQUAL_STRING("setup done", gps_setup::stateText());
     TEST_ASSERT_EQUAL(0, sent("PAIR066,1,1,1,1,0,0"));
+    // Done: nothing more, whatever the GPS says.
+    const size_t commands = fake::gpsCommands.size();
+    gpsSays("PAIR011,001");
+    wait(10 * REPLY_MS);
+    TEST_ASSERT_EQUAL(commands, fake::gpsCommands.size());
+    expectNeverSaved();
+}
+
+// Each power-on of the GPS starts the setup again, with its own count of changed rates.
+void test_gps_setup_counts_its_changes_anew_at_each_power_on()
+{
+    const long rates[10] = {1, 0, 0, 1, 1, 0, 0, 0, 0, 0}; // GSV on
+    for (int powerOn = 0; powerOn < 2; powerOn++) {
+        gps_setup::begin();
+        gpsSays("PAIR011,001");
+        ratesAre(rates);
+        gpsSays("PAIR001,062,0");
+        gpsSays("PAIR067,1,1,1,1,0,0");
+        gpsSays("PAIR001,382,0");
+    }
+    TEST_ASSERT_EQUAL(2, fake::loggedCount("gps: 1 NMEA output rates changed"));
+    TEST_ASSERT_FALSE(fake::logged("gps: 2 NMEA output rates changed"));
+}
+
+// Each step has its own three tries: a reply that took two still leaves three to the next step.
+void test_gps_setup_gives_each_step_its_own_tries()
+{
+    gps_setup::begin();
+    gpsSays("PAIR011,001");
+    ratesAre(WANTED);
+    wait(REPLY_MS); // $PAIR067 without a reply once
+    TEST_ASSERT_EQUAL(2, sent("PAIR067"));
+    gpsSays("PAIR067,1,1,1,1,0,0");
+    wait(3 * REPLY_MS);
+    TEST_ASSERT_EQUAL(3, sent("PAIR382,1"));
+    TEST_ASSERT_TRUE(fake::logged("gps: setup done - no reply to $PAIR382,1, the GPS may miss later commands"));
+    expectNeverSaved();
+}
+
+// A refused $PAIR382 or $PAIR066 ends the setup, saying what it leaves.
+void test_gps_setup_ends_after_a_refused_lock_or_mode()
+{
+    gps_setup::begin();
+    gpsSays("PAIR011,001");
+    ratesAre(WANTED);
+    gpsSays("PAIR067,1,1,1,1,0,0");
+    gpsSays("PAIR001,382,3");
+    TEST_ASSERT_TRUE(fake::logged("gps: setup done - $PAIR382,1 failed, the GPS may miss later commands"));
+    fake::clearLog();
+    gps_setup::begin();
+    gpsSays("PAIR011,001");
+    ratesAre(WANTED);
+    gpsSays("PAIR067,1,1,1,0,0,0");
+    gpsSays("PAIR001,382,0"); // another command's: ignored while the mode is set
+    TEST_ASSERT_EQUAL_STRING("setup: setting constellations", gps_setup::stateText());
+    gpsSays("PAIR001,066,4");
+    TEST_ASSERT_TRUE(fake::logged("gps: setup done - $PAIR066 failed, constellations left as they are"));
     expectNeverSaved();
 }
 
@@ -132,6 +195,7 @@ void test_gps_setup_sets_the_constellations_once()
     gpsSays("PAIR011,001");
     ratesAre(WANTED);
     TEST_ASSERT_EQUAL_STRING("PAIR067", lastSent().c_str());
+    TEST_ASSERT_FALSE(fake::logged("NMEA output rates changed")); // all as wanted: nothing changed
     gpsSays("PAIR067,1,1,0,1,0,0"); // Galileo off
     TEST_ASSERT_EQUAL_STRING("PAIR066,1,1,1,1,0,0", lastSent().c_str());
     TEST_ASSERT_TRUE(fake::kept("gps: setting constellations GPS+GLONASS+Galileo+BeiDou (the GPS restarts)"));
@@ -165,6 +229,7 @@ void test_gps_setup_ignores_a_malformed_reply()
     gps_setup::begin();
     gpsSays("PAIR011,001");
     gpsSays("PAIR063,12,1"); // no such type
+    gpsSays("PAIR063,10,1"); // the first number past the ten types
     gpsSays("PAIR063,0,99"); // GGA at a rate above 20
     for (int type = 1; type < 10; type++) {
         char body[32];
@@ -197,6 +262,9 @@ void test_gps_setup_stops_with_the_gps()
 void runGpsSetupTests()
 {
     RUN_TEST(test_gps_setup_sets_what_differs_and_keeps_the_gps_awake);
+    RUN_TEST(test_gps_setup_counts_its_changes_anew_at_each_power_on);
+    RUN_TEST(test_gps_setup_gives_each_step_its_own_tries);
+    RUN_TEST(test_gps_setup_ends_after_a_refused_lock_or_mode);
     RUN_TEST(test_gps_setup_goes_on_without_replies);
     RUN_TEST(test_gps_setup_tries_a_rate_three_times_and_reports_a_refused_one);
     RUN_TEST(test_gps_setup_sets_the_constellations_once);

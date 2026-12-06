@@ -1,7 +1,8 @@
 // Fake of the core's InternalFileSystem.h for the host tests of the card's records (test/test_storage): the
 // calls the card makes, on files in memory (fake_fs.h). As the core's Adafruit_LittleFS: FILE_O_WRITE creates the
-// file and appends to it (Adafruit_LittleFS_File.cpp, _open_file()), close() reports nothing, rename() replaces
-// its target, and a file can be created only in an existing directory (littlefs: LFS_ERR_NOENT).
+// file and appends to it (Adafruit_LittleFS_File.cpp, _open_file()); what is written counts only once close()
+// commits it (lfs_file_close()), and close() reports nothing; a File not closed keeps its memory (no destructor);
+// rename() replaces its target; a file can be created only in an existing directory (littlefs: LFS_ERR_NOENT).
 #pragma once
 
 #include <stddef.h>
@@ -61,6 +62,7 @@ private:
     bool writing = false;
     char path[64] = {};
     size_t position = 0;
+    void *pending = nullptr; // what a write adds before close() commits it (a std::vector<uint8_t>)
 };
 
 } // namespace Adafruit_LittleFS_Namespace

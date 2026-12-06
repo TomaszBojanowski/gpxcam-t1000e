@@ -12,12 +12,13 @@
 namespace fake_flash {
 
 int resets = 0;
+uint32_t resetAtMs = 0;
 uint32_t nowMs = 0;
 
 namespace {
 
 uint8_t *area = nullptr;
-bool writeFails = false;
+int writeFailsAfter = -1; // the writes that still go through before one fails; -1: none fails
 bool flushLosesPower = false;
 uint32_t eraseFailsAt = 0;
 // The page the core's cache holds (flash_cache.c): its address and its bytes; 0: none.
@@ -45,9 +46,9 @@ uint8_t *at(uint32_t address)
     return area + (address - START);
 }
 
-void failNextWrite()
+void failNextWrite(int skip)
 {
-    writeFails = true;
+    writeFailsAfter = skip;
 }
 
 void losePowerInNextFlush()
@@ -64,11 +65,12 @@ void reset()
 {
     map();
     memset(area, 0xFF, END - START);
-    writeFails = false;
+    writeFailsAfter = -1;
     flushLosesPower = false;
     eraseFailsAt = 0;
     cachedPage = 0;
     resets = 0;
+    resetAtMs = 0;
     nowMs = 0;
 }
 
@@ -89,14 +91,13 @@ void delay(uint32_t ms)
 void NVIC_SystemReset()
 {
     fake_flash::resets++;
+    fake_flash::resetAtMs = fake_flash::nowMs;
 }
 
 int flash_nrf5x_write(uint32_t dst, void const *src, uint32_t len)
 {
-    if (writeFails) {
-        writeFails = false;
+    if (writeFailsAfter >= 0 && writeFailsAfter-- == 0)
         return 0;
-    }
     const uint32_t page = dst - dst % FLASH_NRF52_PAGE_SIZE;
     if (cachedPage != page) {
         flash_nrf5x_flush();

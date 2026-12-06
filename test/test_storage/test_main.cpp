@@ -27,6 +27,7 @@ void tearDown()
 {
     if (Unity.CurrentTestFailed)
         fake_log::print();
+    TEST_ASSERT_EQUAL_MESSAGE(0, fake_fs::openFiles, "a file left open");
 }
 
 int main(int, char **)
