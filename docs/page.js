@@ -28,7 +28,7 @@ function cameraTile(state) {
       ["warn", "Waiting for GPS", "Connects once the GPS has a fix"] :
       ["idle", "Looking for it", "Camera off or out of range"];
     case "pausing": return ["warn", "Trying again", "In a few seconds"];
-    case "stopped": return ["bad", "Refused the card", "Pair them again"];
+    case "stopped": return ["bad", "Refused the card", "See The camera below"];
     default: return ["idle", "Link off", "'link on' in a serial terminal"];
   }
 }
