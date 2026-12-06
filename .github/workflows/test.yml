@@ -53,6 +53,7 @@ jobs:
         run: |
           pio test -e native
           pio test -e native_sessions
+          pio test -e native_storage
       - name: The firmware builds
         run: pio run -e t1000e -e t1000e_test
       - name: The card page

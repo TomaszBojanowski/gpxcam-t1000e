@@ -56,6 +56,7 @@ and plug the cable in twice quickly – the LED lights up and the T1000-E drive 
 ```
 pio test -e native
 pio test -e native_sessions
+pio test -e native_storage
 node --test test/web/card_page.test.mjs
 python3 -I test/tools/test_app_frontend.py
 python3 -I test/tools/test_app_icons.py
@@ -71,6 +72,7 @@ the lines of `status`, the console's commands and help (against the table in
 [docs/GUIDE.md](GUIDE.md#serial-console-service) and the commands of the card page) – are tested with made-up
 data and the vectors from `docs/PROTOCOL.md`. The second command runs the state machines – the introduction in
 both dialects, pairing, the link, the button and the shutter – against fakes of the hardware and a test camera
-that can disconnect, stay silent or refuse at any step. The third (Node.js, tested with version 22) tests the
-card page with a simulated card. The last four check the desktop app's page and icons, that comments tell no
+that can disconnect, stay silent or refuse at any step. The third writes and reads the card's records on a
+fake of its file system that can fail at any step. The fourth (Node.js, tested with version 22) tests the card
+page with a simulated card. The last four check the desktop app's page and icons, that comments tell no
 history of the code, and the time zone table against its sources.
