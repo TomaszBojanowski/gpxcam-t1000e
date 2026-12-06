@@ -65,6 +65,7 @@ bool logged(const char *part);
 int loggedCount(const char *part);
 std::string lineWith(const char *part); // the last line with part, empty without one
 bool kept(const char *part); // a line with part that the card keeps in its history (logger::line)
+int keptCount(const char *part);
 // Lines longer than the 125 characters a line of the card can have (log.cpp cuts them).
 int longLines();
 // Lines kept in the history (logger::line) since the last clearLog().
@@ -98,6 +99,8 @@ extern bool scanning;
 extern bool scanForDump; // the scan is on only for a 'diag scan' run
 extern int keptScanLines; // scan on/off lines that go into the history
 extern uint16_t scanIntervalMs;
+extern bool scanStartFails; // scanOn() starts nothing, as when the SoftDevice refuses the start
+extern int scanStarts;      // scanOn() calls
 // The test camera advertises in this state: the scan sees it at every loop step while it is on.
 void advertise(uint8_t state, int8_t rssi = -50);
 void stopAdvertising();
@@ -186,6 +189,10 @@ extern uint32_t answerMs;
 // After close() the connection lasts until its Disconnected, at the next connection event: 48.75 ms apart
 // with the card's parameters (camera_link.cpp), so this long (or answerMs, if longer).
 constexpr uint32_t CLOSE_MS = 50;
+// connect() to the connection (camera_link's handle and its Connected event): 30-500 ms with the S5II, measured on
+// the card's console; the shortest.
+constexpr uint32_t CONNECT_MS = 30;
+bool connecting(); // connect() without its connection or close() yet: the SoftDevice starts no scan meanwhile
 
 // The test camera's value handles.
 constexpr uint16_t SERVICE_START = 0x0010;

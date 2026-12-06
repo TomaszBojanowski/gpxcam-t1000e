@@ -51,8 +51,9 @@ uint16_t mtu(const camera_link::Event &event);
 // True if the event is the camera asking for encryption: logged, and the card does not answer it.
 bool securityRequest(const camera_link::Event &event);
 
-// Why the camera's disconnect ends the session: HCI 0x3e is a connection never established; another
-// end of a connection that was made is an early one.
+// Why the camera's disconnect ends the session: HCI 0x3e is a connection never established; after the
+// connection was made, the camera's own close (HCI 0x13) is a card it did not take (link_policy), another end
+// an early one.
 session_end::Reason disconnectedReason(uint16_t hciReason, bool connecting);
 
 // A camera takes the time when the card introduces itself, in pairing after the search or (older dialect)

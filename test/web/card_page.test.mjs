@@ -560,6 +560,7 @@ test("text and the edges of fields stand out enough in both themes", () => {
     }
     assert.ok(contrast(c["--accent"], c["--panel"]) >= 3, `icons on a card, dark ${dark}`); // WCAG 1.4.11
     assert.ok(contrast(c["--good"], c["--field"]) >= 3, `the charged battery's fill on a tile, dark ${dark}`);
+    assert.ok(contrast(c["--warn"], c["--panel"]) >= 4.5, `the Refused badge on a card, dark ${dark}`);
   }
 });
 
@@ -1268,6 +1269,37 @@ test("the shutter's times in the documentation are the firmware's", () => {
   assert.ok(protocol.includes(`The down lasts ${down} ms`));
 });
 
+// The firmware's numbers that README.md and docs/GUIDE.md give: standby, pairing, the battery, the button, 'off'.
+test("the numbers in the README and the guide are the firmware's", () => {
+  const value = (file, name) => {
+    const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    const match = new RegExp(`constexpr uint(?:16|32)_t ${name} = (\\d+)( \\* MS_PER_MINUTE)?;`).exec(source);
+    assert.ok(match, name);
+    return Number(match[1]) * (match[2] ? 60000 : 1);
+  };
+  const text = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\s+/g, " ");
+  const readme = text("README.md");
+  const guide = text("docs/GUIDE.md");
+  const minutes = (ms) => ms / 60000;
+  const longStandby = minutes(value("link_policy.h", "LONG_STANDBY_AFTER_MS"));
+  assert.ok(readme.includes(`after ${longStandby} minutes its GPS sleeps`));
+  assert.equal(value("link_control.cpp", "STANDBY_SCAN_INTERVAL_MS"), 1000); // "every second"
+  assert.ok(guide.includes(`for the first ${longStandby} minutes it keeps the GPS ready and looks for the camera ` +
+    "every second"));
+  assert.ok(guide.includes(`out of sight for ${minutes(value("link_policy.h", "RARE_AFTER_MS"))} minutes`));
+  assert.ok(readme.includes(`The card waits up to ${value("pairing.cpp", "FIX_WAIT_MS") / 1000} s for GPS time, ` +
+    `then looks for the camera for up to ${value("pairing.cpp", "SEARCH_MS") / 1000} s`));
+  const hold = minutes(value("pairing.h", "GPS_HOLD_MS"));
+  assert.ok(readme.includes(`Its GPS then stays on for ${hold} minutes`));
+  assert.ok(guide.includes(`switch the GPS on for ${hold} minutes`));
+  assert.ok(readme.includes(`Below ${(value("battery_rules.h", "LOW_MV") / 1000).toFixed(2)} V`));
+  const press = value("button.h", "LONG_PRESS_MS") / 1000;
+  assert.ok(readme.includes(`within ${value("button.h", "CLICK_HOLD_GAP_MS") / 1000} s press again and hold for ` +
+    `${press} s`));
+  assert.ok(readme.includes(`**Off:** hold it for ${press} s`));
+  assert.ok(guide.includes(`power off after a ${value("power.h", "OFF_COUNTDOWN_MS") / 1000} s countdown`));
+});
+
 test("the location updates are explained with the firmware's timings", () => {
   const source = readFileSync(new URL("../../src/link_policy.h", import.meta.url), "utf8");
   const timing = (name) => {
@@ -1335,12 +1367,12 @@ test("a note on the page while the card cannot read what it saved", async () => 
   assert.equal(ui["storage-note"].hidden, false);
   assert.match(ui["storage-note"].textContent, /^The card cannot read its saved settings/);
   // Pairing and forgetting would be refused: the buttons are off, and the camera note says why.
-  for (const id of ["pair-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
+  for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
   assert.match(ui["camera-note"].textContent, /^The card cannot change the pairing while/);
   answers.status = statusWith({ storage: "ok" }, STATUS_1_4);
   await ui.refresh.fire("click");
   assert.equal(ui["storage-note"].hidden, true);
-  for (const id of ["pair-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
+  for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");
 });
@@ -1460,7 +1492,9 @@ const screenHtml = (name) => new RegExp(String.raw`<div id="pair-screen-${name}"
   String.raw`(?=\n {8}<div id="pair-screen-|\n {8}<p id="pair-status")`).exec(pairingHtml)[0];
 
 test("the pairing screens are made of real buttons, labelled checkboxes and one status line, 44 px high", () => {
-  for (const name of ["prepare", "camera", "connect", "wifi", "done", "failed"]) assert.ok(screenHtml(name), name);
+  for (const name of ["prepare", "camera", "connect", "wifi", "done", "refused", "failed"]) {
+    assert.ok(screenHtml(name), name);
+  }
   const buttons = [...pairingHtml.matchAll(/<button [^>]*>/g)].map((match) => match[0]);
   assert.ok(buttons.length >= 9);
   for (const button of buttons) assert.match(button, /type="button"/, button);
@@ -1507,6 +1541,12 @@ test("the camera section's screen follows the card's pairing phase and how the l
   assert.deepEqual(screen({ pair: "a_later_phase" }), { screen: "connect", variant: null });
   // A pairing under way is shown whatever ended before.
   assert.deepEqual(screen({ pair: "searching" }, { ended: "no_camera" }), { screen: "camera", variant: "search" });
+  // A camera that refused the card (link=stopped), also after a pairing the page followed.
+  const refused = { screen: "refused", variant: null };
+  assert.deepEqual(screen({ paired: true, link: "stopped" }), refused);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { ended: "paired" }), refused);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { pairAgain: true }), prepare);
+  assert.deepEqual(screen({ paired: true, link: "stopped" }, { ended: "failed" }), { screen: "failed", variant: null });
   // How the last pairing the page followed ended.
   assert.deepEqual(screen({ paired: true }, { ended: "paired" }), done);
   const failed = { screen: "failed", variant: null };
@@ -1545,6 +1585,8 @@ test("the row of steps shows where the pairing is, with the Wi-Fi step only for 
 test("the badge beside the title says whether the card is paired or pairing", () => {
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: false })), { text: "Not paired yet", kind: "" });
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true })), { text: "Paired", kind: "paired" });
+  assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true, link: "stopped" })),
+    { text: "Refused", kind: "refused" });
   assert.deepEqual(json(page.pairingBadge({ ...STATE, paired: true, pair: "searching" })),
     { text: "Pairing\u2026", kind: "pairing" });
 });
@@ -1743,7 +1785,7 @@ test("the answers to 'unpair' are told apart, also the card's line for damaged s
 });
 
 // The camera section as shown: its screen, and the steps of the row.
-const shownScreen = (ui) => ["prepare", "camera", "connect", "wifi", "done", "failed"]
+const shownScreen = (ui) => ["prepare", "camera", "connect", "wifi", "done", "refused", "failed"]
   .filter((name) => !ui[`pair-screen-${name}`].hidden);
 const shownSteps = (ui) => ["prepare", "camera", "connect", "wifi", "done"]
   .filter((name) => !ui[`pair-step-${name}`].hidden).map((name) => `${name}:${ui[`pair-step-${name}`].className}`);
@@ -1880,6 +1922,27 @@ test("a cancelled pairing, one refused at once, and one from the card's button t
   assert.equal(port.written.filter((command) => command === "pair\n").length, 3);
   assert.deepEqual(shownScreen(ui), ["camera"]);
   await ui.disconnect.fire("click");
+});
+
+// A camera that refused the card: the camera section says so, with Pair again, until the link runs again (the
+// camera switched off and on).
+test("a card the camera refused says so in the camera section, with Pair again", async () => {
+  const answers = { v: VERSION_1_3, status: statusWith({ link: "stopped" }), pair: PAIR_STARTED };
+  const { ui } = await connected(answers);
+  assert.deepEqual(shownScreen(ui), ["refused"]);
+  assert.equal(ui["pair-steps"].hidden, true);
+  assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Refused", "pair-badge refused"]);
+  assert.ok(screenHtml("refused").replace(/\s+/g, " ").includes("<h3>The camera refused the card</h3> <p>The card " +
+    "stopped connecting to it. If the camera still lists T1000&#8209;E, switch the camera off and on; otherwise pair " +
+    "them again.</p>"));
+  answers.status = statusWith({ link: "searching" });
+  await ui.refresh.fire("click");
+  assert.deepEqual(shownScreen(ui), ["done"]);
+  assert.deepEqual([ui["pair-badge"].textContent, ui["pair-badge"].className], ["Paired", "pair-badge paired"]);
+  answers.status = statusWith({ link: "stopped" });
+  await ui.refresh.fire("click");
+  await ui["refused-again"].fire("click");
+  assert.deepEqual(shownScreen(ui), ["prepare"]);
 });
 
 test("How pairing works folds on each new screen; a failed pairing of a paired card keeps its camera", async () => {

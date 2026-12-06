@@ -47,6 +47,23 @@ int8_t advertRssi = 0;
 const uint8_t CARD_UUID[lumix::UUID_LENGTH] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x46, 0x77,
                                                0x88, 0x99, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6};
 
+// As bluetooth.cpp's logCamera(): a camera seen for the first time since the scan started, or in another state,
+// where the scan's scanOn() said.
+bluetooth::LogTo camerasLogTo = bluetooth::LogTo::History;
+
+void logCamera(const char *what)
+{
+    char serial[2 * lumix::SERIAL_LENGTH + 1];
+    lumix::formatSerial(SERIAL, serial, sizeof(serial));
+    char text[logger::LINE_MAX];
+    snprintf(text, sizeof(text), "scan: camera %s %s: %s (%02x)", serial, what, lumix::stateName(advertState),
+             advertState);
+    if (camerasLogTo == bluetooth::LogTo::History)
+        logger::line("%s", text);
+    else
+        logger::transient("%s", text);
+}
+
 void refreshScan()
 {
     if (scanning && otherAdvertising) {
@@ -59,6 +76,8 @@ void refreshScan()
         seen.used = false; // as camera_list: not seen for 30 s
     if (!scanning || !advertising)
         return;
+    if (!seen.used || seen.last.camera.state != advertState)
+        logCamera(seen.used ? "changed" : "seen");
     seen.used = true;
     memcpy(seen.last.camera.serial, SERIAL, lumix::SERIAL_LENGTH);
     seen.last.camera.state = advertState;
@@ -92,6 +111,9 @@ bool scanning = false;
 bool scanForDump = false;
 int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
+bool scanStartFails = false;
+int scanStarts = 0;
+bool startFailureLogged = false;
 pairing_record::Record record = {};
 bool storeReady = true;
 bool storeWritable = true;
@@ -166,6 +188,9 @@ void reset()
     scanForDump = false;
     keptScanLines = 0;
     scanIntervalMs = 100;
+    scanStartFails = false;
+    scanStarts = 0;
+    startFailureLogged = false;
     record = {};
     memcpy(record.uuid, CARD_UUID, sizeof(record.uuid));
     storeReady = true;
@@ -182,12 +207,17 @@ bool logged(const char *part)
     return loggedCount(part) > 0;
 }
 
+int keptCount(const char *part)
+{
+    int count = 0;
+    for (const LogLine &line : logLines)
+        count += line.kept && line.text.find(part) != std::string::npos;
+    return count;
+}
+
 bool kept(const char *part)
 {
-    for (const LogLine &line : logLines)
-        if (line.kept && line.text.find(part) != std::string::npos)
-            return true;
-    return false;
+    return keptCount(part) > 0;
 }
 
 int loggedCount(const char *part)
@@ -377,8 +407,17 @@ bool ready()
 
 void scanOn(LogTo logTo)
 {
+    fake::scanStarts++;
+    if (fake::scanStartFails || fake::connecting()) { // as bluetooth::scanOn(): once until a scan starts
+        if (!fake::startFailureLogged)
+            logger::line("scan: could not start (tried again quietly until it starts)");
+        fake::startFailureLogged = true;
+        return;
+    }
+    fake::startFailureLogged = false;
     if (logTo == LogTo::History)
         fake::keptScanLines++;
+    fake::camerasLogTo = logTo;
     fake::scanning = true;
     fake::scanForDump = false;
     fake::seen.used = false; // as bluetooth::scanOn(): the camera list starts empty

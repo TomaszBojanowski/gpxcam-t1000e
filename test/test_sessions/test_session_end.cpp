@@ -56,14 +56,24 @@ const EndCase CASES[] = {
          fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
      },
      Reason::EndedEarly, LinkTakes::Pauses, PairingTakes::Attempts},
-    // Without the time written an early end is the sign of an unknown card (link_policy).
+    // A lost link (0x08) is not the camera's own close: not counted, also with the clock off.
     {"newer, clock off: disconnected at the key", fake::Dialect::Newer,
      [] {
          fake::clockOn = false;
          fake::camera.disconnectAt = {Request::Read, fake::KEY};
          fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
      },
-     Reason::EndedEarly, LinkTakes::StopsAfterThree, PairingTakes::Attempts},
+     Reason::EndedEarly, LinkTakes::Pauses, PairingTakes::Attempts},
+    // The camera's own close (0x13) before it took the card: how the S5II ends a card deleted from its list.
+    {"newer: the camera closes at the time", fake::Dialect::Newer,
+     [] { fake::camera.disconnectAt = {Request::Write, fake::TIME}; }, Reason::NotTaken, LinkTakes::StopsAfterThree,
+     PairingTakes::Attempts},
+    {"newer, clock off: the camera closes at the key", fake::Dialect::Newer,
+     [] {
+         fake::clockOn = false;
+         fake::camera.disconnectAt = {Request::Read, fake::KEY};
+     },
+     Reason::NotTaken, LinkTakes::StopsAfterThree, PairingTakes::Attempts},
     {"newer: an older camera", fake::Dialect::Newer, olderCamera, Reason::NoNewerService, LinkTakes::Pauses,
      PairingTakes::SwitchesToOlder},
     {"newer: key unanswered", fake::Dialect::Newer, [] { fake::camera.silent = {Request::Read, fake::KEY}; },
@@ -99,6 +109,12 @@ const EndCase CASES[] = {
          fake::camera.disconnectReason = BLE_HCI_CONNECTION_TIMEOUT;
      },
      Reason::EndedEarly, LinkTakes::Pauses, PairingTakes::Attempts},
+    {"older: the camera closes at the key", fake::Dialect::Older,
+     [] {
+         olderCamera();
+         fake::camera.disconnectAt = {Request::Read, fake::OLDER_KEY};
+     },
+     Reason::NotTaken, LinkTakes::StopsAfterThree, PairingTakes::Attempts},
     {"older: key unanswered", fake::Dialect::Older,
      [] {
          olderCamera();

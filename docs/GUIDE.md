@@ -50,6 +50,11 @@ When the camera is switched off, the card notices it (two falling beeps) and wai
 
 The card never wakes a camera that is switched off.
 
+When the camera has forgotten the card (removed from its list of devices), it refuses the card or
+closes each connection itself. After three such connections in a row the card stops: the card page
+says that the camera refused the card. If the camera still lists T1000-E, switching it off and on
+makes the card try again; otherwise pair them again.
+
 ## The time zone in detail
 
 The time zone changes only the camera's local time; the position and the GPS time in EXIF do not
@@ -76,9 +81,8 @@ connection (switch the camera off and on).
 Without writing the time, the card cannot see at once that the camera has forgotten it (removed
 from the camera's list of devices): the camera refuses the time only from a card it does not know.
 So with the clock off the card stops working with the camera when the camera refuses a step of the
-introduction (an older camera: in three connections in a row), or ends three connections in a row
-before it takes a position. The card page then says that the camera refused the card: pair them
-again.
+introduction (an older camera: in three connections in a row), or closes three connections in a row
+itself before it takes a position, as it does with the clock on (see [Normal use](#normal-use)).
 
 ## The shutter on the card's button
 
@@ -111,15 +115,16 @@ setting is kept through restarts and firmware updates.
 | two short falling beeps | connection ended |
 | one high note | the camera accepted the press |
 
-**Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on
-[the card page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps only
-the answers to a held button, quietly: switching on and off, pairing started, and two clicks when
-the card refuses to switch off or to pair. Without them you could not tell when to let go. The card
-keeps the setting through restarts and firmware updates.
+**Volume (1.3.0):** **Loud**, **Quiet** or **Off** – choose under **Sound** on [the card
+page](../README.md#the-card-page), or send `sound loud`, `sound quiet` or `sound off`. Off keeps
+only the answers to a held button, quietly: switching on (also when the cable starts the card) and
+off, pairing started, and two clicks when the card refuses to switch off or to pair. Without them
+you could not tell when to let go. The card keeps the setting through restarts and firmware
+updates.
 
 | LED (green) | Meaning |
 |---|---|
-| a short flash every second | on, not working with a camera (no camera paired, `link off`, or pairing) |
+| a short flash every second | on, not working with a camera (no camera paired, `link off`, pairing, or the camera refused the card) |
 | two short flashes every 2 s | looking for the camera |
 | a short flash every 4 s | connected to the camera |
 | fast blinking | `off` countdown |

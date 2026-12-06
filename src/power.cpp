@@ -162,6 +162,13 @@ void enterSystemOff(uint32_t lowBatteryMv = 0)
 {
     if (refuseWithUsb())
         return;
+    // LATCH cannot be cleared while the button is pressed (PS 6.9.1): a hold that switched the card on may still
+    // last when a low battery powers it off at once at start. So wait for the release, before anything stops.
+    if (!waitForRelease(RELEASE_TIMEOUT_MS)) {
+        logger::line("power: off cancelled: button still pressed after %lu s",
+                     (unsigned long)(RELEASE_TIMEOUT_MS / 1000));
+        return;
+    }
     board::led(false); // the pin configuration survives System OFF (PS 6.9, as P0.08's): lit, it drains the cell
     const bool linkWasOn = link_control::active();
     pairing::stop(false);        // closes a camera connection, does not resume the link
@@ -297,15 +304,8 @@ void powerOff()
         return;
     }
     sound::playShutdown();
-    if (!waitForRelease(RELEASE_TIMEOUT_MS)) {
-        sound::stop();
-        logger::line("power: off cancelled: button still pressed after %lu s",
-                     (unsigned long)(RELEASE_TIMEOUT_MS / 1000));
-        sound::playRefuse(sound::Kind::HoldAnswer);
-        return;
-    }
     sound::playToEnd();
-    enterSystemOff();
+    enterSystemOff(); // waits for the button's release
     sound::playRefuse(sound::Kind::HoldAnswer); // reached only when enterSystemOff() refused
 }
 

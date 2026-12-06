@@ -137,22 +137,11 @@ bool refusalMeansUnknownCard(IntroductionWrite write, bool timeWritten)
     return write == IntroductionWrite::Time || !timeWritten;
 }
 
-bool earlyEndMeansUnknownCard(bool timeWritten, uint8_t *earlyEndsInARow)
+bool notTakenMeansUnknownCard(uint8_t *notTakenInARow)
 {
-    if (timeWritten) {
-        *earlyEndsInARow = 0;
-        return false;
-    }
-    if (*earlyEndsInARow < UINT8_MAX)
-        (*earlyEndsInARow)++;
-    return *earlyEndsInARow >= EARLY_ENDS_FOR_UNKNOWN_CARD;
-}
-
-bool olderRefusalMeansUnknownCard(uint8_t *refusalsInARow)
-{
-    if (*refusalsInARow < UINT8_MAX)
-        (*refusalsInARow)++;
-    return *refusalsInARow >= EARLY_ENDS_FOR_UNKNOWN_CARD;
+    if (*notTakenInARow < UINT8_MAX)
+        (*notTakenInARow)++;
+    return *notTakenInARow >= NOT_TAKEN_FOR_UNKNOWN_CARD;
 }
 
 } // namespace link_policy

@@ -60,8 +60,7 @@ uint16_t serviceEnd = 0;
 // Locations of the current connection.
 bool sentBefore = false;
 link_policy::RateGuard rateGuard; // frequent locations ('updates'), normal while the camera lags
-// Connections in a row in which the camera did not take the card: in the newer dialect ended before it took
-// a location, in the older one ended without it taking the card (link_policy decides when that stops the link).
+// Connections in a row in which the camera did not take the card (link_policy::notTakenMeansUnknownCard()).
 uint8_t notTakenInARow = 0;
 uint32_t lastSentMs = 0;
 int32_t lastLatitudeE7 = 0;
@@ -70,6 +69,8 @@ bool cameraAsked = false;
 bool writePending = false;
 uint32_t writeStartMs = 0;
 bool lastRefused = false; // the camera refused the last location: the next one waits for the period
+bool cameraSwitchingOff = false; // its 02: no more locations in this connection
+bool refusalKept = false;        // the first refused location of this connection is in the history
 int32_t pendingLatitudeE7 = 0;
 int32_t pendingLongitudeE7 = 0;
 link_policy::Send pendingReason = link_policy::Send::No;
@@ -77,6 +78,7 @@ bool noFixLogged = false;
 bool waitingForTimeLogged = false; // "waiting for GPS time" said once per search
 bool weakSignalLogged = false;     // "too weak" said once per search
 uint32_t lastScanStartMs = 0;      // retries of a scan that failed to (re)start
+bool standbySinceRejected = false; // Phase::Rejected: the camera has been seen switched off since (watchForRestart())
 constexpr uint32_t SCAN_RETRY_MS = 10000;
 // How long the search waits for the last connection to close: past its supervision timeout, 5 s (camera_link.cpp).
 // Then connecting goes on, which closes it (camera_connection::start()).
@@ -299,13 +301,37 @@ void connectionFailed(const char *reason)
 
 void rejectedByCamera()
 {
-    logger::line("link: camera %s refused the card (it does not know it) - not connecting again; "
-                 "'pair' again or 'link on'",
+    logger::line("link: camera %s refused the card (it does not know it) - 'pair' again, or switch the camera "
+                 "off and on",
                  serialText);
     sound::playRefuse(sound::Kind::Event);
-    bluetooth::scanOff();
-    gps::off(); // nothing to send to
+    bluetooth::scanOff(); // watchForRestart() scans again, slowly, once the connection has closed
+    gps::off();           // nothing to send to
+    standbySinceRejected = false;
     enter(Phase::Rejected);
+}
+
+// Phase::Rejected: a slow scan for the camera being switched off (06) and on (00) again, as after it was paired
+// again or when only its own state kept it from taking the card; then the link starts afresh.
+void watchForRestart(uint32_t now)
+{
+    if (!bluetooth::scanning()) {
+        if (camera_link::connected() || now - lastScanStartMs < SCAN_RETRY_MS)
+            return; // the refused connection still closing, or a scan that failed to start
+        lastScanStartMs = now;
+        bluetooth::setScanTiming(LONG_STANDBY_SCAN_INTERVAL_MS, SCAN_WINDOW_MS);
+        bluetooth::scanOn(bluetooth::LogTo::SerialOnly);
+        return;
+    }
+    const camera_list::Entry *camera = pairedCamera();
+    if (camera == nullptr)
+        return;
+    if (camera->last.camera.state == lumix::STATE_STANDBY) {
+        standbySinceRejected = true;
+    } else if (camera->last.camera.state == lumix::STATE_ON && standbySinceRejected) {
+        logger::line("link: camera %s was switched off and on - looking for it again", serialText);
+        link_control::start();
+    }
 }
 
 // A refused GPS mode or first location while the connection is open, when it means that the
@@ -317,15 +343,14 @@ void rejectedWhileConnected(const char *what, uint16_t status)
     rejectedByCamera();
 }
 
-// A connection that ended before the camera took a location: without the time written, the
-// third in a row stops the card as a refusal does (link_policy::earlyEndMeansUnknownCard()).
-// True if it stopped.
-bool earlyEndStopped()
+// A connection in which the camera did not take the card: the third in a row stops the card as a refusal does
+// (link_policy::notTakenMeansUnknownCard()). True if it stopped.
+bool notTakenStopped(const char *failure)
 {
-    if (!link_policy::earlyEndMeansUnknownCard(cameraKnowsCard(), &notTakenInARow))
+    if (!link_policy::notTakenMeansUnknownCard(&notTakenInARow))
         return false;
-    logger::line("link: %u connections in a row ended before the camera took a location",
-                 (unsigned)notTakenInARow);
+    logger::line("link: %u connections in a row ended without camera %s taking the card (last: %s)",
+                 (unsigned)notTakenInARow, serialText, failure);
     rejectedByCamera();
     return true;
 }
@@ -337,6 +362,8 @@ void enterConnected()
     cameraAsked = false;
     writePending = false;
     lastRefused = false;
+    cameraSwitchingOff = false;
+    refusalKept = false;
     noFixLogged = false;
     enter(Phase::Connected);
 }
@@ -390,6 +417,8 @@ void onAccepted()
 {
     quickRetryUsed = false; // the next refused connection may get its quick attempt again
     sentBefore = false;     // nothing sent in this connection yet
+    if (cameraKnowsCard())  // it took the time
+        notTakenInARow = 0;
     const newer_session::Discovered &found = newer_session::discovered();
     const uint16_t gpsModeHandle = found.valueHandle[camera_link::GPS_MODE];
     locationHandle = found.valueHandle[camera_link::LOCATION];
@@ -426,7 +455,9 @@ void onDisconnected(uint16_t reason)
         failuresInARow = 0;
     if (phase != Phase::Connected) // ended while the link was being set up
         newer_session::forgetHandles("disconnected during the setup");
-    if (!sentBefore && earlyEndStopped())
+    // With the clock off the camera has not taken the card before a location (link_policy).
+    if (!sentBefore && reason == BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION && !cameraKnowsCard() &&
+        notTakenStopped("the camera disconnected (HCI 0x13)"))
         return;
     char why[logger::LINE_MAX];
     snprintf(why, sizeof(why), "disconnected from camera %s after %lu s (HCI 0x%02x)", serialText,
@@ -450,6 +481,7 @@ bool handleConnectionEvent(const camera_link::Event &event)
     case camera_link::EventType::Notified:
         if ((event.read.handle == notifyHandle || event.read.handle == olderNotifyHandle) && event.read.length > 0 &&
             event.read.data[0] == lumix::SWITCHING_OFF) {
+            cameraSwitchingOff = true;
             logger::line("link: the camera is switching off");
         } else if (event.read.handle == notifyHandle) {
             cameraAsked = true;
@@ -476,7 +508,15 @@ void onLocationWritten(const camera_link::Event &event)
     lastRefused = event.status != BLE_GATT_STATUS_SUCCESS;
     if (lastRefused) {
         failedCount++;
-        logger::transient("link: location refused (GATT 0x%04x), answer %lu ms", event.status, (unsigned long)answerMs);
+        // The first of a connection in the history: a camera that refuses them all looks connected otherwise.
+        char text[logger::LINE_MAX];
+        snprintf(text, sizeof(text), "link: location refused (GATT 0x%04x), answer %lu ms", event.status,
+                 (unsigned long)answerMs);
+        if (refusalKept)
+            logger::transient("%s", text);
+        else
+            logger::line("%s", text);
+        refusalKept = true;
         if (!olderLink)
             newer_session::forgetHandles("location refused");
         return;
@@ -499,19 +539,23 @@ void onLocationWritten(const camera_link::Event &event)
 }
 
 // Sends a location when one is due and there is a fix. The time is this moment. After a refused one nothing is due
-// before the period is over, as nothing has been sent that the timing could count from.
+// before the period is over, as nothing has been sent that the timing could count from; after the camera's 02
+// (switching off) nothing is due any more.
 void sendLocationIfDue(uint32_t now)
 {
-    if (lastRefused && now - writeStartMs < timing().periodMs)
+    if (cameraSwitchingOff || (lastRefused && now - writeStartMs < timing().periodMs))
         return;
     int32_t latitudeE7 = 0;
     int32_t longitudeE7 = 0;
     int32_t altitudeDm = 0;
     int64_t utcNow = 0;
     if (!gps::position(&latitudeE7, &longitudeE7, &altitudeDm) || !gps::utcNow(&utcNow)) {
-        if (!noFixLogged)
+        // Only once a location falls due by its timing: a short loss between two says nothing.
+        if (!noFixLogged && link_policy::locationDue(timing(), sentBefore, now - lastSentMs, 0, cameraAsked) !=
+                                link_policy::Send::No) {
             logger::line("link: no GPS fix - locations paused, the connection stays");
-        noFixLogged = true;
+            noFixLogged = true;
+        }
         return;
     }
     if (noFixLogged) {
@@ -612,7 +656,8 @@ void settingUp()
             } else {
                 // The S5II: the next characteristic follows the value at once, and
                 // the gpxcam app does not write a CCCD then either. Notifications still count.
-                logger::line("link: no CCCD on the notification characteristic (as on the S5II) - listening without it");
+                logger::transient("link: no CCCD on the notification characteristic (as on the S5II) - "
+                                  "listening without it");
                 enterConnected();
             }
         } else if (phase == Phase::EnablingNotifications && event.type == camera_link::EventType::WriteDone) {
@@ -723,20 +768,6 @@ const char *phaseText()
     return "?";
 }
 
-// The older dialect's introduction ended without the camera taking the card (a refused write, no 01 in
-// time): it counts, and the third such connection in a row stops the link as a refusal does
-// (link_policy::olderRefusalMeansUnknownCard()).
-void olderCardNotTaken(const char *failure)
-{
-    if (!link_policy::olderRefusalMeansUnknownCard(&notTakenInARow)) {
-        connectionFailed(failure);
-        return;
-    }
-    logger::line("link: %u connections in a row ended without camera %s taking the card (last: %s)",
-                 (unsigned)notTakenInARow, serialText, failure);
-    rejectedByCamera();
-}
-
 // The camera took the card: the connection is the link's, and the locations go as in the newer dialect.
 void onOlderAccepted()
 {
@@ -762,19 +793,17 @@ void introductionEnded(session_end::Reason reason, const char *failure)
             onAccepted();
         break;
     case session_end::Reason::Refused:
-        if (olderLink)
-            olderCardNotTaken(failure);
-        else
-            rejectedByCamera();
+        if (!olderLink)
+            rejectedByCamera(); // the newer dialect's refusal shows an unknown card at once
+        else if (!notTakenStopped(failure))
+            connectionFailed(failure);
         break;
     case session_end::Reason::NotTaken:
-        olderCardNotTaken(failure);
+        if (!notTakenStopped(failure))
+            connectionFailed(failure);
         break;
     case session_end::Reason::EndedEarly:
-        // In the newer dialect without the time written an early end is how an unknown card shows; in the
-        // older the camera's 01 shows it.
-        if (olderLink || !earlyEndStopped())
-            connectionFailed(failure);
+        connectionFailed(failure);
         break;
     case session_end::Reason::NotEstablished:
         if (quickRetryUsed)
@@ -965,7 +994,9 @@ void poll()
     const uint32_t now = millis();
     switch (phase) {
     case Phase::Off:
+        break;
     case Phase::Rejected:
+        watchForRestart(now);
         break;
     case Phase::Searching:
         search(now);

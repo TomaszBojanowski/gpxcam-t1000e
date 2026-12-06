@@ -84,6 +84,7 @@ void test_a_session_closes_an_earlier_connection_instead_of_starting()
     for (const Dialect &dialect : DIALECTS) {
         fake::reset();
         TEST_ASSERT_TRUE(camera_link::connect(fake::cameraIn(lumix::STATE_ON)));
+        fake::advance(fake::CONNECT_MS);
         TEST_ASSERT_TRUE(fake::linkUp());
         TEST_ASSERT_FALSE_MESSAGE(start(dialect), dialect.name);
         TEST_ASSERT_EQUAL_STRING("an earlier connection was still open - closed now", camera_connection::failure());

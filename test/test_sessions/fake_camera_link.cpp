@@ -4,6 +4,8 @@
 // from the Connected event until the Disconnected one, and requests without a connection are refused.
 // close() only asks for the end, as sd_ble_gap_disconnect() does: the connection stays until its
 // Disconnected, at least one connection event later.
+#include "log.h" // before the system headers: their LINE_MAX macro would break logger::LINE_MAX
+
 #include <stdio.h>
 #include <string.h>
 
@@ -30,6 +32,8 @@ bool linkOpen = false;
 bool closing = false;        // close() asked for the end, its Disconnected comes at closedAtMs
 uint32_t closedAtMs = 0;
 bool wanted = false;         // connect() since the last close(), as camera_link's connectionWanted
+bool connectPending = false; // connect() before its connection or close()
+uint32_t connectedAtMs = 0;  // when the connection under way is up
 bool dropNext = false;       // loseNextEvent()
 bool dieOnFirstRequest = false; // Answer::NotEstablished: the camera sends nothing after connecting
 bool cccdAsked = false;      // Descriptors::CccdInSecondAnswer: the first answer had none
@@ -87,6 +91,11 @@ bool open()
     return linkOpen;
 }
 
+bool up()
+{
+    return open() && (int32_t)(now() - connectedAtMs) >= 0;
+}
+
 camera_link::Event made(camera_link::EventType type, uint16_t status = BLE_GATT_STATUS_SUCCESS)
 {
     camera_link::Event event = {};
@@ -110,7 +119,7 @@ bool requestUnderWay()
 // the request gets its answer.
 bool answers(Request request, uint16_t handle, bool *accepted, bool command = false)
 {
-    *accepted = open() && !closing && (command || !requestUnderWay());
+    *accepted = up() && !closing && (command || !requestUnderWay());
     if (*accepted && matches(camera.deny, request, handle)) {
         if (camera.deny.skip == 0)
             *accepted = false;
@@ -129,8 +138,11 @@ bool answers(Request request, uint16_t handle, bool *accepted, bool command = fa
         return false;
     }
     if (matches(camera.disconnectAt, request, handle)) {
-        endConnection(camera.disconnectReason);
-        return false;
+        if (camera.disconnectAt.skip == 0) {
+            endConnection(camera.disconnectReason);
+            return false;
+        }
+        camera.disconnectAt.skip--;
     }
     if (matches(camera.silent, request, handle)) {
         if (camera.silent.skip == 0)
@@ -269,6 +281,7 @@ void resetCameraLink()
     requestOpen = false;
     closing = false;
     wanted = false;
+    connectPending = false;
     dropNext = false;
     dieOnFirstRequest = false;
     cccdAsked = false;
@@ -382,7 +395,13 @@ void endConnection(uint8_t reason)
     dropUnsentAnswers();
     linkOpen = false; // camera_link clears its handle before it queues the event
     closing = false;
+    connectPending = false;
     queue(made(camera_link::EventType::Disconnected, reason));
+}
+
+bool connecting()
+{
+    return connectPending && !up();
 }
 
 void loseNextEvent()
@@ -428,12 +447,16 @@ bool connect(const camera_list::Report &report)
     if (fake::camera.answer == fake::Answer::ConnectRefused)
         return false;
     fake::wanted = true;
+    fake::connectPending = true;
     switch (fake::camera.answer) {
     case fake::Answer::Connects:
     case fake::Answer::NotEstablished:
         fake::linkOpen = true;
+        fake::connectedAtMs = fake::now() + fake::CONNECT_MS;
         fake::dieOnFirstRequest = fake::camera.answer == fake::Answer::NotEstablished;
-        fake::queue(fake::made(EventType::Connected));
+        fake::queueAt(fake::connectedAtMs + fake::answerMs, fake::made(EventType::Connected));
+        // As camera_link.cpp's poll(): the parameters of each connection, as the S5II has them.
+        logger::transient("camera: connection interval 48.75 ms, latency 0, supervision timeout 5000 ms");
         break;
     case fake::Answer::NoAnswer:
     case fake::Answer::ConnectRefused:
@@ -444,13 +467,14 @@ bool connect(const camera_list::Report &report)
 
 bool connected()
 {
-    return fake::open();
+    return fake::up();
 }
 
 bool close()
 {
     fake::ask("close");
     fake::wanted = false;
+    fake::connectPending = false;
     if (!fake::open() || fake::closing)
         return false; // as sd_ble_gap_disconnect(): already disconnecting
     fake::closing = true;

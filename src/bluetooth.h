@@ -27,8 +27,9 @@ enum class LogTo : uint8_t { History, SerialOnly };
 
 // Starts an active scan for LUMIX cameras (radio on 50 ms of every 100 ms unless
 // setScanTiming() said otherwise) until scanOff(). Only cameras are logged: when first
-// seen, when their state or address changes and when not seen for 30 s; a status line
-// follows every 10 s. A scan that cannot start is logged once until one starts again.
+// seen, when their state or address changes and when not seen for 30 s, as logTo says (the
+// link's searches only to the console); a status line follows every 10 s. A scan that cannot
+// start is logged once until one starts again.
 void scanOn(LogTo logTo = LogTo::History);
 
 // Stops scanning and logs a summary. Does nothing if not scanning (also before begin()).

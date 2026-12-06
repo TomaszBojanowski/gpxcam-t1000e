@@ -110,7 +110,8 @@ Strictly in this order, each step only after the answer to the previous one:
 3. write the app name,
 4. write the device name,
 5. write the time – **success means the camera knows the card** (with an unknown identifier it returns an
-   ATT error and disconnects); the card (since 1.2.0, not when pairing) then writes it once more, see "The time
+   ATT error and disconnects, or just closes the connection, below); the card (since 1.2.0, not when pairing)
+   then writes it once more, see "The time
    zone in the camera"; with the clock setting off (since 1.3.0) the card skips this step, see below,
 6. write `01` to the GPS mode, enable notifications,
 7. the location at once, then about every 25 s.
@@ -124,11 +125,23 @@ app name and the device name, then closed the connection at the time write (`HCI
 After "T1000-E" was deleted in the camera's Bluetooth menu, the next pairing worked at the first attempt (the card
 id was the same).
 
+**A card the camera no longer lists** (S5II, 2026-12-05): with "T1000-E" deleted in the camera's menu (and a phone
+still paired, so that the camera kept advertising), each lasting connection took the key, the identifier, the app
+name and the device name; at the time write the camera answered nothing and closed the connection itself
+(`HCI 0x13`) about 3 s later, every time, without an ATT error. Since 1.8.2 the card counts such a close by the
+camera before it took the card (the time, or with the clock off a location) – a lost link (`HCI 0x08`) does not
+count – and the third in a row stops it as a refusal does; switching the camera off and on (`06`, then `00`)
+starts it again. Without another paired device (S5II, 2026-12-06) the camera ended the running connection with its
+`02` and `HCI 0x13` when "T1000-E" was deleted, kept advertising until it was switched off (the card stopped after
+three closes at the time write, 91 s later), and switched on again advertised nothing at all: the card stays
+stopped until it is paired again.
+
 **Without the time write** (1.3.0, `clock off`; tested on the S5II on 2026-10-23): the camera takes the connection
 just the same. It accepted the GPS mode and the locations, showed its GPS icon, and the photo had the time zone set
 by hand in the camera's menu (−04:00) with the right GPS time and position. Since the time write is where the
 camera refuses an unknown card, the card then treats a refusal of any other step, or three connections in a row
-that end before a location, as "the camera does not know the card" (`docs/HARDWARE.md`, "Clock off").
+that the camera closes itself before a location, as "the camera does not know the card" (`docs/HARDWARE.md`,
+"Clock off").
 
 ## Byte formats
 
@@ -282,8 +295,8 @@ The card's order (`src/older_session.cpp`), each step after the answer to the pr
 - **After the connection ends** the card waits as in the newer dialect: 5 s when the camera closed a connection in
   which it had taken the card (`HCI 0x13`, switched off); one more try after 1 s when the connection was not
   established (`HCI 0x3e`); otherwise 5 s, 15 s, then 60 s. A connection in which the camera did not take the card
-  (it refused a write, or sent no `01` in time) counts, and the third in a row stops the card as a refusal does; a
-  location the camera takes starts the count again.
+  (it refused a write, sent no `01` in time, or closed the connection itself) counts, and the third in a row stops
+  the card as a refusal does; the camera taking the card starts the count again.
 
 ## Shutter
 
@@ -325,6 +338,5 @@ services the camera has the one the app takes photos with: service `7BE5FAAE-475
 - With no paired device left the S5II switches Bluetooth off: no icon, no advertising (2026-10-23). When "T1000-E"
   was deleted in its menu while the card was connected with the clock off, the camera ended that connection; the
   card's next connection went through the introduction and ended after 1 s, before a location; then the camera
-  fell silent. The card, still paired on its side, just keeps looking; it never gets the three early ends that
-  stop it with the clock off ("Without the time write" above), which need a camera that keeps advertising, for
-  example with a phone still paired.
+  fell silent. The card, still paired on its side, just keeps looking; the three closes that stop it ("A card the
+  camera no longer lists" above) need a camera that keeps advertising, for example with a phone still paired.

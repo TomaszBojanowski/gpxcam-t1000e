@@ -88,7 +88,8 @@ void releaseGpsHold(uint32_t now)
 
 // Ends the session. The link starts again if it was on or a camera was just paired: it takes
 // GPS and scanning over as they are. Otherwise they go back to how they were, but a GPS switched
-// on for the session stays on for another try (not before System OFF: resumeLink false).
+// on for a session that did not pair stays on for another try (not before System OFF: resumeLink
+// false).
 void finish(bool resumeLink = true)
 {
     newer_session::cancel(); // does nothing when no session runs
@@ -106,7 +107,7 @@ void finish(bool resumeLink = true)
         bluetooth::scanOff(); // a 'diag scan' run still going switches its scan off itself
     if (gpsWasOn)
         return;
-    if (resumeLink)
+    if (resumeLink && !paired)
         holdGps(pairing::GPS_HOLD_MS, "for another try");
     else
         gps::off(); // about 2 s: Backup mode for the next hot start
@@ -314,25 +315,31 @@ const char *phaseText()
     return "?";
 }
 
+// Why a pairing cannot run now, as the line 'pair' answers with; nullptr when it can.
+const char *notPossibleLine()
+{
+    if (!bluetooth::ready() || !pairing_store::ready())
+        return "pair: not possible - BLE or the pairing file is not available";
+    if (!pairing_store::writable()) // a pairing from its copy alone: it could not be saved
+        return pairing_store::NOT_WRITABLE_LINE;
+    return nullptr;
+}
+
 void startSession(bool older)
 {
     if (phase != Phase::Idle) {
         logger::line("pair: already running");
         return;
     }
-    if (!bluetooth::ready() || !pairing_store::ready()) {
-        logger::line("pair: not possible - BLE or the pairing file is not available");
+    if (const char *why = notPossibleLine()) {
+        logger::line("%s", why);
         sound::playRefuse(sound::Kind::HoldAnswer);
         lastResult = Result::NotPossible;
         return;
     }
-    if (!pairing_store::writable()) { // a pairing from its copy alone: it could not be saved
-        logger::line("%s", pairing_store::NOT_WRITABLE_LINE);
-        sound::playRefuse(sound::Kind::HoldAnswer);
-        lastResult = Result::NotPossible;
-        return;
-    }
-    linkWasOn = link_control::active();
+    // A link the camera refused still watches for the camera's switch-off and on: it stops for the pairing as a
+    // running one does, and starts again after it.
+    linkWasOn = link_control::active() || link_control::state() == link_control::State::Stopped;
     linkKeptOff = false;
     if (linkWasOn)
         link_control::stop(true); // keeps the GPS on
@@ -379,6 +386,10 @@ void prepare()
     }
     if (link_control::active()) {
         logger::line("pair: the link runs the GPS - nothing to prepare");
+        return;
+    }
+    if (const char *why = notPossibleLine()) { // a GPS kept on for it would only use the battery
+        logger::transient("%s", why);
         return;
     }
     holdGps(pairing::GPS_HOLD_MS, "ready for pairing");

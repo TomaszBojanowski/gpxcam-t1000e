@@ -126,22 +126,14 @@ enum class IntroductionWrite : uint8_t { Identifier, AppName, DeviceName, Time, 
 // refusal in the introduction counts.
 bool refusalMeansUnknownCard(IntroductionWrite write, bool timeWritten);
 
-// Without the time written, a camera that does not know the card may also just end the
-// connection: the S5II ends it itself after refusing the time (docs/PROTOCOL.md). So this many
-// connections in a row that ended after they were made but before the camera took a location
-// count as a refusal.
-constexpr uint8_t EARLY_ENDS_FOR_UNKNOWN_CARD = 3;
-
-// Counts such an early end in *earlyEndsInARow (link_control sets it to 0 when the camera takes
-// a location) and says whether the card should stop as after a refusal. With the time written
-// its refusal shows an unknown card, so early ends do not count and the count goes back to 0.
-bool earlyEndMeansUnknownCard(bool timeWritten, uint8_t *earlyEndsInARow);
-
-// The older dialect (link_control): a connection in which the camera did not take the card - it refused a
-// write of the introduction or the time, or sent no 01 in time - counts in *refusalsInARow (link_control
-// sets it to 0 when the camera takes the card), and the EARLY_ENDS_FOR_UNKNOWN_CARD-th in a row stops the
-// card as a refusal does. One alone may be a slow or busy camera.
-bool olderRefusalMeansUnknownCard(uint8_t *refusalsInARow);
+// A connection in which the camera did not take the card counts in *notTakenInARow, and the
+// NOT_TAKEN_FOR_UNKNOWN_CARD-th in a row stops the card as a refusal does; one alone may be a slow, busy or
+// just switched-off camera. Not taken: the camera ended the connection itself (HCI 0x13) before it took the
+// time or, with the clock off, a location - so the S5II ends a card deleted from its list (docs/PROTOCOL.md) -
+// or, in the older dialect, refused a write or sent no 01 in time. A lost link (HCI 0x08) does not count.
+// link_control sets the count to 0 when the camera takes the card.
+constexpr uint8_t NOT_TAKEN_FOR_UNKNOWN_CARD = 3;
+bool notTakenMeansUnknownCard(uint8_t *notTakenInARow);
 
 // Distance in metres between two positions in degrees * 10^7 (equirectangular
 // approximation; good to well under 1 % for the short distances it is used for).

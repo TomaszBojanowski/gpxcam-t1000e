@@ -542,8 +542,8 @@ void poll()
     while (xQueueReceive(paramsQueue, &info, 0) == pdTRUE) {
         formatParams(info.params, text);
         switch (info.type) {
-        case ParamsEvent::Connected:
-            logger::line("camera: connection %s", text);
+        case ParamsEvent::Connected: // every connection's, the same each time: not for the history
+            logger::transient("camera: connection %s", text);
             break;
         case ParamsEvent::CameraRequest:
             logger::line("camera: asks for %s", text);

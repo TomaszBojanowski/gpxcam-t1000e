@@ -62,6 +62,9 @@ void test_session_gives_each_answer_of_the_characteristic_search_its_own_time_li
 void test_session_writes_the_cards_identity_names_and_time()
 {
     const uint8_t key[lumix::KEY_LENGTH] = {0x01, 0x02, 0x03, 0x04};
+    // At a whole second of the fake clock: the session (tens of ms) ends within it, so the time read after it is
+    // the one written, whatever time the earlier tests left on the clock.
+    fake::advance(1000 - fake::now() % 1000);
     TEST_ASSERT_TRUE(startSession(false));
     TEST_ASSERT_EQUAL(Reason::Accepted, run());
     uint8_t id[lumix::DEVICE_ID_LENGTH];
@@ -140,10 +143,13 @@ void test_session_ends_when_the_camera_disconnects_in_any_step()
             fake::camera.disconnectAt = {step.request, step.handle};
             fake::camera.disconnectReason = reason;
             TEST_ASSERT_TRUE(startSession(false));
-            TEST_ASSERT_EQUAL_MESSAGE(Reason::EndedEarly, run(), step.name);
-            char expected[64];
-            snprintf(expected, sizeof(expected), "%s: the camera disconnected (HCI 0x%02x)", step.name, reason);
-            TEST_ASSERT_EQUAL_STRING(expected, camera_connection::failure());
+            // The camera's own close before it took the card is a card it did not take; a lost link is not.
+            const Reason expected = reason == BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION ? Reason::NotTaken
+                                                                                         : Reason::EndedEarly;
+            TEST_ASSERT_EQUAL_MESSAGE(expected, run(), step.name);
+            char failure[64];
+            snprintf(failure, sizeof(failure), "%s: the camera disconnected (HCI 0x%02x)", step.name, reason);
+            TEST_ASSERT_EQUAL_STRING(failure, camera_connection::failure());
             TEST_ASSERT_FALSE(fake::linkUp());
         }
     }
@@ -157,8 +163,9 @@ void test_session_ends_when_a_step_gets_no_answer()
         TEST_ASSERT_TRUE(startSession(false));
         uint32_t took = 0;
         TEST_ASSERT_EQUAL_MESSAGE(Reason::Failed, run(&took), step.name);
-        // The step's limit, then the session waits for the end of the connection it closes.
-        TEST_ASSERT_UINT32_WITHIN_MESSAGE(2 * fake::LOOP_STEP_MS, limitOf(step) + fake::CLOSE_MS, took, step.name);
+        // The connection, the step's limit, then the session waits for the end of the connection it closes.
+        TEST_ASSERT_UINT32_WITHIN_MESSAGE(2 * fake::LOOP_STEP_MS, fake::CONNECT_MS + limitOf(step) + fake::CLOSE_MS, took,
+                                          step.name);
         char expected[64];
         snprintf(expected, sizeof(expected), "%s: no answer in %lu s", step.name, (unsigned long)(limitOf(step) / 1000));
         TEST_ASSERT_EQUAL_STRING(expected, camera_connection::failure());

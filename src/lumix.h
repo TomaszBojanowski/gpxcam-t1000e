@@ -112,8 +112,8 @@ constexpr uint8_t TIME_UUID[UUID_LENGTH] = {0x39, 0xa0, 0x2c, 0x41, 0xc6, 0xe3, 
 // C289B6A4-B9EE-49AB-AB06-7099BB5EDAA8: GPS mode of the camera, write 01 on / 02 off
 constexpr uint8_t GPS_MODE_UUID[UUID_LENGTH] = {0xc2, 0x89, 0xb6, 0xa4, 0xb9, 0xee, 0x49, 0xab,
                                                 0xab, 0x06, 0x70, 0x99, 0xbb, 0x5e, 0xda, 0xa8};
-// 437E6512-321A-4A94-9281-FAB1BFF49A91: notifications: 01 the camera asks for a location (the S5II sends it
-// once, right after connecting), SWITCHING_OFF before power-off
+// 437E6512-321A-4A94-9281-FAB1BFF49A91: notifications: SWITCHING_OFF before power-off (the S5II, which sends
+// nothing else on it, docs/PROTOCOL.md); another value counts as the camera asking for a location
 constexpr uint8_t GPS_NOTIFY_UUID[UUID_LENGTH] = {0x43, 0x7e, 0x65, 0x12, 0x32, 0x1a, 0x4a, 0x94,
                                                   0x92, 0x81, 0xfa, 0xb1, 0xbf, 0xf4, 0x9a, 0x91};
 // On this notify and on the older dialect's location notify, about 2 s before the camera powers off.

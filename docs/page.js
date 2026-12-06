@@ -132,8 +132,9 @@ function canPairOlder(version) {
 const WIFI_WAIT_TEXT = "Waiting for this computer to join\u2026 the app continues by itself (up to 5 minutes).";
 
 // The screens of the camera section: prepare (1), camera (2: start pairing on the camera now), connect (3),
-// wifi (4: the older cameras' Wi-Fi step), done (5), failed (6). state: the card's last 'status'. ended: how
-// the last pairing the page followed ended (the card's pair_result, or "wifi-given-up"), null for none.
+// wifi (4: the older cameras' Wi-Fi step), done (5) or refused (5: the camera refused the card, link=stopped),
+// failed (6). state: the card's last 'status'. ended: how the last pairing the page followed ended (the card's
+// pair_result, or "wifi-given-up"), null for none.
 // pairAgain: Pair again was chosen on a paired card. introducing: an older camera's introduction the page
 // saw start has not reached the Wi-Fi step yet (the card is in waiting_wifi for all of it).
 // { screen, variant }: camera "gps", "search" or "pause". A cancelled pairing shows as failed when the card keeps
@@ -168,20 +169,21 @@ function pairingScreen(state, { ended = null, pairAgain = false, introducing = f
     case "waiting_wifi": return { screen: introducing ? "connect" : "wifi", variant: null };
     default: return { screen: "connect", variant: null }; // connecting, or a phase of a newer gpxcam
   }
-  if (ended === "paired") return { screen: "done", variant: null };
+  const paired = { screen: state.link === "stopped" ? "refused" : "done", variant: null };
+  if (ended === "paired") return paired;
   if (ended !== null && ended !== "none" && (ended !== "cancelled" || state.paired)) {
     return { screen: "failed", variant: null };
   }
-  return { screen: state.paired && !pairAgain ? "done" : "prepare", variant: null };
+  return state.paired && !pairAgain ? paired : { screen: "prepare", variant: null };
 }
 
 const PAIRING_STEPS = [["prepare", "Prepare"], ["camera", "Pair on camera"], ["connect", "Connect"],
   ["wifi", "Camera Wi-Fi"], ["done", "Done"]];
 
 // The row of steps while a pairing is prepared or under way, with the Wi-Fi step only for an older camera;
-// null on done and failed. Each step: { name, label, state: "done" | "current" | "later" }.
+// null on done, refused and failed. Each step: { name, label, state: "done" | "current" | "later" }.
 function pairingSteps(screen, older) {
-  if (screen === "done" || screen === "failed") return null;
+  if (screen === "done" || screen === "refused" || screen === "failed") return null;
   const steps = PAIRING_STEPS.filter(([name]) => name !== "wifi" || older || screen === "wifi");
   const at = steps.findIndex(([name]) => name === screen);
   return steps.map(([name, label], index) => ({ name, label, state: stepState(index, at) }));
@@ -190,7 +192,8 @@ function pairingSteps(screen, older) {
 // The short state beside the section's title: { text, kind }, kind the badge's class.
 function pairingBadge(state) {
   if (state.pair !== "idle") return { text: "Pairing\u2026", kind: "pairing" };
-  return state.paired ? { text: "Paired", kind: "paired" } : { text: "Not paired yet", kind: "" };
+  if (!state.paired) return { text: "Not paired yet", kind: "" };
+  return state.link === "stopped" ? { text: "Refused", kind: "refused" } : { text: "Paired", kind: "paired" };
 }
 
 // The state of the step at index in a row whose current step is at `at`.
@@ -425,6 +428,7 @@ function startPage() {
     wifiRetry: element("wifi-retry"),
     pairAgain: element("pair-again"),
     failedAgain: element("failed-again"),
+    refusedAgain: element("refused-again"),
     failedKeep: element("failed-keep"),
     forget: element("forget"),
     forgetConfirm: element("forget-confirm"),
@@ -534,7 +538,7 @@ function startPage() {
     const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged();
     for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
     const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged();
-    for (const button of [ui.pairAgain, ui.failedAgain]) button.disabled = !canPairAgain;
+    for (const button of [ui.pairAgain, ui.failedAgain, ui.refusedAgain]) button.disabled = !canPairAgain;
     for (const button of [ui.pairKeep, ui.failedKeep]) button.disabled = locked;
     ui.wifiRetry.disabled = locked;
     ui.pairStop.disabled = card === null || (busy && !pairing.running); // it also stops a Wi-Fi step
@@ -637,7 +641,7 @@ function startPage() {
     ui.olderBrowser.classList.toggle("hidden", inApp);
   };
 
-  const PAIRING_SCREENS = ["prepare", "camera", "connect", "wifi", "done", "failed"];
+  const PAIRING_SCREENS = ["prepare", "camera", "connect", "wifi", "done", "refused", "failed"];
 
   // The camera section from the card's last state and what the page saw of the pairing: one screen.
   const showPairing = () => {
@@ -1370,7 +1374,7 @@ function startPage() {
     pairing = newPairing();
     showPairing();
   };
-  for (const button of [ui.pairAgain, ui.failedAgain]) button.addEventListener("click", prepareAgain);
+  for (const button of [ui.pairAgain, ui.failedAgain, ui.refusedAgain]) button.addEventListener("click", prepareAgain);
   for (const button of [ui.pairKeep, ui.failedKeep]) button.addEventListener("click", keepCamera);
   ui.pairStop.addEventListener("click", () => (pairing.running ? cancelOlder() : cancelPairing()));
   ui.wifiRetry.addEventListener("click", resumeOlder);
