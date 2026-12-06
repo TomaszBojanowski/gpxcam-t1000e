@@ -34,8 +34,8 @@ constexpr uint32_t QUICK_RETRY_MS = 1000;
 // (Normal: bluetooth.cpp's own).
 constexpr uint16_t SLOW_SCAN_WINDOW_MS = 100;
 constexpr uint16_t RARE_SCAN_INTERVAL_MS = 2000;
-// Standby: every 1 s, so the camera is found soon after a break between
-// photos; the GPS is on in this mode anyway, the scan adds little to the current.
+// Standby: every 1 s, so the camera is found soon after a break between photos; the scan adds little to
+// the current, less than the GPS that a standby keeps on from the normal mode (applyMode()).
 constexpr uint16_t STANDBY_SCAN_INTERVAL_MS = 1000;
 constexpr uint16_t LONG_STANDBY_SCAN_INTERVAL_MS = 10000;
 

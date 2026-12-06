@@ -43,7 +43,7 @@ Event poll()
     if (rawPressed != stablePressed && now - rawChangedAt >= DEBOUNCE_MS) {
         stablePressed = rawPressed;
         if (stablePressed) {
-            pressedAt = rawChangedAt; // the press began at the first raw change
+            pressedAt = rawChangedAt; // the press began at its last raw change, after the bounces
             longReported = false;
             afterClick = clickSeen && pressedAt - clickReleasedAt <= CLICK_HOLD_GAP_MS;
         } else if (!longReported) {

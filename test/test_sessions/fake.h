@@ -163,7 +163,7 @@ struct Camera {
     uint16_t knownOn = 0x0052;     // OLDER_LOCATION_NOTIFY
     bool plainIdentifier = true;       // OlderPlain: has the identifier in the clear (false: neither identifier)
     bool plainWithoutResponse = false; // OlderPlain: its identifier and name can also be written without response
-    bool largeGatt = false; // older: as many services and characteristics as the S5II (11 and 97), for its GATT list
+    bool largeGatt = false; // older: about as many as the S5II has (11 services, 97 characteristics; here 11 and 99)
     // Each attribute search answer comes this late with one attribute (0: at once, up to 12): a camera whose 16- and
     // 128-bit types alternate answers one at a time (a tester's S5: 18 s for its search).
     uint32_t attributeAnswerMs = 0;
