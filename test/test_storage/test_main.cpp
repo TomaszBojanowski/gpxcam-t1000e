@@ -6,16 +6,19 @@
 #include "fake_fs.h"
 #include "fake_gps.h"
 #include "fake_log.h"
+#include "fake_soc.h"
 
 void runRecordFileTests();
 void runSettingsStoreTests();
 void runTzStoreTests();
 void runStorageTests();
+void runPairingStoreTests();
 
 void setUp()
 {
     fake_fs::reset();
     fake_flash::reset();
+    fake_soc::reset();
     fake_log::clear();
     fake_gps::hasTime = false;
 }
@@ -33,5 +36,6 @@ int main(int, char **)
     runSettingsStoreTests();
     runTzStoreTests();
     runStorageTests();
+    runPairingStoreTests();
     return UNITY_END();
 }

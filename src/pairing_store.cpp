@@ -86,6 +86,7 @@ namespace pairing_store {
 
 bool begin()
 {
+    loaded = false;
     pairing_copy::begin();
     pairing_record::Record copy;
     const bool haveCopy = pairing_copy::read(&copy);
