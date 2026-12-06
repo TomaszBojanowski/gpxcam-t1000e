@@ -81,14 +81,15 @@ function installCard(simulatedApp, state) {
 function serve() {
   const html = readFileSync(PAGE);
   const server = createServer((request, response) => {
-    const file = /^\/[a-z_]+\.(js|css)$/.exec(request.url);
-    if (request.url === "/") {
+    const path = new URL(request.url, "http://127.0.0.1").pathname; // without the page's "?v=", as Pages does
+    const file = /^\/[a-z_]+\.(js|css)$/.exec(path);
+    if (path === "/") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
-    } else if (file && existsSync(new URL(`.${request.url}`, PAGE))) {
+    } else if (file && existsSync(new URL(`.${path}`, PAGE))) {
       // the scripts and the style the page loads next to it
       const type = file[1] === "css" ? "text/css" : "text/javascript";
       response.writeHead(200, { "Content-Type": `${type}; charset=utf-8` })
-        .end(readFileSync(new URL(`.${request.url}`, PAGE)));
+        .end(readFileSync(new URL(`.${path}`, PAGE)));
     } else {
       response.writeHead(404).end();
     }
