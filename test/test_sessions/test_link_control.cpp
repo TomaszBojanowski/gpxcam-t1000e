@@ -16,6 +16,10 @@ bool linkConnected()
     return link_control::state() == State::Connected;
 }
 
+// GUIDE.md, "Normal use": after a long standby or the rare search the camera gets a position about 25-35 s after it
+// is switched on (the slow scan hears it, the GPS wakes from Backup).
+constexpr uint32_t AFTER_A_LONG_BREAK_MS = 35000;
+
 bool linkPausing()
 {
     return link_control::state() == State::Pausing;
@@ -546,7 +550,7 @@ void test_link_waits_in_standby_and_connects_when_the_camera_is_on_again()
     TEST_ASSERT_FALSE(fake::gpsOn);
     TEST_ASSERT_EQUAL(0, fake::askedCount("connect")); // connecting would wake the camera
     fake::advertise(lumix::STATE_ON);
-    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, AFTER_A_LONG_BREAK_MS));
     TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
     TEST_ASSERT_TRUE(fake::gpsOn);
 }
@@ -559,7 +563,7 @@ void test_link_comes_back_from_the_rare_search()
     fake::loop(link_policy::RARE_AFTER_MS + 1000);
     TEST_ASSERT_FALSE(fake::gpsOn);
     fake::advertise(lumix::STATE_ON);
-    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, AFTER_A_LONG_BREAK_MS));
     TEST_ASSERT_EQUAL(100, fake::scanIntervalMs);
     TEST_ASSERT_TRUE(fake::gpsOn);
 }
@@ -588,7 +592,7 @@ void test_link_leaves_other_cameras_alone()
     TEST_ASSERT_EQUAL(0, fake::askedCount("connect"));
     TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Rare); // not taken for the paired one
     fake::advertise(lumix::STATE_ON);
-    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 10000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, AFTER_A_LONG_BREAK_MS));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(fake::SERIAL, fake::connectedTo.camera.serial, lumix::SERIAL_LENGTH);
     TEST_ASSERT_FALSE(fake::scanning); // the radio is the connection's
 }
@@ -709,6 +713,7 @@ void test_link_only_watches_after_a_refusal_until_link_on()
     fake::loop(120000);
     TEST_ASSERT_TRUE(fake::scanning);
     TEST_ASSERT_EQUAL(1000, fake::scanIntervalMs);
+    TEST_ASSERT_EQUAL(100, fake::scanWindowMs);
     fake::loop(link_policy::LONG_STANDBY_AFTER_MS);
     TEST_ASSERT_EQUAL(10000, fake::scanIntervalMs);
     fake::loop(10 * 60000);
@@ -734,11 +739,11 @@ void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_swi
     TEST_ASSERT_FALSE(fake::gpsOn);
     fake::loop(600000);
     TEST_ASSERT_EQUAL(3, fake::askedCount("connect"));
-    fake::advertise(lumix::STATE_STANDBY);
-    fake::loop(30000);
+    fake::advertise(lumix::STATE_STANDBY); // switched off for 20 s
+    fake::loop(20000);
     TEST_ASSERT_TRUE(linkStopped());
     fake::advertise(lumix::STATE_ON);
-    TEST_ASSERT_TRUE(fake::loopUntil(linkSearching, 60000));
+    TEST_ASSERT_TRUE(fake::loopUntil(linkSearching, 30000));
     TEST_ASSERT_TRUE(fake::logged("link: camera 123456789a was switched off and on - looking for it again"));
     // Stopped again: the switch-off seen before does not count, the camera has to be switched off and on again.
     TEST_ASSERT_TRUE(fake::loopUntil(linkStopped, 120000));
@@ -746,7 +751,7 @@ void test_link_stops_after_three_closes_at_the_time_and_starts_again_after_a_swi
     TEST_ASSERT_TRUE(linkStopped());
     fake::camera.disconnectAt = {}; // paired again meanwhile, say
     fake::advertise(lumix::STATE_STANDBY);
-    fake::loop(30000);
+    fake::loop(20000);
     fake::advertise(lumix::STATE_ON);
     TEST_ASSERT_TRUE(fake::loopUntil(linkConnected, 60000));
 }
@@ -988,7 +993,7 @@ void test_link_counts_each_standby_from_its_start()
     link_control::start();
     fake::loop(link_policy::LONG_STANDBY_AFTER_MS - 60000);
     fake::advertise(lumix::STATE_ON, link_policy::MIN_RSSI_DBM - 1); // on, too far away to connect
-    fake::loop(5000);
+    fake::loop(20000); // long enough for the scan of 100 ms every 1 s to hear it
     fake::advertise(lumix::STATE_STANDBY);
     fake::loop(120000);
     TEST_ASSERT_TRUE(link_control::activity() == link_control::Activity::Standby);

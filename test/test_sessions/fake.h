@@ -106,9 +106,11 @@ extern bool scanning;
 extern bool scanForDump; // the scan is on only for a 'diag scan' run
 extern int keptScanLines; // scan on/off lines that go into the history
 extern uint16_t scanIntervalMs;
+extern uint16_t scanWindowMs;
 extern bool scanStartFails; // scanOn() starts nothing, as when the SoftDevice refuses the start
 extern int scanStarts;      // scanOn() calls
-// The test camera advertises in this state: the scan sees it at every loop step while it is on.
+// The test camera advertises in this state, as often as the S5II does in it; the scan hears an advertisement only
+// within its window.
 void advertise(uint8_t state, int8_t rssi = -50);
 void stopAdvertising();
 // Another LUMIX camera (its serial number ends in 9b) advertises too, until reset().

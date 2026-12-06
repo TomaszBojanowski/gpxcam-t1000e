@@ -42,6 +42,10 @@ bool advertising = false;
 bool otherAdvertising = false;
 uint8_t advertState = 0;
 uint8_t otherState = 0;
+uint32_t nextAdvertMs = 0;      // the test camera's next advertisement
+uint32_t otherNextAdvertMs = 0; // the other camera's
+uint32_t advDelaySeed = 1;
+uint32_t scanStartedMs = 0;     // the scan's windows open from here (scanOn(), setScanTiming())
 int8_t advertRssi = 0;
 
 // The card UUID of test/device_identity_vectors.txt (made up).
@@ -65,18 +69,37 @@ void logCamera(const char *what)
         logger::transient("%s", text);
 }
 
-void refreshScan()
+// The S5II's advertising interval in each state, from 'diag scan' on the card (30 s with a 50 ms window every
+// 100 ms): on (00) about 160 ms, switched off (06) about 1.3 s, in pairing mode (03) about 35 ms.
+uint32_t advertIntervalMs(uint8_t state)
 {
-    if (scanning && otherAdvertising) {
-        other.used = true;
-        other.last = cameraIn(otherState);
-        other.last.camera.serial[lumix::SERIAL_LENGTH - 1]++;
-        other.lastSeenMs = nowMs;
+    switch (state) {
+    case lumix::STATE_STANDBY:
+        return 1300;
+    case lumix::STATE_PAIRING:
+        return 35;
+    default:
+        return 160;
     }
-    if (seen.used && nowMs - seen.lastSeenMs >= camera_list::LOST_AFTER_MS)
-        seen.used = false; // as camera_list: not seen for 30 s
-    if (!scanning || !advertising)
-        return;
+}
+
+// advDelay: 0-10 ms added to each advertising interval (Core Vol 6, Part B, 4.4.2.2.1), made up the same way in every
+// test run.
+uint32_t advDelay()
+{
+    advDelaySeed = advDelaySeed * 1103515245u + 12345u;
+    return (advDelaySeed >> 16) % 11;
+}
+
+// The scan hears an advertisement sent at this time: on, and within the window that opens at the start of each
+// interval since the scan started (setScanTiming()).
+bool heard(uint32_t atMs)
+{
+    return scanning && (atMs - scanStartedMs) % scanIntervalMs < scanWindowMs;
+}
+
+void sightCamera()
+{
     if (!seen.used || seen.last.camera.state != advertState)
         logCamera(seen.used ? "changed" : "seen");
     seen.used = true;
@@ -85,6 +108,23 @@ void refreshScan()
     seen.last.rssi = advertRssi;
     seen.last.kind = advert_kind::Kind::Connectable;
     seen.lastSeenMs = nowMs;
+}
+
+void refreshScan()
+{
+    for (; (int32_t)(nowMs - otherNextAdvertMs) >= 0; otherNextAdvertMs += advertIntervalMs(otherState) + advDelay()) {
+        if (otherAdvertising && heard(otherNextAdvertMs)) {
+            other.used = true;
+            other.last = cameraIn(otherState);
+            other.last.camera.serial[lumix::SERIAL_LENGTH - 1]++;
+            other.lastSeenMs = nowMs;
+        }
+    }
+    if (seen.used && nowMs - seen.lastSeenMs >= camera_list::LOST_AFTER_MS)
+        seen.used = false; // as camera_list: not seen for 30 s
+    for (; (int32_t)(nowMs - nextAdvertMs) >= 0; nextAdvertMs += advertIntervalMs(advertState) + advDelay())
+        if (advertising && heard(nextAdvertMs))
+            sightCamera();
 }
 
 void addLine(const char *format, va_list args, bool kept)
@@ -113,6 +153,7 @@ bool scanning = false;
 bool scanForDump = false;
 int keptScanLines = 0;
 uint16_t scanIntervalMs = 100;
+uint16_t scanWindowMs = 50;
 bool scanStartFails = false;
 int scanStarts = 0;
 bool startFailureLogged = false;
@@ -188,6 +229,10 @@ void reset()
     other = {};
     advertising = false;
     otherAdvertising = false;
+    nextAdvertMs = nowMs;
+    otherNextAdvertMs = nowMs;
+    advDelaySeed = 1;
+    scanStartedMs = nowMs;
     gpsOn = false;
     gpsFix = false;
     fixSeen = false;
@@ -204,6 +249,7 @@ void reset()
     scanForDump = false;
     keptScanLines = 0;
     scanIntervalMs = 100;
+    scanWindowMs = 50;
     scanStartFails = false;
     scanStarts = 0;
     startFailureLogged = false;
@@ -444,6 +490,7 @@ void scanOn(LogTo logTo)
         fake::keptScanLines++;
     fake::camerasLogTo = logTo;
     fake::scanning = true;
+    fake::scanStartedMs = fake::now();
     fake::scanForDump = false;
     fake::seen.used = false; // as bluetooth::scanOn(): the camera list starts empty
     fake::other.used = false;
@@ -466,15 +513,18 @@ bool scanForDumpOnly()
     return fake::scanning && fake::scanForDump;
 }
 
-bool setScanTiming(uint16_t intervalMs, uint16_t)
+// As bluetooth.cpp: the scan restarts with its new timing.
+bool setScanTiming(uint16_t intervalMs, uint16_t windowMs)
 {
     fake::scanIntervalMs = intervalMs;
+    fake::scanWindowMs = windowMs;
+    fake::scanStartedMs = fake::now();
     return true;
 }
 
 void setNormalScanTiming()
 {
-    fake::scanIntervalMs = 100;
+    setScanTiming(100, 50); // bluetooth.cpp: SCAN_INTERVAL_MS, SCAN_WINDOW_MS
 }
 
 const camera_list::Entry *camera(size_t i)
