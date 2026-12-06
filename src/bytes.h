@@ -1,4 +1,5 @@
-// Little-endian 32-bit values in the records of the file system (tz_record, settings_record).
+// Bytes as the card writes them: little-endian 32-bit values (its records, the LUMIX location packet) and hex
+// digits.
 #pragma once
 
 #include <stdint.h>
@@ -15,5 +16,7 @@ inline uint32_t getU32(const uint8_t *in)
 {
     return (uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24;
 }
+
+constexpr char HEX_LOWER[] = "0123456789abcdef";
 
 } // namespace bytes

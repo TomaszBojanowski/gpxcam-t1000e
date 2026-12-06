@@ -2,6 +2,9 @@
 
 #include <string.h>
 
+#include "bytes.h"
+#include "crc32.h"
+
 namespace pairing_copy_record {
 
 namespace {
@@ -32,17 +35,6 @@ bool meshtasticRing(const uint8_t *page, size_t size)
     return false;
 }
 
-void putU32(uint8_t *out, uint32_t value)
-{
-    for (int i = 0; i < 4; i++)
-        out[i] = (uint8_t)(value >> (8 * i));
-}
-
-uint32_t getU32(const uint8_t *in)
-{
-    return (uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24;
-}
-
 bool allErased(const uint8_t *data, size_t size)
 {
     for (size_t i = 0; i < size; i++) {
@@ -59,9 +51,9 @@ void encode(const pairing_record::Record &record, uint32_t sequence, uint8_t out
     memcpy(out, MAGIC, sizeof(MAGIC));
     out[VERSION_AT] = VERSION;
     memset(&out[RESERVED_AT], 0, RESERVED_SIZE);
-    putU32(&out[SEQUENCE_AT], sequence);
+    bytes::putU32(&out[SEQUENCE_AT], sequence);
     pairing_record::encode(record, &out[RECORD_AT]);
-    putU32(&out[CRC_AT], pairing_record::crc32(out, CRC_AT));
+    bytes::putU32(&out[CRC_AT], crc::crc32(out, CRC_AT));
 }
 
 Page classify(const uint8_t *page, size_t size)
@@ -80,14 +72,14 @@ Page classify(const uint8_t *page, size_t size)
         return result;
     }
     result.kind = Kind::Broken;
-    if (page[VERSION_AT] != VERSION || getU32(&page[CRC_AT]) != pairing_record::crc32(page, CRC_AT) ||
+    if (page[VERSION_AT] != VERSION || bytes::getU32(&page[CRC_AT]) != crc::crc32(page, CRC_AT) ||
         !allErased(&page[SIZE], size - SIZE))
         return result;
     pairing_record::Record record;
     if (pairing_record::decode(&page[RECORD_AT], pairing_record::SIZE, &record) != pairing_record::Status::Ok)
         return result;
     result.kind = Kind::Copy;
-    result.sequence = getU32(&page[SEQUENCE_AT]);
+    result.sequence = bytes::getU32(&page[SEQUENCE_AT]);
     result.record = record;
     return result;
 }

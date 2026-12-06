@@ -47,8 +47,6 @@ bool isOlderDialect(const Record &record);
 
 const char *statusText(Status status);
 
-uint32_t crc32(const uint8_t *data, size_t length);
-
 // Turns 16 random bytes into a version 4 (random) UUID by setting its version and variant
 // bits (RFC 9562, 5.4).
 void makeRandomUuid(uint8_t uuid[lumix::UUID_LENGTH]);
