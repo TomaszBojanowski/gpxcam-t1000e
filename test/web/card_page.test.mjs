@@ -749,7 +749,8 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   // The camera away a while: the GPS sleeps, the card only looks for the camera (the GPS tile says "Off")
   assert.deepEqual(tile(page.cameraTile, { link: "searching", gpsOn: false, gpsFix: false }),
     ["idle", "Looking for it", "Camera off or out of range"]);
-  assert.deepEqual(tile(page.cameraTile, { link: "stopped" }), ["bad", "Refused the card", "Pair them again"]);
+  // what to do is the camera section's: switching the camera off and on, or pairing again
+  assert.deepEqual(tile(page.cameraTile, { link: "stopped" }), ["bad", "Refused the card", "See The camera below"]);
   assert.deepEqual(tile(page.cameraTile, { link: "off", pair: "searching" }),
     ["warn", "Pairing", "See the camera section below"]);
   assert.deepEqual(tile(page.gpsTile), ["good", "Fix", "11 satellites"]);
