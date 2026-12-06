@@ -48,4 +48,12 @@ void releasePin(uint32_t pin);
 // Logs the result of sleepRadio() (the other peripherals stay as init() set them).
 void logPowerState();
 
+// Whether the SoftDevice is enabled: then POWER and CLOCK are written through its calls (S140 SoftDevice
+// Specification, "Peripheral runtime protection"). Valid at any time and in an interrupt, as TinyUSB's
+// is_sd_enabled() (dcd_nrf5x.c) and the core's flash_nrf5x.c use it.
+bool softDeviceEnabled();
+
+// Whether the high-frequency crystal runs, read through the SoftDevice while it is enabled (TinyUSB's hfclk_running()).
+bool crystalRunning();
+
 } // namespace board

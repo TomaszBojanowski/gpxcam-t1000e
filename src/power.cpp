@@ -1,7 +1,6 @@
 #include "power.h"
 
 #include <Arduino.h>
-#include <nrf_sdm.h>
 #include <nrf_soc.h>
 
 #include "battery.h"
@@ -56,11 +55,6 @@ bool countdown = false;
 uint32_t countdownStart = 0;
 uint32_t nextCountdownLog = 0;
 
-bool buttonPressed()
-{
-    return digitalRead(BUTTON_PIN) == HIGH; // active high, see docs/HARDWARE.md
-}
-
 // True when the button has been released continuously for DEBOUNCE_MS within timeoutMs.
 // Keeps a playing sound going while waiting.
 bool waitForRelease(uint32_t timeoutMs)
@@ -69,7 +63,7 @@ bool waitForRelease(uint32_t timeoutMs)
     bool released = false;
     uint32_t releasedAt = 0;
     while (millis() - start < timeoutMs) {
-        if (buttonPressed()) {
+        if (button::pressed()) {
             released = false;
         } else if (!released) {
             released = true;
@@ -123,18 +117,11 @@ bool armWakeUp()
     return true;
 }
 
-bool softDeviceEnabled()
-{
-    uint8_t enabled = 0;
-    sd_softdevice_is_enabled(&enabled); // also valid while it is disabled (as in the core's flash_nrf5x.c)
-    return enabled != 0;
-}
-
 // Tells the bootloader to skip its DFU checks on the next start and enters System OFF.
 // Returns only in emulated System OFF (PS 5.3.3.1).
 void powerDown()
 {
-    if (softDeviceEnabled()) {
+    if (board::softDeviceEnabled()) {
         sd_power_gpregret_clr(SD_GPREGRET_ID, GPREGRET_ALL_BITS);
         sd_power_gpregret_set(SD_GPREGRET_ID, DFU_MAGIC_SKIP);
         sd_power_system_off();
@@ -284,7 +271,7 @@ void poll()
     const uint32_t elapsed = millis() - countdownStart;
     if (elapsed >= OFF_COUNTDOWN_MS) {
         countdown = false;
-        if (buttonPressed()) // a press meant to cancel, still held
+        if (button::pressed()) // a press meant to cancel, still held
             logger::line("power: off cancelled: button pressed");
         else
             powerOff();

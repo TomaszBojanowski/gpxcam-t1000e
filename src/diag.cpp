@@ -6,12 +6,10 @@
 #include <flash/flash_nrf5x.h>
 #include <string.h>
 #endif
-#include <nrf_clock.h>
-#include <nrf_sdm.h>
-#include <nrf_soc.h>
 #include <stdio.h>
 
 #include "battery.h"
+#include "board.h"
 #include "log.h"
 #include "sound.h"
 #ifdef GPXCAM_TEST_COMMANDS
@@ -72,24 +70,11 @@ bool clockCheckPending = false;
 uint32_t clockCheckStartMs = 0;
 uint32_t clockCheckDelayMs = 0;
 
-// As TinyUSB's hfclk_running() (dcd_nrf5x.c): through the SoftDevice while it runs.
-bool crystalRunning()
-{
-    uint8_t enabled = 0;
-    (void)sd_softdevice_is_enabled(&enabled);
-    if (enabled) {
-        uint32_t running = 0;
-        (void)sd_clock_hfclk_is_running(&running);
-        return running != 0;
-    }
-    return nrf_clock_hf_is_running(NRF_CLOCK, NRF_CLOCK_HFCLK_HIGH_ACCURACY);
-}
-
 void measureClock()
 {
     uint32_t running = 0;
     for (uint32_t i = 0; i < CLOCK_SAMPLES; i++) {
-        if (crystalRunning())
+        if (board::crystalRunning())
             running++;
         delay(CLOCK_SAMPLE_MS);
     }

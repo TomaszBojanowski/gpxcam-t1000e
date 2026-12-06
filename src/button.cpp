@@ -14,19 +14,19 @@ bool clickSeen = false;       // a short press has happened since start
 bool lastWasDouble = false;   // it was the second one of a double click: the next press is not
 uint32_t clickReleasedAt = 0;
 
-bool readPressed()
-{
-    return digitalRead(BUTTON_PIN) == HIGH; // active high
-}
-
 } // namespace
 
 namespace button {
 
+bool pressed()
+{
+    return digitalRead(BUTTON_PIN) == HIGH; // active high
+}
+
 void begin()
 {
     pinMode(BUTTON_PIN, INPUT_PULLDOWN);
-    rawPressed = stablePressed = readPressed();
+    rawPressed = stablePressed = pressed();
     rawChangedAt = pressedAt = millis();
     longReported = stablePressed; // a hold that began before start is not a long press
 }
@@ -34,7 +34,7 @@ void begin()
 Event poll()
 {
     const uint32_t now = millis();
-    const bool raw = readPressed();
+    const bool raw = pressed();
     if (raw != rawPressed) {
         rawPressed = raw;
         rawChangedAt = now;

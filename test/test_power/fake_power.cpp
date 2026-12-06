@@ -6,7 +6,6 @@
 #include <stdio.h>
 
 #include <Arduino.h>
-#include <nrf_sdm.h>
 #include <nrf_soc.h>
 
 #include "battery.h"
@@ -195,12 +194,6 @@ void pinMode(int pin, int mode)
         fakeP0.LATCH.value |= 1u << BUTTON_PIN;
 }
 
-uint32_t sd_softdevice_is_enabled(uint8_t *p_softdevice_enabled)
-{
-    *p_softdevice_enabled = softDevice ? 1 : 0;
-    return 0;
-}
-
 uint32_t sd_power_gpregret_clr(uint32_t, uint32_t mask)
 {
     gpregret &= ~mask;
@@ -262,6 +255,11 @@ void scanOff(LogTo)
 } // namespace bluetooth
 
 namespace board {
+bool softDeviceEnabled()
+{
+    return fake_power::softDevice;
+}
+
 bool sleepRadio()
 {
     return fake_power::radioSleeps;

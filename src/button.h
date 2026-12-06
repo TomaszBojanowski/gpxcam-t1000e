@@ -30,6 +30,9 @@ constexpr uint32_t DOUBLE_CLICK_MAX_MS = 1000;
 // pull-down is used (as Meshtastic's INPUT_PULLDOWN_SENSE). See docs/HARDWARE.md.
 void begin();
 
+// The pin now, without debouncing.
+bool pressed();
+
 // Call from loop(). Returns at most one event per call: ShortPress on release
 // before LONG_PRESS_MS, or DoubleClick instead when the press began within CLICK_HOLD_GAP_MS
 // after a short press (not the second one of a double click) and lasted at most DOUBLE_CLICK_MAX_MS;
