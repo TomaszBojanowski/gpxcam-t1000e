@@ -542,20 +542,17 @@ void nextNotifyCharacteristic()
 void onDescriptors(const camera_link::Event &event)
 {
     const camera_link::OlderCharacteristic which = NOTIFY_CHARACTERISTICS[notifyIndex];
-    const uint16_t last = event.descriptors.lastHandle;
+    const uint16_t next = camera_link::nextDescriptorsFrom(event, LAST_HANDLE);
     if (event.descriptors.cccdHandle != 0) {
-        const bool indicate = (properties[which] & camera_link::PROPERTY_NOTIFY) == 0;
-        memcpy(txData, indicate ? camera_link::CCCD_INDICATIONS : camera_link::CCCD_NOTIFICATIONS,
-               sizeof(camera_link::CCCD_NOTIFICATIONS));
-        if (!camera_link::write(event.descriptors.cccdHandle, txData, sizeof(camera_link::CCCD_NOTIFICATIONS)))
+        memcpy(txData, camera_link::cccdValue(properties[which]), camera_link::CCCD_LENGTH);
+        if (!camera_link::write(event.descriptors.cccdHandle, txData, camera_link::CCCD_LENGTH))
             fail("%s CCCD: write refused by the SoftDevice", CHARACTERISTIC_NAMES[which]);
         else
             enter(Step::Notifications, camera_link::REQUEST_TIMEOUT_MS);
         return;
     }
-    if (event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic && last != 0 &&
-        last < LAST_HANDLE) {
-        findCccd(last + 1);
+    if (next != 0) {
+        findCccd(next);
         return;
     }
     logStep("older: no CCCD on the %s", CHARACTERISTIC_NAMES[which]);

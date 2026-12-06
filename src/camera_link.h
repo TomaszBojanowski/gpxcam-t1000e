@@ -113,6 +113,14 @@ constexpr uint8_t PROPERTY_WRITE_NO_RESPONSE = 0x10;
 // The values of a Client Characteristic Configuration descriptor (Bluetooth Core Vol 3, Part G, 3.3.3.3).
 constexpr uint8_t CCCD_NOTIFICATIONS[] = {0x01, 0x00};
 constexpr uint8_t CCCD_INDICATIONS[] = {0x02, 0x00};
+constexpr uint16_t CCCD_LENGTH = sizeof(CCCD_NOTIFICATIONS);
+
+// The CCCD value for a characteristic with these properties: notifications when it offers them, otherwise
+// indications.
+inline const uint8_t *cccdValue(uint8_t properties)
+{
+    return (properties & PROPERTY_NOTIFY) != 0 ? CCCD_NOTIFICATIONS : CCCD_INDICATIONS;
+}
 
 struct Event {
     EventType type;
@@ -156,6 +164,15 @@ inline uint16_t nextCharacteristicsFrom(const Event &event, uint16_t end)
 {
     const uint16_t last = event.characteristics.lastHandle;
     return event.status == BLE_GATT_STATUS_SUCCESS && last != 0 && last < end ? last + 1 : 0;
+}
+
+// Where a search for a characteristic's CCCD up to `end` goes on after an answer without one: from the handle after
+// its last one; 0 when it has ended (an error, the next characteristic, or the end reached).
+inline uint16_t nextDescriptorsFrom(const Event &event, uint16_t end)
+{
+    const uint16_t last = event.descriptors.lastHandle;
+    const bool more = event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic;
+    return more && last != 0 && last < end ? last + 1 : 0;
 }
 
 // Registers the service and characteristic UUIDs of both dialects with the SoftDevice. Call once

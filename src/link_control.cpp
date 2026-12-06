@@ -379,10 +379,9 @@ bool writeTo(uint16_t handle, const uint8_t *data, uint16_t length)
     return camera_link::write(handle, txData, length);
 }
 
-void enableNotifications(uint16_t cccdHandle, bool indicate)
+void enableNotifications(uint16_t cccdHandle, uint8_t properties)
 {
-    const uint8_t *value = indicate ? camera_link::CCCD_INDICATIONS : camera_link::CCCD_NOTIFICATIONS;
-    if (writeTo(cccdHandle, value, sizeof(camera_link::CCCD_NOTIFICATIONS)))
+    if (writeTo(cccdHandle, camera_link::cccdValue(properties), camera_link::CCCD_LENGTH))
         enter(Phase::EnablingNotifications);
     else
         connectionFailed("notifications: write refused by the SoftDevice");
@@ -650,14 +649,12 @@ void settingUp()
             }
             afterGpsMode();
         } else if (phase == Phase::FindingCccd && event.type == camera_link::EventType::DescriptorsFound) {
-            const uint16_t last = event.descriptors.lastHandle;
+            const uint16_t next = camera_link::nextDescriptorsFrom(event, serviceEnd);
             if (event.descriptors.cccdHandle != 0) {
-                const newer_session::Discovered &found = newer_session::discovered();
-                const bool indicate = (found.properties[camera_link::GPS_NOTIFY] & camera_link::PROPERTY_NOTIFY) == 0;
-                enableNotifications(event.descriptors.cccdHandle, indicate);
-            } else if (event.status == BLE_GATT_STATUS_SUCCESS && !event.descriptors.nextCharacteristic &&
-                       last != 0 && last < serviceEnd) {
-                findCccd(last + 1);
+                enableNotifications(event.descriptors.cccdHandle,
+                                    newer_session::discovered().properties[camera_link::GPS_NOTIFY]);
+            } else if (next != 0) {
+                findCccd(next);
             } else {
                 // The S5II: the next characteristic follows the value at once, and
                 // the gpxcam app does not write a CCCD then either. Notifications still count.
