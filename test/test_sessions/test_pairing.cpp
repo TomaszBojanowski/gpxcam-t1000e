@@ -262,6 +262,23 @@ void test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again()
     TEST_ASSERT_TRUE(link_control::active());
 }
 
+// Pairing always writes the time, so with the time zone lost it would set the camera's clock: not possible until a
+// zone is chosen, and nothing switched on for it.
+void test_pairing_is_not_possible_while_the_time_zone_is_lost()
+{
+    fake::zoneLost = true;
+    fake::gpsFix = true;
+    fake::advertise(lumix::STATE_PAIRING);
+    pairing::start();
+    TEST_ASSERT_FALSE(pairing::active());
+    TEST_ASSERT_TRUE(pairing::progress().lastResult == Result::NotPossible);
+    TEST_ASSERT_TRUE(fake::kept("pair: not possible - the time zone was lost; choose it first ('tz <zone>' or the card "
+                                "page)"));
+    TEST_ASSERT_EQUAL(1, fake::refuseSounds);
+    pairing::prepare();
+    TEST_ASSERT_FALSE(fake::gpsOn);
+}
+
 void test_pairing_starts_the_link_again_when_it_ends()
 {
     fake::pairCamera(pairing_record::DIALECT_NEWER);
@@ -878,6 +895,7 @@ void runPairingTests()
     RUN_TEST(test_pairing_puts_gps_and_scan_back_when_the_link_cannot_start_after_it);
     RUN_TEST(test_pairing_on_a_refused_link_scans_alone_at_the_normal_timing);
     RUN_TEST(test_a_pairing_on_a_refused_link_that_does_not_pair_starts_the_link_again);
+    RUN_TEST(test_pairing_is_not_possible_while_the_time_zone_is_lost);
     RUN_TEST(test_pairing_starts_the_link_again_when_it_ends);
     RUN_TEST(test_an_older_pairing_lists_the_cameras_gatt_once);
     RUN_TEST(test_an_older_pairing_lists_the_gatt_of_a_camera_without_either_identifier_then_fails);

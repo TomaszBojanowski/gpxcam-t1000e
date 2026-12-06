@@ -21,6 +21,7 @@ tz_record::Record current = {};
 posix_tz::Rule currentRule = {};
 bool fileSystemReady = false;
 bool savedInFile = false; // current comes from the file (its rule maybe from a newer tz table)
+bool zoneLost = false;    // a damaged file or a rule that cannot be used: the camera's clock is left alone
 
 void useDefault()
 {
@@ -52,6 +53,13 @@ bool writeFile(const tz_record::Record &record)
     return record_file::write(PATH, TEMP_PATH, data, sizeof(data));
 }
 
+void loseZone()
+{
+    zoneLost = true;
+    logger::line("tz: the time zone was lost - the camera's clock is left alone until one is chosen ('tz <zone>' or "
+                 "the card page)");
+}
+
 } // namespace
 
 namespace tz_store {
@@ -59,6 +67,7 @@ namespace tz_store {
 void begin(bool fileSystemMounted)
 {
     useDefault();
+    zoneLost = false;
     fileSystemReady = fileSystemMounted && InternalFS.begin(); // mounted by storage::begin(): true at once
     if (!fileSystemReady) {
         logger::line("tz: file system not available - using %s", current.name);
@@ -69,13 +78,15 @@ void begin(bool fileSystemMounted)
     if (!readFile(&loaded, &status))
         return; // never set: the default zone
     if (status != tz_record::Status::Ok) {
-        logger::line("tz: %s is damaged (%s) - using %s", PATH, tz_record::statusText(status), current.name);
+        logger::line("tz: %s is damaged (%s)", PATH, tz_record::statusText(status));
+        loseZone();
         return;
     }
     tz_record::updateFromTable(&loaded);
     posix_tz::Rule parsed;
     if (!posix_tz::parse(loaded.rule, &parsed)) {
-        logger::line("tz: the rule in %s cannot be used - using %s", PATH, current.name);
+        logger::line("tz: the rule in %s cannot be used", PATH);
+        loseZone();
         return;
     }
     current = loaded;
@@ -88,8 +99,15 @@ const posix_tz::Rule &rule()
     return currentRule;
 }
 
+bool lost()
+{
+    return zoneLost;
+}
+
 const char *zoneText()
 {
+    if (zoneLost)
+        return LOST_ZONE_TEXT;
     return current.name[0] != '\0' ? current.name : current.rule;
 }
 
@@ -107,6 +125,7 @@ SetResult set(const char *text)
     current = wanted;
     currentRule = parsed;
     savedInFile = true;
+    zoneLost = false;
     return SetResult::Saved;
 }
 
@@ -115,8 +134,15 @@ bool clockOn()
     return !current.clockOff;
 }
 
+bool setsClock()
+{
+    return !current.clockOff && !zoneLost;
+}
+
 SetResult setClock(bool on)
 {
+    if (zoneLost)
+        return SetResult::ZoneLost;
     tz_record::Record wanted = current;
     wanted.clockOff = !on;
     if (savedInFile && sameRecord(wanted, current))
@@ -130,6 +156,10 @@ SetResult setClock(bool on)
 
 void logState()
 {
+    if (zoneLost) {
+        logger::transient("tz: lost - the camera's clock is left alone until a zone is chosen ('tz <zone>')");
+        return;
+    }
     if (current.name[0] != '\0')
         logger::transient("tz: %s%s, rule %s (tz database %s)", current.name, savedInFile ? "" : " (default)",
                           current.rule, tz_table::tzdataVersion());
@@ -149,5 +179,20 @@ void logState()
                       (long)(minutes / MINUTES_PER_HOUR), (long)(minutes % MINUTES_PER_HOUR),
                       camera.standardOffsetMinutes, camera.summerTime ? " + summer time" : "");
 }
+
+#ifdef GPXCAM_TEST_COMMANDS
+void damageForTest()
+{
+    uint8_t data[tz_record::SIZE];
+    tz_record::encode(current, data);
+    data[tz_record::SIZE - 1] ^= 0xFF; // a byte of the CRC (tz_record.h)
+    if (!fileSystemReady || !record_file::write(PATH, TEMP_PATH, data, sizeof(data))) {
+        logger::line("tz: TEST - could not write %s", PATH);
+        return;
+    }
+    logger::line("tz: TEST - %s written with a wrong checksum, read again as at a start", PATH);
+    begin(true);
+}
+#endif
 
 } // namespace tz_store

@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#include <vector>
+
 #include "fake_fs.h"
 #include "fake_log.h"
 #include "posix_tz.h"
@@ -36,6 +38,20 @@ void expectDefault()
     TEST_ASSERT_EQUAL_STRING(tz_record::DEFAULT_NAME, tz_store::zoneText());
     TEST_ASSERT_EQUAL(2 * HOUR, posix_tz::utcOffsetSeconds(tz_store::rule(), JULY_2027));
     TEST_ASSERT_TRUE(tz_store::clockOn());
+    TEST_ASSERT_FALSE(tz_store::lost());
+    TEST_ASSERT_TRUE(tz_store::setsClock());
+}
+
+// A damaged file, or a rule that cannot be used: the zone is lost, and the card leaves the camera's clock alone
+// until a zone is chosen; the clock setting shows as on, the default it then takes.
+void expectLost()
+{
+    TEST_ASSERT_TRUE(tz_store::lost());
+    TEST_ASSERT_FALSE(tz_store::setsClock());
+    TEST_ASSERT_TRUE(tz_store::clockOn());
+    TEST_ASSERT_EQUAL_STRING("damaged", tz_store::zoneText());
+    TEST_ASSERT_TRUE(fake_log::kept("tz: the time zone was lost - the camera's clock is left alone until one is chosen "
+                                    "('tz <zone>' or the card page)"));
 }
 
 } // namespace
@@ -106,22 +122,48 @@ void test_the_clock_setting_is_saved_and_kept_with_a_new_zone()
     TEST_ASSERT_EQUAL_STRING("Europe/London", tz_store::zoneText());
 }
 
-void test_a_damaged_zone_file_gives_the_default_zone()
+void test_a_damaged_zone_file_loses_the_zone()
 {
     saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0", true);
     fake_fs::files[PATH][10] ^= 0x01;
     tz_store::begin(true);
-    expectDefault();
-    TEST_ASSERT_TRUE(fake_log::kept("tz: /gpxcam/timezone.bin is damaged (") &&
-                     fake_log::kept(") - using Europe/Warsaw"));
+    expectLost();
+    TEST_ASSERT_TRUE(fake_log::kept("tz: /gpxcam/timezone.bin is damaged ("));
+    fake_log::clear();
+    saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0");
+    fake_fs::files[PATH].push_back(0); // one byte too long
+    tz_store::begin(true);
+    expectLost();
 }
 
-void test_a_zone_whose_rule_cannot_be_used_gives_the_default_zone()
+void test_a_zone_whose_rule_cannot_be_used_is_lost()
 {
     saveFile("", "XYZ");
     tz_store::begin(true);
-    expectDefault();
-    TEST_ASSERT_TRUE(fake_log::kept("tz: the rule in /gpxcam/timezone.bin cannot be used - using Europe/Warsaw"));
+    expectLost();
+    TEST_ASSERT_TRUE(fake_log::kept("tz: the rule in /gpxcam/timezone.bin cannot be used"));
+}
+
+// Choosing a zone saves it with the clock on: all as before. The clock setting alone cannot be saved meanwhile, as it
+// is saved with a zone.
+void test_a_lost_zone_comes_back_when_one_is_chosen()
+{
+    saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0", true);
+    fake_fs::files[PATH][10] ^= 0x01;
+    const std::vector<uint8_t> damaged = fake_fs::files[PATH];
+    tz_store::begin(true);
+    TEST_ASSERT_TRUE(tz_store::setClock(false) == SetResult::ZoneLost);
+    TEST_ASSERT_TRUE(tz_store::setClock(true) == SetResult::ZoneLost);
+    TEST_ASSERT_TRUE(fake_fs::files[PATH] == damaged);
+    TEST_ASSERT_TRUE(tz_store::set("Europe/London") == SetResult::Saved);
+    TEST_ASSERT_FALSE(tz_store::lost());
+    TEST_ASSERT_TRUE(tz_store::setsClock());
+    TEST_ASSERT_EQUAL_STRING("Europe/London", tz_store::zoneText());
+    tz_store::begin(true);
+    TEST_ASSERT_FALSE(tz_store::lost());
+    TEST_ASSERT_TRUE(tz_store::clockOn());
+    TEST_ASSERT_TRUE(tz_store::setClock(false) == SetResult::Saved);
+    TEST_ASSERT_FALSE(tz_store::setsClock());
 }
 
 // A newer firmware may bring a newer tz database: a saved name takes the table's rule, the clock setting stays.
@@ -156,8 +198,9 @@ void runTzStoreTests()
     RUN_TEST(test_an_unknown_zone_is_not_saved);
     RUN_TEST(test_a_zone_already_saved_is_not_written_again);
     RUN_TEST(test_the_clock_setting_is_saved_and_kept_with_a_new_zone);
-    RUN_TEST(test_a_damaged_zone_file_gives_the_default_zone);
-    RUN_TEST(test_a_zone_whose_rule_cannot_be_used_gives_the_default_zone);
+    RUN_TEST(test_a_damaged_zone_file_loses_the_zone);
+    RUN_TEST(test_a_zone_whose_rule_cannot_be_used_is_lost);
+    RUN_TEST(test_a_lost_zone_comes_back_when_one_is_chosen);
     RUN_TEST(test_a_saved_zone_takes_the_rule_of_the_table);
     RUN_TEST(test_a_zone_that_cannot_be_written_stays_as_it_was);
 }

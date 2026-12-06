@@ -480,8 +480,11 @@ block of the file system (`LFS_BLOCK_SIZE` in the core's `InternalFileSystem.cpp
 | 120–123 | CRC-32 (IEEE 802.3, as zlib) of bytes 0–119, little-endian |
 
 - **Without the file** the zone is Europe/Warsaw, with the same time packet as up to 1.1, and nothing is written.
-  A damaged file, or one whose rule cannot be used, means Europe/Warsaw and a log entry. Setting the zone that is
-  already saved writes nothing (the first `tz`, also with Europe/Warsaw, writes the file).
+  A damaged file, or one whose rule cannot be used, loses the zone (a log entry, `status: tz=damaged`): no time
+  written in either dialect, as with `clock off`, `clock on|off` and pairing refused until `tz` saves a zone, with
+  the clock on (`tz_store::lost()`, tested on the PC). A guessed zone would set the camera's clock wrong, also for
+  someone abroad or with the clock off. Setting the zone that is already saved writes nothing (the first `tz`, also
+  with Europe/Warsaw, writes the file).
 - **A name from the table takes the table's current rule** when the card starts; the saved rule is only the
   fallback. So a newer firmware with a newer tz database updates a saved zone by itself.
 - **Writing** as the pairing file: a temporary file, `rename`, a check read (`src/record_file.cpp` since 1.3.0,
@@ -724,14 +727,13 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
 
   Values: `charger` no_usb, charging, charged, not_charging; `gps_hold` the seconds left of a GPS kept on for a
   pairing; `link` off, searching, connecting, connected, pausing, stopped (the camera refused the card); `pair` idle,
-  waiting_gps, searching, connecting, waiting_wifi, pausing; `pair_result`
-  (of the last pairing since the start) none, paired, not_saved, not_possible, no_gps_fix, no_camera,
-  not_in_pairing_mode (a LUMIX camera seen, but not in state `03`), failed, cancelled; `tz` the zone name, or the
-  POSIX rule when it was given directly; `sound` loud, quiet, off; `updates` and `updates_now` normal, frequent;
-  `shutter` on, off; `watchdog_restart` 1 after a restart by the watchdog; `storage` ok, damaged. A later version may
-  add keys; a changed meaning
-  raises `format`. Every line fits one log line (at most 125 characters); the lines are not kept in the log
-  history, as the page asks every 5 s (every 2 s while pairing).
+  waiting_gps, searching, connecting, waiting_wifi, pausing; `pair_result` (of the last pairing since the start) none,
+  paired, not_saved, not_possible, no_gps_fix, no_camera, not_in_pairing_mode (a LUMIX camera seen, but not in state
+  `03`), failed, cancelled; `tz` the zone name, or the POSIX rule when it was given directly, or `damaged` (the zone
+  lost with a damaged file, "The time zone file" above); `sound` loud, quiet, off; `updates` and `updates_now` normal,
+  frequent; `shutter` on, off; `watchdog_restart` 1 after a restart by the watchdog; `storage` ok, damaged. A later
+  version may add keys; a changed meaning raises `format`. Every line fits one log line (at most 125 characters); the
+  lines are not kept in the log history, as the page asks every 5 s (every 2 s while pairing).
 - **The card page** sends only the commands of `test/commands.json`, one command at a time (answers are told
   apart only by their first word). The old address `/timezone/` leads to it.
 - **Size:** flash +3.0 KB over 1.2.0, about 160.6 KB in all; RAM +8 bytes.
@@ -759,7 +761,8 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   `diag storage break yes` and `diag storage break middle yes` ("The file system"), `diag scan stall` ("Scan"),
   `diag gps stale` and `diag gps fresh` ("Pairing with the camera"). Once the cable is out, `diag off yes` lights the
   LED and powers off as at a low battery (without its battery log entry), and `diag bat start` reads the battery
-  10 times in silence and right after the start melody begins, into the log.
+  10 times in silence and right after the start melody begins, into the log. `diag tz damage yes` writes the time
+  zone's file with a wrong checksum and reads it again as at a start ("The time zone file").
 
 ## Open questions
 

@@ -122,6 +122,7 @@ extern bool storeWritable;
 extern bool saveOk;
 extern link_policy::Updates updates;
 extern bool clockOn;
+extern bool zoneLost; // tz_store: the time zone file was damaged; the camera's clock is left alone
 extern bool shutter;
 // The record as after pairing the test camera in this dialect.
 void pairCamera(uint8_t dialect);

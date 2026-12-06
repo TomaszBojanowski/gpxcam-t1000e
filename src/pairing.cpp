@@ -18,6 +18,7 @@
 #include "pairing_store.h"
 #include "session_end.h"
 #include "sound.h"
+#include "tz_store.h"
 
 namespace {
 
@@ -322,6 +323,8 @@ const char *notPossibleLine()
         return "pair: not possible - BLE or the pairing file is not available";
     if (!pairing_store::writable()) // a pairing from its copy alone: it could not be saved
         return pairing_store::NOT_WRITABLE_LINE;
+    if (tz_store::lost()) // pairing writes the time: it would set the camera's clock with no zone known
+        return "pair: not possible - the time zone was lost; choose it first ('tz <zone>' or the card page)";
     return nullptr;
 }
 

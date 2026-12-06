@@ -122,6 +122,7 @@ bool storeWritable = true;
 bool saveOk = true;
 link_policy::Updates updates = link_policy::Updates::Normal;
 bool clockOn = true;
+bool zoneLost = false;
 bool shutter = false;
 
 void resetCameraLink(); // fake_camera_link.cpp
@@ -213,6 +214,7 @@ void reset()
     saveOk = true;
     updates = link_policy::Updates::Normal;
     clockOn = true;
+    zoneLost = false;
     shutter = false;
     resetCameraLink();
 }
@@ -497,6 +499,16 @@ const posix_tz::Rule &rule()
 bool clockOn()
 {
     return fake::clockOn;
+}
+
+bool lost()
+{
+    return fake::zoneLost;
+}
+
+bool setsClock()
+{
+    return fake::clockOn && !fake::zoneLost; // as tz_store.cpp
 }
 
 } // namespace tz_store

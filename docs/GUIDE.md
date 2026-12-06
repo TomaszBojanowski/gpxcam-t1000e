@@ -69,6 +69,10 @@ With a [serial terminal](../README.md#with-a-serial-terminal):
 | `tz Europe/Warsaw` | sets a time zone by its name in the tz database (any case; old names such as `Poland` work too) |
 | `tz <+0545>-5:45` | sets a POSIX TZ rule directly (summer-time dates in the `Mm.w.d` form, offsets within ±15 h) |
 
+If the file that keeps the time zone is damaged, the card does not guess one: it leaves the
+camera's clock alone, and does not pair, until you choose a zone again. The card page says "The
+time zone was lost – choose it again"; `status` has `tz=damaged`.
+
 ## Leave the camera's clock alone
 
 If you prefer to set the camera's clock yourself, switch off **The card sets the camera's clock and

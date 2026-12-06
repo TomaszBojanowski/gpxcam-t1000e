@@ -209,7 +209,7 @@ void afterKnown()
                  knownByLocationNotify && knownByTimeNotify ? "both notify characteristics"
                  : knownByLocationNotify                    ? "the location notify"
                                                             : "the time notify");
-    if (keepOpen && !tz_store::clockOn()) {
+    if (keepOpen && !tz_store::setsClock()) {
         logStep("older: clock off - no time written");
         accept();
         return;

@@ -499,7 +499,7 @@ bool start(const camera_list::Report &camera, const uint8_t uuid[lumix::UUID_LEN
     info = {};
     info.mtu = BLE_GATT_ATT_MTU_DEFAULT;
     keepOpen = keepConnection;
-    timeWritten = !keepConnection || tz_store::clockOn();
+    timeWritten = !keepConnection || tz_store::setsClock();
     return true;
 }
 

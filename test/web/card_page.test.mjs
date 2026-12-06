@@ -763,6 +763,36 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   assert.equal(tile(page.zoneTile, { timeZone: "<+0545>-5:45" })[2], "Clock on \u00b7 a rule given directly");
   assert.deepEqual(tile(page.zoneTile, { clockOn: false }),
     ["idle", "Europe/\u200bWarsaw", "Clock off: set it on the camera"]);
+  // A damaged time zone file (status tz=damaged): the card leaves the camera's clock alone until a zone is chosen.
+  assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged" }), ["warn", "Lost", "Choose it again"]);
+  assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged", clockOn: false }), ["warn", "Lost", "Choose it again"]);
+});
+
+test("a lost time zone is shown by the word the firmware gives in 'status'", () => {
+  const header = readFileSync(new URL("../../src/tz_store.h", import.meta.url), "utf8");
+  assert.ok(header.includes(`constexpr const char *LOST_ZONE_TEXT = "${page.LOST_ZONE}";`));
+});
+
+// The time zone lost: a warning above the zones, the clock switch off until a zone is chosen, and no pairing, which
+// would set the camera's clock; a zone saved, all as before.
+test("a lost time zone is shown, and choosing one puts everything back", async () => {
+  const answers = { v: VERSION_1_3, status: statusWith({ tz: "damaged" }), "tz Europe/Warsaw": TZ_SAVED };
+  const { ui } = await connected(answers);
+  assert.equal(ui["zone-lost"].hidden, false);
+  assert.match(html, /<p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again\.<\/p>/);
+  assert.equal(ui.clock.disabled, true);
+  assert.equal(ui.zones.disabled, false);
+  assert.equal(ui["camera-note"].textContent, "Choose the time zone first: the card lost it.");
+  answers.status = statusWith({ tz: "damaged", paired: 0, link: "off" });
+  await ui.refresh.fire("click");
+  assert.equal(ui["pair-start"].disabled, true);
+  await chooseZone(ui, "Europe/Warsaw");
+  answers.status = STATUS_ANSWER;
+  await ui.save.fire("click");
+  await until(() => ui["zone-lost"].hidden);
+  assert.equal(ui.clock.disabled, false);
+  assert.equal(ui["camera-note"].hidden, true);
+  await ui.disconnect.fire("click");
 });
 
 test("commands go one at a time: the next after the answer to the one before", async () => {

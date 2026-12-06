@@ -401,6 +401,24 @@ void startLink(uint8_t dialect = pairing_record::DIALECT_NEWER)
     fake::waitForFix();
 }
 
+// The time zone file was damaged (tz_store): the camera's clock is left alone, in both dialects, as with the clock
+// off; the camera still takes the card and its locations.
+void test_link_leaves_the_clock_alone_while_the_time_zone_is_lost()
+{
+    for (const bool newer : {true, false}) {
+        fake::reset();
+        fake::zoneLost = true;
+        if (newer)
+            connectLink();
+        else
+            connectOlderLink();
+        fake::loop(30000);
+        TEST_ASSERT_TRUE(linkConnected());
+        TEST_ASSERT_EQUAL(0, fake::askedCount(newer ? "write 001a" : "write 004c"));
+        TEST_ASSERT_TRUE(fake::askedCount(newer ? "write 0022" : "write 0050") > 0);
+    }
+}
+
 void test_link_begins_by_itself_only_when_a_camera_is_paired()
 {
     link_control::begin();
@@ -1146,6 +1164,7 @@ void runLinkTests()
     RUN_TEST(test_older_link_counts_refusals_only_in_a_row);
     RUN_TEST(test_a_refused_location_is_tried_again_by_the_timing);
     RUN_TEST(test_link_begins_by_itself_only_when_a_camera_is_paired);
+    RUN_TEST(test_link_leaves_the_clock_alone_while_the_time_zone_is_lost);
     RUN_TEST(test_link_sends_the_position_and_the_time_of_this_moment);
     RUN_TEST(test_link_answers_the_camera_asking_for_a_location);
     RUN_TEST(test_link_sends_no_location_to_a_camera_switching_off);

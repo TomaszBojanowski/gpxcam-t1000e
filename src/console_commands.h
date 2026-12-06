@@ -57,6 +57,7 @@ enum class Id : uint8_t {
     DiagGpsFresh,
     DiagOffTest,
     DiagBatteryStart,
+    DiagTzDamage,
 #endif
 };
 

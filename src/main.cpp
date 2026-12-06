@@ -287,13 +287,18 @@ void setTimeZone(const char *nameOrRule)
     case tz_store::SetResult::NotSaved:
         logger::line("tz: could not write the time zone file");
         return;
+    case tz_store::SetResult::ZoneLost: // not returned by set()
+        return;
     }
     tz_store::logState();
 }
 
 void logClock()
 {
-    if (tz_store::clockOn())
+    if (tz_store::lost())
+        logger::transient("clock: the time zone was lost - the camera's clock is left alone until 'tz <zone>' "
+                          "chooses one");
+    else if (tz_store::clockOn())
         logger::transient("clock: on - the card sets the camera's clock and time zone ('tz') when it connects");
     else
         logger::transient("clock: off - the card leaves the camera's clock alone; set it in the camera's menu");
@@ -309,6 +314,9 @@ void setClock(bool on)
     case tz_store::SetResult::Unchanged:
         logger::line("clock: already %s", on ? "on" : "off");
         break;
+    case tz_store::SetResult::ZoneLost:
+        logger::line("clock: not saved - the time zone was lost; choose it first ('tz <zone>')");
+        return;
     case tz_store::SetResult::Unknown: // not returned by setClock()
     case tz_store::SetResult::NotSaved:
         logger::line("clock: could not write the time zone file");
@@ -626,6 +634,9 @@ void runCommand(char *line)
         break;
     case Id::DiagBatteryStart:
         diag::armBatteryStartTest();
+        break;
+    case Id::DiagTzDamage:
+        tz_store::damageForTest();
         break;
 #endif
     }
