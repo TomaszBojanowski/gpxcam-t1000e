@@ -238,6 +238,13 @@ constexpr uint16_t NEWER_SHUTTER_COMMAND = 0x0026;
 constexpr uint16_t NEWER_SHUTTER_ANSWER = 0x0028;
 constexpr uint16_t NEWER_SHUTTER_ANSWER_CCCD = 0x0029;
 constexpr uint16_t NEWER_SHUTTER_LATE_CCCD = 0x002A;
+// The S5II's notifications 01 on two characteristics of its own while connected: one once right after connecting,
+// the other every 30 s (0x0094 and 0x0046 on the S5II, docs/PROTOCOL.md); here at handles of the fake's layout.
+constexpr uint16_t ONCE_NOTIFY = 0x0072;
+constexpr uint16_t PERIODIC_NOTIFY = 0x0070;
+constexpr uint32_t PERIODIC_NOTIFY_MS = 30000;
+// The fake camera's part of each loop step: the newer camera's notifications above while a connection is up.
+void cameraTick();
 // The handles of the shutter in the dialect the test camera speaks.
 uint16_t shutterCommandHandle();
 uint16_t shutterAnswerHandle();

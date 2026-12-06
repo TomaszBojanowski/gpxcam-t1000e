@@ -156,6 +156,7 @@ void loop(uint32_t ms)
             lastFixMs = nowMs;
         }
         refreshScan();
+        cameraTick();
         pairing::poll();
         link_control::poll();
     }
@@ -533,7 +534,7 @@ const pairing_record::Record &record()
 
 bool saveCamera(const uint8_t serial[lumix::SERIAL_LENGTH], uint8_t dialect)
 {
-    if (!fake::saveOk)
+    if (!fake::storeWritable || !fake::saveOk) // as pairing_store.cpp: nothing without a writable file system
         return false;
     memcpy(fake::record.serial, serial, sizeof(fake::record.serial));
     fake::record.paired = true;

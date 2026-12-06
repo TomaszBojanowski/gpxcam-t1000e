@@ -34,6 +34,8 @@ uint32_t closedAtMs = 0;
 bool wanted = false;         // connect() since the last close(), as camera_link's connectionWanted
 bool connectPending = false; // connect() before its connection or close()
 uint32_t connectedAtMs = 0;  // when the connection under way is up
+bool onceNotified = false;    // ONCE_NOTIFY, in this connection
+uint32_t nextPeriodicMs = 0;  // PERIODIC_NOTIFY
 bool dropNext = false;       // loseNextEvent()
 bool dieOnFirstRequest = false; // Answer::NotEstablished: the camera sends nothing after connecting
 bool cccdAsked = false;      // Descriptors::CccdInSecondAnswer: the first answer had none
@@ -431,6 +433,20 @@ bool connecting()
     return connectPending && !up();
 }
 
+void cameraTick()
+{
+    if (!up() || closing || camera.dialect != Dialect::Newer)
+        return;
+    if (!onceNotified) {
+        onceNotified = true;
+        notify(ONCE_NOTIFY, 0x01);
+    }
+    if ((int32_t)(now() - nextPeriodicMs) >= 0) {
+        nextPeriodicMs += PERIODIC_NOTIFY_MS;
+        notify(PERIODIC_NOTIFY, 0x01);
+    }
+}
+
 void loseNextEvent()
 {
     dropNext = true;
@@ -480,6 +496,8 @@ bool connect(const camera_list::Report &report)
     case fake::Answer::NotEstablished:
         fake::linkOpen = true;
         fake::connectedAtMs = fake::now() + fake::CONNECT_MS;
+        fake::onceNotified = false;
+        fake::nextPeriodicMs = fake::connectedAtMs + fake::PERIODIC_NOTIFY_MS;
         fake::dieOnFirstRequest = fake::camera.answer == fake::Answer::NotEstablished;
         fake::queueAt(fake::connectedAtMs + fake::answerMs, fake::made(EventType::Connected));
         // As camera_link.cpp's poll(): the parameters of each connection, as the S5II has them.
