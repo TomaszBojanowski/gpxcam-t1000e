@@ -8,6 +8,7 @@
 #include "battery_rules.h"
 #include "link_control.h"
 #include "log.h"
+#include "record_file.h" // RECORD_DIRECTORY
 
 // Appending: a file opened with FILE_O_WRITE starts at its end (Adafruit_LittleFS_File.cpp);
 // littlefs commits it on close.
@@ -20,7 +21,7 @@ constexpr const char *DIRECTORY = "/log";
 constexpr const char *PATH = "/log/battery.bin";
 // Firmware before 1.4.0: in the directory of the pairing, time zone and settings, which every
 // entry then rewrote (battery_batch.h).
-constexpr const char *OLD_PATH = "/gpxcam/battery.bin";
+constexpr const char *OLD_PATH = RECORD_DIRECTORY "/battery.bin";
 constexpr uint32_t MS_PER_MINUTE = 60000;
 
 bool fileSystemReady = false;
@@ -149,7 +150,7 @@ namespace battery_log {
 
 void begin(bool fileSystemMounted)
 {
-    fileSystemReady = fileSystemMounted && InternalFS.begin(); // mounted by storage::begin(): true at once
+    fileSystemReady = fileSystemMounted;
     if (fileSystemReady)
         moveOldFile();
     entriesInFile = countEntriesInFile();

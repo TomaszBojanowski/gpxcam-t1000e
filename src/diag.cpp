@@ -125,10 +125,9 @@ void hang()
 #ifdef GPXCAM_TEST_COMMANDS
 void breakFileSystem()
 {
-    // littlefs 1.7 keeps its superblock in blocks 0 and 1 (lfs_mount() fetches the pair {0, 1}),
-    // 128 B each from LFS_FLASH_ADDR (the core's InternalFileSystem.cpp). Erasing the first page
-    // would not do: a young file system fits in it, and the area would then be empty.
-    constexpr uint32_t SUPERBLOCK_COPIES[] = {0xED000, 0xED080};
+    // littlefs 1.7 keeps its superblock in blocks 0 and 1 (lfs_mount() fetches the pair {0, 1}).
+    // Erasing the first page would not do: a young file system fits in it, and the area would then be empty.
+    constexpr uint32_t SUPERBLOCK_COPIES[] = {storage::AREA_START, storage::AREA_START + storage::BLOCK_SIZE};
     constexpr uint8_t ZEROS[16] = {}; // breaks each block's revision, size and CRC
     logger::line("diag: TEST - zeroing both copies of the file system's superblock and restarting");
     for (uint32_t address : SUPERBLOCK_COPIES) {
@@ -145,8 +144,7 @@ void breakFileSystem()
 namespace {
 
 // The blocks the mounted file system uses, one bit each (lfs_traverse()).
-constexpr uint32_t FILE_SYSTEM_START = 0xED000; // LFS_FLASH_ADDR, as above
-constexpr size_t MAX_BLOCKS = 7 * FLASH_NRF52_PAGE_SIZE / 128; // the core's area and block size
+constexpr size_t MAX_BLOCKS = storage::AREA_PAGES * FLASH_NRF52_PAGE_SIZE / storage::BLOCK_SIZE;
 uint8_t usedBlocks[MAX_BLOCKS / 8];
 
 int markUsed(void *, lfs_block_t block)
@@ -187,7 +185,7 @@ void breakFileSystemPage()
         logger::line("diag: every block in use is in the first page - nothing broken (save a setting a few times)");
         return;
     }
-    const uint32_t address = FILE_SYSTEM_START + bestPage * FLASH_NRF52_PAGE_SIZE;
+    const uint32_t address = storage::AREA_START + bestPage * FLASH_NRF52_PAGE_SIZE;
     logger::line("diag: TEST - erasing the file system page 0x%05lX (%lu blocks in use) and restarting",
                  (unsigned long)address, (unsigned long)bestCount);
     if (!flash_nrf5x_erase(address)) {

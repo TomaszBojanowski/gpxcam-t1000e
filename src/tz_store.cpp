@@ -1,6 +1,5 @@
 #include "tz_store.h"
 
-#include <InternalFileSystem.h>
 #include <string.h>
 
 #include "gps.h"
@@ -10,8 +9,8 @@
 
 namespace {
 
-constexpr const char *PATH = "/gpxcam/timezone.bin";
-constexpr const char *TEMP_PATH = "/gpxcam/timezone.tmp";
+constexpr const char *PATH = RECORD_DIRECTORY "/timezone.bin";
+constexpr const char *TEMP_PATH = RECORD_DIRECTORY "/timezone.tmp";
 static_assert(tz_record::SIZE <= record_file::MAX_SIZE, "one block");
 
 constexpr int32_t SECONDS_PER_MINUTE = 60;
@@ -68,7 +67,7 @@ void begin(bool fileSystemMounted)
 {
     useDefault();
     zoneLost = false;
-    fileSystemReady = fileSystemMounted && InternalFS.begin(); // mounted by storage::begin(): true at once
+    fileSystemReady = fileSystemMounted;
     if (!fileSystemReady) {
         logger::line("tz: file system not available - using %s", current.name);
         return;

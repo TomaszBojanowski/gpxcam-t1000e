@@ -27,9 +27,9 @@ void begin();
 // The newest valid copy; false if there is none.
 bool read(pairing_record::Record *record);
 
-// Writes the record as the next copy, on the older usable page (erase, program, read back).
-// False, logged, when no page may be written or the write fails.
-bool write(const pairing_record::Record &record);
+// Writes the record as the next copy, on the older usable page (erase, program, read back), and logs
+// whether it was written: the pairing file stays the record, the copy only restores it.
+void write(const pairing_record::Record &record);
 
 // 'p': what the two pages hold.
 void logState();

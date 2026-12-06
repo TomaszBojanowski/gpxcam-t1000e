@@ -7,6 +7,7 @@
 
 #include "log.h"
 #include "pairing_copy_record.h"
+#include "storage.h"
 
 namespace {
 
@@ -16,10 +17,9 @@ using pairing_copy_record::Page;
 // The first copy goes to PAGE_ADDRESS[0]. See pairing_copy.h for why these two.
 constexpr uint32_t PAGE_ADDRESS[pairing_copy_record::PAGES] = {0xEC000, 0xEB000};
 constexpr uint32_t APP_DATA_START = 0xEA000;   // USER_FLASH_END of the bootloader
-constexpr uint32_t FILE_SYSTEM_START = 0xED000; // LFS_FLASH_ADDR of the core
-static_assert(PAGE_ADDRESS[0] >= APP_DATA_START && PAGE_ADDRESS[0] + FLASH_NRF52_PAGE_SIZE <= FILE_SYSTEM_START,
+static_assert(PAGE_ADDRESS[0] >= APP_DATA_START && PAGE_ADDRESS[0] + FLASH_NRF52_PAGE_SIZE <= storage::AREA_START,
               "between the program and the file system");
-static_assert(PAGE_ADDRESS[1] >= APP_DATA_START && PAGE_ADDRESS[1] + FLASH_NRF52_PAGE_SIZE <= FILE_SYSTEM_START,
+static_assert(PAGE_ADDRESS[1] >= APP_DATA_START && PAGE_ADDRESS[1] + FLASH_NRF52_PAGE_SIZE <= storage::AREA_START,
               "between the program and the file system");
 static_assert(PAGE_ADDRESS[0] % FLASH_NRF52_PAGE_SIZE == 0 && PAGE_ADDRESS[1] % FLASH_NRF52_PAGE_SIZE == 0,
               "whole pages");
@@ -111,12 +111,12 @@ bool read(pairing_record::Record *record)
     return true;
 }
 
-bool write(const pairing_record::Record &record)
+void write(const pairing_record::Record &record)
 {
     const int index = pairing_copy_record::writeTarget(pages);
     if (index < 0) {
         logger::line("pair copy: not written - both pages hold other data");
-        return false;
+        return;
     }
     const uint32_t address = PAGE_ADDRESS[index];
     const uint32_t sequence = pairing_copy_record::nextSequence(pages);
@@ -129,10 +129,9 @@ bool write(const pairing_record::Record &record)
     if (!checked) {
         logger::line("pair copy: writing copy %lu to 0x%05lX failed", (unsigned long)sequence,
                      (unsigned long)address);
-        return false;
+        return;
     }
     logger::line("pair copy: copy %lu written to 0x%05lX", (unsigned long)sequence, (unsigned long)address);
-    return true;
 }
 
 void logState()
