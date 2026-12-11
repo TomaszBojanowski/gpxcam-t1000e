@@ -45,8 +45,12 @@ When the camera is switched off, the card notices it (two falling beeps) and wai
   itself is starting up);
 - after that, and when the camera is out of sight for 5 minutes, the card saves power: it looks
   for the camera less often and the GPS sleeps. The camera then gets a position about 25–35 s
-  after it is switched on or comes back; after many hours the GPS needs longer, up to about
-  1–2 minutes.
+  after it is switched on or comes back.
+
+After a break of more than about 2 hours the GPS needs longer: under an open sky the camera gets
+its first position about 30–60 s after it is switched on; indoors, in a car or in a pocket it
+can take a few minutes. For the first photo after such a break, switch the camera on outdoors,
+with the card out of the pocket or bag.
 
 The card never wakes a camera that is switched off.
 
