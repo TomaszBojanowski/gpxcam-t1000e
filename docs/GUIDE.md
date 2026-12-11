@@ -50,7 +50,8 @@ When the camera is switched off, the card notices it (two falling beeps) and wai
 After a break of more than about 2 hours the GPS needs longer: under an open sky the camera gets
 its first position about 30–60 s after it is switched on; indoors, in a car or in a pocket it
 can take a few minutes. For the first photo after such a break, switch the camera on outdoors,
-with the card out of the pocket or bag.
+with the card out of the pocket or bag. Right after installing the firmware the first fix takes
+up to about 3 minutes.
 
 The card never wakes a camera that is switched off.
 
