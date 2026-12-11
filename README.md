@@ -119,8 +119,9 @@ An older camera (LUMIX Sync generation) pairs from [the desktop app](#the-deskto
 - **On:** hold the button for about 1 s (start melody), or plug in the USB cable. **Off:** hold it for 3 s
   (power-off melody); with the cable plugged in, the card stays on (two clicks). Below 3.40 V the card switches
   itself off to protect the battery.
-- Keep the card near the camera. It connects only when its GPS has a fix: the camera needs the exact time. The
-  first fix after switching on takes about 1–3 minutes outdoors or near a window.
+- Keep the card near the camera. It connects only when its GPS has a fix: the camera needs the exact time. Right
+  after installing the firmware the first fix takes up to about 3 minutes; after a break of more than about
+  2 hours, about 30–60 s under an open sky and a few minutes indoors.
 - When the camera is on, the card connects by itself (two rising beeps), sets the camera's clock, and the
   camera shows its Bluetooth and GPS icons. The card sends the position at once and then, with **Normal**
   location updates, every 25 s – earlier when it moves more than 20 m; with **Frequent** every 5 s – earlier
