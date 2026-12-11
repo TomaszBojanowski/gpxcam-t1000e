@@ -326,6 +326,26 @@ Tested on the card (M2, step 1, `gps on` near a window, cold start, nothing sent
 - The backup survives switching the card off: GPS in Backup mode, card 5 min in System OFF, wake-up with the button
   (the bootloader does not drive P0.08 for a few ms), then `gps test 1` – fix after 3 s (12 satellites). The backup
   is lost only by flashing (DFU mode lasts seconds).
+- **After flashing (2026-12-10, test builds that log the module's answers):** the module gave the GPS week and
+  time of week (in `$PAIR010,0,…`) only 23 s after power-on, just before its first fix (24 s, 4 satellites); after
+  40 min in Backup mode it gave them at once, with a fix after 11 s. After another flashing its clock showed
+  1980-01-05 before the fix (68 s, 12 satellites). So flashing still loses the backup; the cold start after
+  flashing took 24–180 s (180 s, 17 satellites, after flashing 1.9.0).
+- **Aiding, EASY and EPOC (the same test builds):** at every start, with the backup or without it, the module asks
+  for the time and the position (`$PAIR010,1,-1`, `$PAIR010,2,-1`); while it runs, it asks for EPO data every 60 s
+  (`$PAIR010,0,<system>,…`). The card sends none of them. The module's own orbit prediction for the next 3 days is
+  EASY or EPOC, one of them per firmware (Quectel AGNSS Application Note V1.1 for the LC26G/LC76G/LC86G, 1.2).
+  `AG3335M_V2.6.0` has no EASY: `$PAIR491` (its status, 3.2.2) is answered `$PAIR001,491,3` – not supported. It
+  has EPOC, enabled for GPS: `$PAIR508` (3.3.4) is answered `$PAIR508,1,1,4,7200` (enabled, GPS; the note does not
+  describe the last two fields). `$PAIR509,1` (how far the prediction is, 3.3.5) is not supported
+  (`$PAIR001,509,3`).
+- **A start after a long break (2026-12-11):** 36 min with a fix near a window, 23.8 h in Backup mode, then under
+  an open sky – a fix after 35 s, 5 satellites. That is a warm start without aiding (Quectel LC86G Hardware Design
+  V1.1, table 3: 25–28 s, with EASY 2 s): EPOC did not shorten it. In everyday use with 1.9.0 (2026-12-06 to 10):
+  47 s after 7.7 h near a window, and in places not noted 371 s after 4.5 h, 162 s after 3.45 days and once no fix
+  in 583 s after 1.9 h. So a fix within seconds needs a break of at most about 2 h (the module's hot start,
+  specification V1.4, 2.4.4) and a good signal; after a longer break it takes about 30–60 s under an open sky and
+  minutes indoors. The card sends no aiding data and does not wake the GPS between uses.
 
 ## Bluetooth
 
