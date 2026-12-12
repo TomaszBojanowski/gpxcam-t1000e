@@ -79,8 +79,9 @@ void begin(bool fileSystemMounted, bool pairingRestored)
     useDefault();
     zoneLost = false;
     fileSystemReady = fileSystemMounted;
-    if (!fileSystemReady) {
-        logger::line("tz: file system not available - using %s", current.name);
+    if (!fileSystemReady) { // its file cannot be read: the zone is lost (storage.h says how to repair it)
+        zoneLost = true;
+        logger::line("tz: the file system is damaged - the time zone is lost; the camera's clock is left alone");
         return;
     }
     tz_record::Record loaded;
@@ -158,6 +159,8 @@ bool setsClock()
 
 SetResult setClock(bool on)
 {
+    if (!fileSystemReady)
+        return SetResult::NotSaved;
     if (zoneLost)
         return SetResult::ZoneLost;
     tz_record::Record wanted = current;
@@ -173,6 +176,10 @@ SetResult setClock(bool on)
 
 void logState()
 {
+    if (zoneLost && !fileSystemReady) {
+        logger::transient("tz: lost - the file system is damaged; the camera's clock is left alone");
+        return;
+    }
     if (zoneLost) {
         logger::transient("tz: lost - the camera's clock is left alone until a zone is chosen ('tz <zone>')");
         return;
@@ -195,6 +202,20 @@ void logState()
     logger::transient("tz: now UTC%c%02ld:%02ld, the camera gets %d min%s", offset < 0 ? '-' : '+',
                       (long)(minutes / MINUTES_PER_HOUR), (long)(minutes % MINUTES_PER_HOUR),
                       camera.standardOffsetMinutes, camera.summerTime ? " + summer time" : "");
+}
+
+void logClock()
+{
+    if (zoneLost && !fileSystemReady)
+        logger::transient("clock: the time zone was lost - the file system is damaged; the camera's clock is left "
+                          "alone");
+    else if (zoneLost)
+        logger::transient("clock: the time zone was lost - the camera's clock is left alone until 'tz <zone>' "
+                          "chooses one");
+    else if (!current.clockOff)
+        logger::transient("clock: on - the card sets the camera's clock and time zone ('tz') when it connects");
+    else
+        logger::transient("clock: off - the card leaves the camera's clock alone; set it in the camera's menu");
 }
 
 #ifdef GPXCAM_TEST_COMMANDS
