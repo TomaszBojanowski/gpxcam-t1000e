@@ -201,10 +201,11 @@ afterEach(() => {
 // browser whose port chooser gives the simulated card (serial: false - a browser without Web Serial).
 // serialEvents collects the listeners the page adds to navigator.serial. app: the desktop app
 // (simulatedApp()) instead of a browser.
-// clipboard: navigator.clipboard (none by default, as in a web view without it).
-function openPage(port, { serial = true, serialEvents = {}, app = null, clipboard = null } = {}) {
+// clipboard: navigator.clipboard (none by default, as in a web view without it). page: the HTML, by default
+// docs/index.html.
+function openPage(port, { serial = true, serialEvents = {}, app = null, clipboard = null, page = html } = {}) {
   const elements = {};
-  for (const [tag] of html.matchAll(/<[a-z][a-z0-9]*\b[^>]*>/g)) {
+  for (const [tag] of page.matchAll(/<[a-z][a-z0-9]*\b[^>]*>/g)) {
     const id = / id="([^"]+)"/.exec(tag);
     if (id) elements[id[1]] = new FakeElement((/ class="([^"]*)"/.exec(tag) || [])[1]);
   }
@@ -235,6 +236,11 @@ async function until(check, ms = 3000) {
     if (Date.now() > end) throw new Error(`still not so after ${ms} ms: ${check}`);
   }
 }
+
+// What an element shows when the page put a link into it (showWithLink): its text and the link's.
+const shownText = (part) => part.children.length === 0 ? part.textContent
+  : part.children.map((child) => typeof child === "string" ? child : child.textContent).join("");
+const linkIn = (part) => part.children.find((child) => typeof child !== "string");
 
 // Chooses a zone in the list as a click does; returns its name element.
 async function chooseZone(ui, zone) {
@@ -569,9 +575,24 @@ test("each part of the page is a card with its heading and icon; the favicon is 
   const card = new RegExp(String.raw`<section class="panel section">\s*<h2><svg class="icon"[^>]*>[\s\S]*?<\/svg>` +
     String.raw`([^<]+)(?:<span id="pair-badge"[^>]*><\/span>)?<\/h2>`, "g");
   const cards = [...html.matchAll(card)];
-  assert.deepEqual(cards.map((card) => card[1]), ["The card", "The camera", "The camera's clock", "Location updates",
+  // The clock before the camera: pairing sets the camera's clock, so the time zone comes first.
+  assert.deepEqual(cards.map((card) => card[1]), ["The card", "The camera's clock", "The camera", "Location updates",
     "Sound", "Shutter on the card's button", "Diagnostics"]);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
+});
+
+// A switch whose setting the page does not know (not connected) shows neither on nor off.
+test("a switch in an unknown state is drawn half way, faint", () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(plain, /input\.toggle:indeterminate::after \{ transform: translateX\(8px\); \}/);
+});
+
+// The error panel of a browser without Web Serial drops the panel's own frame; a setting's failed answer, also a
+// p.bad right in its section, keeps the section's.
+test("only the browser's error panel gives up its frame for the error's", () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(plain, /#unsupported:has\(> p\.bad\) \{ padding: 0; border: 0; background: none; box-shadow: none; \}/);
+  assert.doesNotMatch(plain, /\.panel:has\(> p\.bad\)/);
 });
 
 test("motion is short, changes only colours and the toggle's knob, and stops with reduced motion", () => {
@@ -742,6 +763,9 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   const tile = (make, changes = {}) => json(make(state(changes)));
   assert.deepEqual(tile(page.cameraTile), ["good", "Connected", "Sends the position"]);
   assert.deepEqual(tile(page.cameraTile, { paired: false, link: "off" }), ["idle", "Not paired", "Pair it below"]);
+  // pairing is refused then (STORAGE_PAIRING_TEXT)
+  assert.deepEqual(tile(page.cameraTile, { paired: false, link: "off", storage: "damaged" }),
+    ["idle", "Not paired", "Repair the card first"]);
   assert.deepEqual(tile(page.cameraTile, { link: "searching" }),
     ["idle", "Looking for it", "Camera off or out of range"]);
   assert.deepEqual(tile(page.cameraTile, { link: "searching", gpsFix: false }),
@@ -756,7 +780,7 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   assert.deepEqual(tile(page.gpsTile), ["good", "Fix", "11 satellites"]);
   assert.deepEqual(tile(page.gpsTile, { gpsOn: false }), ["idle", "Off", "Saves power"]);
   assert.deepEqual(tile(page.gpsTile, { gpsFix: false, gpsSatellites: 1 }),
-    ["warn", "No fix yet", "1 satellite; outdoors 1\u20133 min"]);
+    ["warn", "No fix yet", "1 satellite; outdoors up to 3 min"]);
   assert.deepEqual(tile(page.batteryTile), ["good", "Charging", "about 89 % \u00b7 4.10 V"]);
   assert.deepEqual(tile(page.batteryTile, { charger: "charged", batteryMv: 4180, batteryPercent: 98 }),
     ["good", "Charged", "100 % \u00b7 4.18 V"]); // charged is full, whatever the voltage gives
@@ -792,14 +816,18 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   const answers = { v: VERSION_1_3, status: statusWith({ tz: "damaged" }), "tz Europe/Warsaw": TZ_SAVED };
   const { ui } = await connected(answers);
   assert.equal(ui["zone-lost"].hidden, false);
-  assert.match(html, /<p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again\.<\/p>/);
+  assert.ok(html.replace(/\s+/g, " ").includes('<p id="zone-lost" class="slow-note hidden" role="status">The card ' +
+    "lost its time zone and leaves the camera's clock alone. Choose the zone below and click Save.</p>"));
   assert.equal(ui.clock.disabled, true);
-  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
+  assert.equal(ui["clock-note"].textContent, ""); // the warning says it
   assert.equal(ui.zones.disabled, false);
-  assert.equal(ui["camera-note"].textContent, "Choose the time zone first: the card lost it.");
+  assert.equal(ui["camera-note"].hidden, true); // paired: no Pair button to explain
   answers.status = statusWith({ tz: "damaged", paired: 0, link: "off" });
   await ui.refresh.fire("click");
   assert.equal(ui["pair-start"].disabled, true);
+  assert.equal(ui["camera-note"].textContent, "Pairing needs the time zone: choose it above.");
+  assert.equal(ui["check-zone"].className, "");
+  assert.equal(ui["check-zone-title"].textContent, "Time zone: lost");
   await chooseZone(ui, "Europe/Warsaw");
   answers.status = STATUS_ANSWER;
   await ui.save.fire("click");
@@ -808,6 +836,44 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");
+});
+
+// A browser may keep the last release's index.html with the new scripts for a few minutes (GitHub Pages caches
+// them for 10 minutes, and the scripts' ?v= changes only with the firmware): the page works without the zone row.
+test("the scripts work with the HTML of before the time zone row on Prepare", async () => {
+  const before = html.replace(/<li id="check-zone"[\s\S]*?<\/li>/, "");
+  assert.notEqual(before, html);
+  const ui = openPage(simulatedCard({ ...CARD_1_3, status: statusWith(NOT_PAIRED) }), { page: before });
+  await ui.connect.fire("click");
+  assert.equal(ui["pair-screen-prepare"].hidden, false);
+  assert.equal(ui["check-gps"].className, "check-done");
+  await ui.disconnect.fire("click");
+});
+
+// Pairing sets the camera's clock once, in the card's zone: the Prepare screen shows it, and the computer's when
+// that differs (the computer's is the one offered to save).
+test("before pairing, the zone the camera's clock will be set in", () => {
+  const warsaw = page.findZone("Europe/Warsaw");
+  assert.deepEqual(json(page.zoneCheck({ ...STATE }, warsaw)),
+    { done: true, title: "Time zone: Europe/Warsaw", detail: "Pairing sets the camera's clock in this zone." });
+  assert.deepEqual(json(page.zoneCheck({ ...STATE }, null)), json(page.zoneCheck({ ...STATE }, warsaw)));
+  assert.deepEqual(json(page.zoneCheck({ ...STATE, timeZone: "America/New_York" }, warsaw)),
+    { done: false, title: "Time zone: America/New_York",
+      detail: "This computer uses Europe/Warsaw. To pair in it, save it above first." });
+  assert.deepEqual(json(page.zoneCheck({ ...STATE, timeZone: page.LOST_ZONE }, warsaw)),
+    { done: false, title: "Time zone: lost", detail: "Choose it above: pairing needs it." });
+});
+
+// The GPS tile's wait is the README's (its measurements: docs/HARDWARE.md).
+test("the first fix the GPS tile promises is the README's", () => {
+  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  assert.ok(readme.includes("the first fix takes up to about 3 minutes"));
+  assert.match(page.gpsTile({ ...STATE, gpsFix: false })[2], /; outdoors up to 3 min$/);
+});
+
+test("a zone the card does not know is from a gpxcam older than the page", () => {
+  assert.deepEqual(json(page.tzAnswerText("Europe/Warsaw", "unknown")),
+    ["The card does not know this time zone: its gpxcam is older than this page. Install the newest gpxcam.", "bad"]);
 });
 
 test("commands go one at a time: the next after the answer to the one before", async () => {
@@ -841,7 +907,10 @@ test("the page shows the state of a card with 'status'", async () => {
   assert.equal(ui["state-zone"].textContent, "Europe/\u200bWarsaw");
   assert.match(ui["state-zone-detail"].textContent, /^Clock on · now UTC\+0[12]:00$/);
   assert.equal(ui["refresh-row"].hidden, false);
-  assert.equal(ui["card-note"].hidden, true);
+  assert.equal(ui["card-note"].hidden, false); // no shutter before 1.8.0
+  assert.equal(shownText(ui["card-note"]),
+    "This card has gpxcam 1.3.0. Install the newest gpxcam to use everything on this page.");
+  assert.equal(linkIn(ui["card-note"]).href, "https://github.com/TomaszBojanowski/gpxcam-t1000e/releases/latest");
   await ui.refresh.fire("click");
   assert.deepEqual(port.written, ["v\n", "status\n", "status\n"]);
   await ui.disconnect.fire("click");
@@ -858,7 +927,8 @@ test("the page sets the time zone of a card with gpxcam 1.2 and says what 1.3.0 
   assert.match(ui["card-lines"].textContent, /^tz: Europe\/Warsaw/);
   assert.equal(ui.state.hidden, true);
   assert.equal(ui["refresh-row"].hidden, true);
-  assert.match(ui["card-note"].textContent, /^gpxcam 1\.2\.0 can only set the time zone from this page/);
+  assert.equal(shownText(ui["card-note"]),
+    "This card has gpxcam 1.2.0. Install the newest gpxcam to use everything on this page.");
   assert.equal(ui.save.disabled, false); // the computer's zone, or nothing, is selected
   await ui.disconnect.fire("click");
 });
@@ -1033,15 +1103,18 @@ test("zone names break after a slash, not inside a word", () => {
 test("the zone to save says whether the card has it already", async () => {
   const port = simulatedCard(CARD_1_3); // the card has Europe/Warsaw
   const ui = openPage(port);
-  await chooseZone(ui, "Europe/Warsaw");
-  assert.match(ui.selected.textContent, /^To save: Europe\/Warsaw, now UTC\+0[12]:00$/);
+  // Not connected: no list, only the computer's zone (the one offered when the card is connected).
+  const computer = page.computerZone();
+  assert.equal(ui.selected.textContent, computer === null ? "" : `This computer's time zone: ${computer.name}` +
+    (page.utcOffsetText(computer.zone) ? ` (${page.utcOffsetText(computer.zone)})` : ""));
   await ui.connect.fire("click");
+  await chooseZone(ui, "Europe/Warsaw");
   assert.match(ui.selected.textContent, /^To save: Europe\/Warsaw, now UTC\+0[12]:00 \(already on the card\)$/);
   await chooseZone(ui, "America/New_York");
   assert.match(ui.selected.textContent, /^To save: America\/New_York, now UTC-0[45]:00$/);
   await chooseZone(ui, "Europe/Warsaw");
   await ui.disconnect.fire("click");
-  assert.match(ui.selected.textContent, /^To save: Europe\/Warsaw, now UTC\+0[12]:00$/);
+  assert.match(ui.selected.textContent, /^This computer's time zone: /);
 });
 
 test("saving a zone: the note about the next connection only when it was saved", async () => {
@@ -1114,13 +1187,9 @@ test("the answers to 'clock', 'sound' and 'updates' are told apart and explained
 test("what the clock and the sound settings mean, also with gpxcam that cannot change them", () => {
   assert.match(page.clockNoteText(true), /^Each time it connects, the card sets the camera's clock/);
   assert.match(page.clockNoteText(false), /set the time and the time zone in the camera's menu\. Pairing still/);
-  assert.match(page.clockNoteText(true, "1.2.0"), /^gpxcam 1\.2\.0 always sets the camera's clock\./);
-  for (const clockOn of [true, false]) {
-    assert.equal(page.clockNoteText(clockOn, null, true),
-      "The card leaves the camera's clock alone until the time zone is chosen.");
-  }
+  assert.equal(page.clockNoteText(true, "1.2.0"), "Needs gpxcam 1.3.0.");
   assert.match(page.soundNoteText(), /^Choosing Loud or Quiet plays two short beeps/);
-  assert.match(page.soundNoteText("1.2.0"), /^gpxcam 1\.2\.0 always plays its sounds loud\./);
+  assert.equal(page.soundNoteText("1.2.0"), "Needs gpxcam 1.3.0.");
   assert.equal(page.soundText("loud"), "All sounds.");
   assert.equal(page.soundText("quiet"), "All sounds, quieter.");
   assert.match(page.soundText("off"), /^Only quiet beeps when you hold the button/);
@@ -1131,9 +1200,13 @@ test("the clock switch follows the card and turns the time zone choice off with 
   const answers = { ...CARD_1_3 };
   const port = simulatedCard(answers);
   const ui = openPage(port);
-  assert.equal(ui.clock.disabled, true); // not connected
-  assert.equal(ui["clock-note"].textContent, "Connect the card to change this setting.");
+  assert.equal(ui.clock.disabled, true); // not connected: the card section says to connect it
+  assert.equal(ui.clock.indeterminate, true); // neither on nor off: the card's setting is not known
+  assert.equal(ui["clock-note"].textContent, "");
+  assert.equal(ui.zones.classList.contains("closed"), true); // only the zone to save, no list
   await ui.connect.fire("click");
+  assert.equal(ui.zones.classList.contains("closed"), false);
+  assert.equal(ui.clock.indeterminate, false);
   assert.equal(ui.clock.checked, true);
   assert.equal(ui.clock.disabled, false);
   assert.equal(ui.zones.disabled, false);
@@ -1171,9 +1244,10 @@ test("the shutter switch is off and locked until the card has it, then follows i
   const port = simulatedCard(answers);
   const ui = openPage(port);
   assert.equal(ui.shutter.disabled, true); // not connected
-  assert.equal(ui.shutter.checked, false);
-  assert.equal(ui["shutter-note"].textContent, "Connect the card to change this setting.");
+  assert.equal(ui.shutter.indeterminate, true);
+  assert.equal(ui["shutter-note"].textContent, "");
   await ui.connect.fire("click");
+  assert.equal(ui.shutter.indeterminate, false);
   assert.equal(ui.shutter.disabled, false);
   assert.equal(ui.shutter.checked, false);
   const note = "Works while the camera is connected. A high note and a long flash: the camera accepted the press. " +
@@ -1197,7 +1271,7 @@ test("the shutter switch is off and locked until the card has it, then follows i
 
   await ui.disconnect.fire("click");
   assert.equal(ui.shutter.disabled, true);
-  assert.equal(ui.shutter.checked, false);
+  assert.equal(ui.shutter.indeterminate, true);
   assert.equal(ui["shutter-answer"].textContent, "");
 });
 
@@ -1209,8 +1283,9 @@ test("with gpxcam before 1.8.0 the shutter switch is off and cannot be changed",
     const { ui } = await connected(answers);
     assert.equal(ui.shutter.checked, false);
     assert.equal(ui.shutter.disabled, true);
-    assert.equal(ui["shutter-note"].textContent,
-      `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`);
+    assert.equal(ui["shutter-note"].textContent, "Needs gpxcam 1.8.0.");
+    assert.equal(shownText(ui["card-note"]),
+      `This card has gpxcam ${version}. Install the newest gpxcam to use everything on this page.`);
     await ui.disconnect.fire("click");
   }
 });
@@ -1220,7 +1295,7 @@ test("with gpxcam 1.2 the clock switch stays on and cannot be changed", async ()
   assert.equal(ui.clock.checked, true);
   assert.equal(ui.clock.disabled, true);
   assert.equal(ui.zones.disabled, false);
-  assert.match(ui["clock-note"].textContent, /^gpxcam 1\.2\.0 always sets the camera's clock\. Switching it off needs/);
+  assert.equal(ui["clock-note"].textContent, "Needs gpxcam 1.3.0.");
   await ui.disconnect.fire("click");
 });
 
@@ -1264,7 +1339,7 @@ test("the sound choice follows the card", async () => {
   const checked = () => [...page.SOUND_SETTINGS].filter((setting) => ui[`sound-${setting}`].checked);
   assert.deepEqual(checked(), []); // not connected
   assert.equal(ui["sound-quiet"].disabled, true);
-  assert.equal(ui["sound-note"].textContent, "Connect the card to change this setting.");
+  assert.equal(ui["sound-note"].textContent, "");
   await ui.connect.fire("click");
   assert.deepEqual(checked(), ["loud"]);
   assert.equal(ui["sound-says"].textContent, "All sounds.");
@@ -1300,8 +1375,9 @@ test("the page offers every location updates setting of the firmware, each with 
   for (const setting of page.UPDATES_SETTINGS) assert.match(html, new RegExp(`id="updates-${setting}" type="radio"`));
 });
 
-// The timings in the page's words, the console's help (src/console_commands.cpp) and README.md ("What it does" and
-// "Normal use", the places in the documentation that give them) are the firmware's (src/link_policy.h).
+// The timings in the page's words, the console's help (src/console_commands.cpp), README.md ("What it does") and
+// docs/GUIDE.md (the card page), the places in the documentation that give them, are the firmware's
+// (src/link_policy.h).
 // The shutter's times in docs/GUIDE.md and docs/PROTOCOL.md are the firmware's (src/button.h, src/shutter.cpp).
 test("the shutter's times in the documentation are the firmware's", () => {
   const value = (file, name) => {
@@ -1363,18 +1439,17 @@ test("the location updates are explained with the firmware's timings", () => {
   assert.match(page.updatesText("frequent"),
     new RegExp(`^Every ${frequent.seconds} seconds, sooner when you move ${frequent.metres} m\\.`));
   assert.equal(page.updatesText(null), "How often the card sends the camera its position.");
-  assert.match(page.updatesNoteText("1.3.0"),
-    new RegExp(`^gpxcam 1\\.3\\.0 sends the position every ${normal.seconds} seconds\\. ` +
-      "Choosing needs version 1\\.4\\.0\\.$"));
+  assert.equal(page.updatesNoteText("1.3.0"), "Needs gpxcam 1.4.0.");
   assert.match(page.updatesNoteText(), /^The camera keeps the last position it got/);
   assert.match(page.updatesNowText({ ...STATE, updates: "frequent", updatesNow: "normal" }),
     new RegExp(`^For now every ${normal.seconds} seconds: the camera answers slowly\\.`));
   const help = readFileSync(new URL("../../src/console_commands.cpp", import.meta.url), "utf8");
   assert.ok(help.includes(`locations every ${normal.seconds} s or every ${frequent.seconds} s`));
   const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
-  assert.ok(readme.includes(`with **Normal** location updates, every ${normal.seconds} s – earlier when it moves ` +
-    `more than ${normal.metres} m; with **Frequent** every ${frequent.seconds} s – earlier when it moves ` +
-    `more than ${frequent.metres} m, at most every ${frequent.minGapSeconds} s.`));
+  const guide = readFileSync(new URL("../../docs/GUIDE.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  assert.ok(guide.includes(`**Normal**, every ${normal.seconds} s and sooner after ${normal.metres} m, or ` +
+    `**Frequent**, every ${frequent.seconds} s and sooner after ${frequent.metres} m, at most every ` +
+    `${frequent.minGapSeconds} s;`));
   assert.ok(readme.includes(`every ${normal.seconds} s, sooner after ${normal.metres} m (Normal), or every ` +
     `${frequent.seconds} s, sooner after ${frequent.metres} m (Frequent).`));
 });
@@ -1410,7 +1485,7 @@ test("the state says when the card cannot read what it saved", () => {
   for (const timeZone of [page.LOST_ZONE, "Europe/Warsaw"]) {
     assert.equal(page.storageNoteText({ ...STATE, storage: "damaged", timeZone }),
       "The card cannot read its saved settings and works with the defaults. The pairing comes from its copy, so it " +
-      "still connects to the camera. Repairing erases the saved settings; the README says how. Then choose the time " +
+      "still connects to the camera. Repairing erases the saved settings; the guide says how. Then choose the time " +
       "zone.");
   }
   for (const storage of ["ok", null]) assert.equal(page.storageNoteText({ ...STATE, storage }), null);
@@ -1422,7 +1497,15 @@ test("a note on the page while the card cannot read what it saved", async () => 
   assert.equal(ui["storage-note"].hidden, true);
   await ui.connect.fire("click");
   assert.equal(ui["storage-note"].hidden, false);
-  assert.match(ui["storage-note"].textContent, /^The card cannot read its saved settings/);
+  assert.match(shownText(ui["storage-note"]), /^The card cannot read its saved settings/);
+  assert.equal(linkIn(ui["storage-note"]).textContent, "the guide");
+  assert.equal(linkIn(ui["storage-note"]).href,
+    "https://github.com/TomaszBojanowski/gpxcam-t1000e/blob/main/docs/GUIDE.md#if-the-card-forgot-its-settings");
+  // The other settings would be refused too: their choices are off, each with the same note.
+  for (const id of ["sound-quiet", "updates-frequent", "shutter"]) assert.equal(ui[id].disabled, true, id);
+  for (const id of ["sound-note", "updates-note", "shutter-note"]) {
+    assert.equal(ui[id].textContent, "The card cannot save this until it is repaired (see the note above).", id);
+  }
   // Pairing and forgetting would be refused: the buttons are off, and the camera note says why.
   for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
   assert.match(ui["camera-note"].textContent, /^The card cannot change the pairing while/);
@@ -1430,10 +1513,13 @@ test("a note on the page while the card cannot read what it saved", async () => 
   assert.equal(ui.zones.disabled, true);
   assert.equal(ui["zone-lost"].hidden, true);
   assert.equal(ui.clock.disabled, true);
-  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
+  assert.equal(ui["clock-note"].textContent,
+    "The card leaves the camera's clock alone until it is repaired (see the note above).");
   answers.status = statusWith({ storage: "ok" }, STATUS_1_4);
   await ui.refresh.fire("click");
   assert.equal(ui["storage-note"].hidden, true);
+  assert.equal(ui["sound-quiet"].disabled, false);
+  assert.equal(ui["sound-note"].textContent, "Choosing Loud or Quiet plays two short beeps at that volume.");
   assert.equal(ui.zones.disabled, false);
   assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
@@ -1448,7 +1534,7 @@ test("the location updates choice follows the card, with a note while the camera
   const checked = () => [...page.UPDATES_SETTINGS].filter((setting) => ui[`updates-${setting}`].checked);
   assert.deepEqual(checked(), []); // not connected
   assert.equal(ui["updates-frequent"].disabled, true);
-  assert.equal(ui["updates-note"].textContent, "Connect the card to change this setting.");
+  assert.equal(ui["updates-note"].textContent, "");
   assert.equal(ui["updates-now"].hidden, true);
   await ui.connect.fire("click");
   assert.deepEqual(checked(), ["normal"]);
@@ -1503,8 +1589,7 @@ test("with gpxcam 1.3 and 1.2 the location updates stay normal and cannot be cha
     assert.equal(ui["updates-normal"].disabled, true, version);
     assert.equal(ui["updates-frequent"].disabled, true, version);
     assert.match(ui["updates-says"].textContent, /^Every 25 seconds/);
-    assert.equal(ui["updates-note"].textContent,
-      `gpxcam ${version} sends the position every 25 seconds. Choosing needs version 1.4.0.`);
+    assert.equal(ui["updates-note"].textContent, "Needs gpxcam 1.4.0.");
     assert.equal(ui["updates-now"].hidden, true);
     await ui.disconnect.fire("click");
   }
@@ -1516,7 +1601,7 @@ test("with gpxcam 1.2 the sound stays loud and cannot be changed", async () => {
   assert.equal(ui["sound-says"].textContent, "All sounds."); // 1.2 plays them loud
   assert.equal(ui["sound-loud"].disabled, true);
   assert.equal(ui["sound-off"].disabled, true);
-  assert.match(ui["sound-note"].textContent, /^gpxcam 1\.2\.0 always plays its sounds loud\. Choosing needs/);
+  assert.equal(ui["sound-note"].textContent, "Needs gpxcam 1.3.0.");
   await ui.disconnect.fire("click");
 });
 
@@ -1869,6 +1954,7 @@ test("pairing from the page: Prepare, the camera, the connection, done, then for
   assert.equal(ui["pair-step-prepare"].attributes["aria-current"], "step");
   assert.equal(ui["check-gps"].className, "check-done"); // a fix: checked by itself
   assert.match(ui["check-gps-detail"].textContent, /^11 satellites – the card knows the time/);
+  assert.equal(ui["check-zone-title"].textContent, "Time zone: Europe/Warsaw"); // pairing sets the clock in it
   assert.equal(ui["pair-wait-note"].textContent,
     "Do not start pairing on the camera yet – this page tells you when.");
   assert.equal(ui["pair-keep"].hidden, true); // nothing paired to keep

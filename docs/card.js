@@ -7,7 +7,7 @@
 const BAUD_RATE = 115200; // any rate works over USB; only the bootloader's reset rate must never be used
 const CARD_USB = { usbVendorId: 0x2886, usbProductId: 0x8057 }; // Seeed, T1000-E running gpxcam (boards/t1000-e.json)
 // The answers the card gives at once: 'v', 'status' and 'p' (src/main.cpp), 'pair', 'pair off' and 'pair
-// prepare' (src/pairing.cpp), 'log' with its last 64 lines (src/log.cpp dumpHistory()).
+// prepare' (src/pairing.cpp), 'log' with its last 256 lines (src/log.cpp dumpHistory()).
 const ANSWER_TIMEOUT_MS = 3000;
 const STATUS_PERIOD_MS = 5000; // the card's state on the page refreshes itself this often
 const PAIRING_STATUS_PERIOD_MS = 2000; // ... and this often while the card pairs
@@ -215,7 +215,8 @@ function tzAnswerText(name, answer) {
   switch (answer) {
     case "saved": return [`Saved: ${name}.`, "good"];
     case "unchanged": return [`${name} was already set on the card.`, "good"];
-    case "unknown": return ["The card does not know this time zone. Is its firmware older than this page?", "bad"];
+    case "unknown": return ["The card does not know this time zone: its gpxcam is older than this page. Install the " +
+      "newest gpxcam.", "bad"];
     case "not-saved": return ["The card could not save the time zone. Try again.", "bad"];
     case "none": return [NO_ANSWER_TEXT, "bad"];
     default: return ["The card answered:", ""];
@@ -260,10 +261,12 @@ const UPDATES_ANSWERS = settingAnswers("updates", UPDATES_SETTINGS,
 const SHUTTER_ANSWERS = settingAnswers("shutter", ["on", "off"], (value) => (value === "on"
   ? "Saved. A double click of the card's button takes a photo while the camera is connected." : "Saved."));
 
-// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null; zoneLost: status tz=damaged.
-function clockNoteText(clockOn, version = null, zoneLost = false) {
-  if (version) return `gpxcam ${version} always sets the camera's clock. Switching it off needs version 1.3.0.`;
-  if (zoneLost) return "The card leaves the camera's clock alone until the time zone is chosen.";
+// Under a setting the card's gpxcam cannot change; the card note says to install the newest (firmwareNoteText()).
+const needsText = (version) => `Needs gpxcam ${version}.`;
+
+// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null.
+function clockNoteText(clockOn, version = null) {
+  if (version) return needsText("1.3.0");
   if (clockOn) return "Each time it connects, the card sets the camera's clock from its GPS, in the time zone below.";
   return "The card leaves the camera's clock alone: set the time and the time zone in the camera's menu. " +
     "Pairing still sets the clock once.";
@@ -281,7 +284,7 @@ function soundText(setting) {
 
 // Under the choice. version: gpxcam that cannot change it (before 1.3.0), or null.
 function soundNoteText(version = null) {
-  if (version) return `gpxcam ${version} always plays its sounds loud. Choosing needs version 1.3.0.`;
+  if (version) return needsText("1.3.0");
   return "Choosing Loud or Quiet plays two short beeps at that volume.";
 }
 
@@ -297,13 +300,13 @@ function updatesText(setting) {
 
 // Under the choice. version: gpxcam that cannot change it (before 1.4.0), or null.
 function updatesNoteText(version = null) {
-  if (version) return `gpxcam ${version} sends the position every 25 seconds. Choosing needs version 1.4.0.`;
+  if (version) return needsText("1.4.0");
   return "The camera keeps the last position it got: on the move, Frequent puts photos closer to where you took them.";
 }
 
 // What the shutter setting means. version: the card's gpxcam when it has no shutter (before 1.8.0), or null.
 function shutterNoteText(version = null) {
-  if (version) return `Taking a photo with the card's button needs gpxcam 1.8.0. This card has ${version}.`;
+  if (version) return needsText("1.8.0");
   return "Works while the camera is connected. A high note and a long flash: the camera accepted the press. " +
     "Three short flashes: it refused. Tested on the LUMIX S5II.";
 }
@@ -320,11 +323,14 @@ function updatesNowText(state) {
 // not save the change (src/pairing_store.h writable()).
 const STORAGE_PAIRING_TEXT = "The card cannot change the pairing while it cannot read its saved settings " +
   "(see the note above).";
+// Its settings too (src/settings_store.h, src/tz_store.h): it answers that it could not write them.
+const STORAGE_SETTING_TEXT = "The card cannot save this until it is repaired (see the note above).";
+const STORAGE_CLOCK_TEXT = "The card leaves the camera's clock alone until it is repaired (see the note above).";
 
 // 'status' tz= of a time zone the card lost with a damaged file or with the file system (src/tz_store.h
 // LOST_ZONE_TEXT): it leaves the camera's clock alone, and cannot pair, until a zone is chosen.
 const LOST_ZONE = "damaged";
-const ZONE_LOST_PAIRING_TEXT = "Choose the time zone first: the card lost it.";
+const ZONE_LOST_PAIRING_TEXT = "Pairing needs the time zone: choose it above.";
 
 // When the card cannot mount its file system (src/storage.h): it works with the default settings, a lost time
 // zone and the pairing from its copy, if it has one (src/pairing_copy.h); only the console command
@@ -334,7 +340,18 @@ function storageNoteText(state) {
   const pairing = state.paired ? "The pairing comes from its copy, so it still connects to the camera."
     : "It has no pairing and cannot connect to the camera.";
   return `The card cannot read its saved settings and works with the defaults. ${pairing} Repairing erases ` +
-    "the saved settings; the README says how. Then choose the time zone.";
+    `the saved settings; ${GUIDE_LINK.phrase} says how. Then choose the time zone.`;
+}
+
+// The links the page puts into a note's text: the words that are the link, and where it goes.
+const GUIDE_LINK = { phrase: "the guide",
+  href: "https://github.com/TomaszBojanowski/gpxcam-t1000e/blob/main/docs/GUIDE.md#if-the-card-forgot-its-settings" };
+const NEWEST_LINK = { phrase: "the newest gpxcam",
+  href: "https://github.com/TomaszBojanowski/gpxcam-t1000e/releases/latest" };
+
+// Under the card's state while its gpxcam lacks something the page offers (the shutter came last, in 1.8.0).
+function firmwareNoteText(version) {
+  return `This card has gpxcam ${version}. Install ${NEWEST_LINK.phrase} to use everything on this page.`;
 }
 
 const isPairAnswer = answerOf("pair: ");
