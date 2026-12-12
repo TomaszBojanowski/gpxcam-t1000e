@@ -71,7 +71,7 @@ function batteryIcon(state) {
 
 // The zone may break after a "/" (zero-width space); its offset now when the browser knows the name.
 function zoneTile(state) {
-  if (state.timeZone === LOST_ZONE) { // with the file system it cannot be chosen until the repair (storageNoteText)
+  if (state.timeZone === LOST_ZONE) { // lost with the file system: it can be chosen after the repair (storageNoteText)
     return ["warn", "Lost", state.storage === "damaged" ? "Clock left alone" : "Choose it again"];
   }
   const name = state.timeZone.replaceAll("/", "/\u200b");
@@ -736,8 +736,8 @@ function startPage() {
     if (running && !cancelled) transport.cancelOlder();
   };
 
-  // The switch as the card has it; the time zone can be chosen unless the clock is off or the card could not save it
-  // (the storage note says what to do).
+  // The switch as the card has it; the time zone can be chosen unless the clock is off or the card cannot save it (a
+  // damaged file system: the storage note says what to do).
   const showClock = () => {
     ui.clock.checked = clockOn === true || oldVersion !== null; // gpxcam 1.2 always sets it
     ui.clockNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT :

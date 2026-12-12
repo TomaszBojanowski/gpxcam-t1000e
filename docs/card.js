@@ -321,8 +321,8 @@ function updatesNowText(state) {
 const STORAGE_PAIRING_TEXT = "The card cannot change the pairing while it cannot read its saved settings " +
   "(see the note above).";
 
-// 'status' tz= of a time zone the card lost with a damaged file or file system (src/tz_store.h LOST_ZONE_TEXT): it
-// leaves the camera's clock alone, and cannot pair, until a zone is chosen.
+// 'status' tz= of a time zone the card lost with a damaged file or with the file system (src/tz_store.h
+// LOST_ZONE_TEXT): it leaves the camera's clock alone, and cannot pair, until a zone is chosen.
 const LOST_ZONE = "damaged";
 const ZONE_LOST_PAIRING_TEXT = "Choose the time zone first: the card lost it.";
 
