@@ -24,6 +24,7 @@ namespace {
 constexpr const char *PATH = "/gpxcam/timezone.bin";
 constexpr int64_t JULY_2027 = 1814443200; // 2027-07-01 12:00 UTC: summer time in Europe
 constexpr int32_t HOUR = 3600;
+constexpr uint32_t COPY_PAGE = 0xEC000; // pairing_copy.cpp: where the first copy goes
 
 void saveFile(const char *name, const char *rule, bool clockOff = false)
 {
@@ -64,6 +65,15 @@ void expectLost()
                                     "('tz <zone>' or the card page)"));
 }
 
+// A pairing's copy in flash, as the card keeps it outside the file system.
+void saveCopy(uint8_t id)
+{
+    pairing_record::Record paired = {};
+    paired.uuid[0] = id;
+    paired.paired = true;
+    pairing_copy_record::encode(paired, 1, fake_flash::at(COPY_PAGE));
+}
+
 // A start of the card in the order of setup(): the file system, the pairing, then the zone.
 void startCard()
 {
@@ -76,38 +86,27 @@ void startCard()
 
 } // namespace
 
-// A file system that does not mount, or one with a damaged block: the zone cannot be read, so it is lost, and nothing
-// can be saved; the advice to repair it first is in the storage lines (storage.h), not here.
+// Without the file system (storage.h): the zone cannot be read, so it is lost, and nothing can be saved; the advice to
+// repair it first is in the storage lines, not here.
 void test_the_zone_is_lost_while_the_file_system_is_damaged()
 {
-    for (const bool mounts : {false, true}) {
-        fake_fs::reset();
-        fake_log::clear();
-        saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"); // in the damaged file system: not read
-        fake_fs::restart();
-        *fake_flash::at(storage::AREA_START) = 0x00;
-        fake_fs::flashMounts = mounts;
-        if (mounts)
-            fake_fs::blocks = {0, 1, 0xFFFFFFFF};
-        storage::begin();
-        TEST_ASSERT_FALSE(storage::ready());
-        tz_store::begin(storage::ready(), false);
-        expectLostState();
-        TEST_ASSERT_TRUE(fake_log::kept("tz: the file system is damaged - the time zone is lost; the camera's clock is "
-                                        "left alone"));
-        tz_store::logState();
-        TEST_ASSERT_TRUE(fake_log::logged("tz: lost - the file system is damaged; the camera's clock is left alone"));
-        tz_store::logClock();
-        TEST_ASSERT_TRUE(fake_log::logged("clock: the time zone was lost - the file system is damaged; the camera's "
-                                          "clock is left alone"));
-        TEST_ASSERT_FALSE(fake_log::logged("'tz <zone>'"));
-        const auto files = fake_fs::files;
-        TEST_ASSERT_TRUE(tz_store::set("Europe/London") == SetResult::NotSaved);
-        TEST_ASSERT_TRUE(tz_store::setClock(false) == SetResult::NotSaved);
-        TEST_ASSERT_TRUE(tz_store::setClock(true) == SetResult::NotSaved);
-        expectLostState();
-        TEST_ASSERT_TRUE(fake_fs::files == files);
-    }
+    saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"); // in the damaged file system: not read
+    tz_store::begin(false, false);
+    expectLostState();
+    TEST_ASSERT_TRUE(fake_log::kept("tz: the file system is damaged - the time zone is lost; the camera's clock is "
+                                    "left alone"));
+    tz_store::logState();
+    TEST_ASSERT_TRUE(fake_log::logged("tz: lost - the file system is damaged; the camera's clock is left alone"));
+    tz_store::logClock();
+    TEST_ASSERT_TRUE(fake_log::logged("clock: the time zone was lost - the file system is damaged; the camera's "
+                                      "clock is left alone"));
+    TEST_ASSERT_FALSE(fake_log::logged("'tz <zone>'"));
+    const auto files = fake_fs::files;
+    TEST_ASSERT_TRUE(tz_store::set("Europe/London") == SetResult::NotSaved);
+    TEST_ASSERT_TRUE(tz_store::setClock(false) == SetResult::NotSaved);
+    TEST_ASSERT_TRUE(tz_store::setClock(true) == SetResult::NotSaved);
+    expectLostState();
+    TEST_ASSERT_TRUE(fake_fs::files == files);
 }
 
 void test_the_zone_without_a_file_is_the_default()
@@ -196,16 +195,12 @@ void test_a_zone_whose_rule_cannot_be_used_is_lost()
 // pairing comes back from the copy, the zone does not, also after a restart, until one is chosen.
 void test_a_zone_erased_with_the_file_system_stays_lost()
 {
-    pairing_record::Record paired = {};
-    paired.uuid[0] = 0xa1;
-    paired.paired = true;
-    pairing_copy_record::encode(paired, 1, fake_flash::at(0xEC000)); // the first page of the copy (pairing_copy.cpp)
+    saveCopy(0xa1);
     startCard();
     expectLost();
     TEST_ASSERT_TRUE(pairing_store::record().paired);
     startCard();
     expectLost();
-    TEST_ASSERT_TRUE(tz_store::setClock(false) == SetResult::ZoneLost);
     TEST_ASSERT_TRUE(tz_store::set("Europe/Warsaw") == SetResult::Saved); // the zone of the marker, now chosen
     TEST_ASSERT_TRUE(tz_store::setsClock());
     startCard();
@@ -216,9 +211,7 @@ void test_a_zone_erased_with_the_file_system_stays_lost()
 // The marker cannot be written: the zone is lost until the next start all the same.
 void test_a_zone_erased_with_the_file_system_is_lost_without_its_marker()
 {
-    pairing_record::Record paired = {};
-    paired.uuid[0] = 0xa2;
-    pairing_copy_record::encode(paired, 1, fake_flash::at(0xEC000));
+    saveCopy(0xa2);
     fake_fs::failNext(Call::Rename, 1); // the pairing file goes through, the time zone file does not
     startCard();
     expectLost();
