@@ -260,9 +260,10 @@ const UPDATES_ANSWERS = settingAnswers("updates", UPDATES_SETTINGS,
 const SHUTTER_ANSWERS = settingAnswers("shutter", ["on", "off"], (value) => (value === "on"
   ? "Saved. A double click of the card's button takes a photo while the camera is connected." : "Saved."));
 
-// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null.
-function clockNoteText(clockOn, version = null) {
+// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null; zoneLost: status tz=damaged.
+function clockNoteText(clockOn, version = null, zoneLost = false) {
   if (version) return `gpxcam ${version} always sets the camera's clock. Switching it off needs version 1.3.0.`;
+  if (zoneLost) return "The card leaves the camera's clock alone until the time zone is chosen.";
   if (clockOn) return "Each time it connects, the card sets the camera's clock from its GPS, in the time zone below.";
   return "The card leaves the camera's clock alone: set the time and the time zone in the camera's menu. " +
     "Pairing still sets the clock once.";

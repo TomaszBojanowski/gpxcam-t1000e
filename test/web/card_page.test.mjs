@@ -794,6 +794,7 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   assert.equal(ui["zone-lost"].hidden, false);
   assert.match(html, /<p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again\.<\/p>/);
   assert.equal(ui.clock.disabled, true);
+  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
   assert.equal(ui.zones.disabled, false);
   assert.equal(ui["camera-note"].textContent, "Choose the time zone first: the card lost it.");
   answers.status = statusWith({ tz: "damaged", paired: 0, link: "off" });
@@ -804,6 +805,7 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   await ui.save.fire("click");
   await until(() => ui["zone-lost"].hidden);
   assert.equal(ui.clock.disabled, false);
+  assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");
 });
@@ -1113,6 +1115,10 @@ test("what the clock and the sound settings mean, also with gpxcam that cannot c
   assert.match(page.clockNoteText(true), /^Each time it connects, the card sets the camera's clock/);
   assert.match(page.clockNoteText(false), /set the time and the time zone in the camera's menu\. Pairing still/);
   assert.match(page.clockNoteText(true, "1.2.0"), /^gpxcam 1\.2\.0 always sets the camera's clock\./);
+  for (const clockOn of [true, false]) {
+    assert.equal(page.clockNoteText(clockOn, null, true),
+      "The card leaves the camera's clock alone until the time zone is chosen.");
+  }
   assert.match(page.soundNoteText(), /^Choosing Loud or Quiet plays two short beeps/);
   assert.match(page.soundNoteText("1.2.0"), /^gpxcam 1\.2\.0 always plays its sounds loud\./);
   assert.equal(page.soundText("loud"), "All sounds.");
@@ -1423,10 +1429,12 @@ test("a note on the page while the card cannot read what it saved", async () => 
   assert.equal(ui.zones.disabled, true);
   assert.equal(ui["zone-lost"].hidden, true);
   assert.equal(ui.clock.disabled, true);
+  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
   answers.status = statusWith({ storage: "ok" }, STATUS_1_4);
   await ui.refresh.fire("click");
   assert.equal(ui["storage-note"].hidden, true);
   assert.equal(ui.zones.disabled, false);
+  assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");

@@ -741,7 +741,7 @@ function startPage() {
   const showClock = () => {
     ui.clock.checked = clockOn === true || oldVersion !== null; // gpxcam 1.2 always sets it
     ui.clockNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT :
-      clockNoteText(clockOn !== false, oldVersion);
+      clockNoteText(clockOn !== false, oldVersion, zoneLost());
     ui.zones.disabled = storageDamaged() || (clockOn === false && !zoneLost());
     ui.zoneLost.classList.toggle("hidden", !zoneLost() || storageDamaged());
     refreshButtons();
