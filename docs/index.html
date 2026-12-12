@@ -121,6 +121,39 @@
 
     <section class="panel section">
       <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5"/>
+          <path d="M12 7.5V12l3 2"/>
+        </svg>The camera's clock</h2>
+      <label class="switch"><input id="clock" type="checkbox" class="toggle" disabled>
+        <span>The card sets the camera's clock and time zone</span></label>
+      <p id="clock-note" class="note"></p>
+      <p id="clock-answer" role="status"></p>
+      <p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again.</p>
+
+      <fieldset id="zones">
+        <legend class="visually-hidden">Time zone</legend>
+        <label for="search">Time zone: search by country, city or zone name</label>
+        <input id="search" type="search" placeholder="e.g. Poland, New York, Tokyo" autocomplete="off">
+        <p id="selected" role="status"></p>
+        <fieldset>
+          <legend class="visually-hidden">Time zones found</legend>
+          <ul id="results"></ul>
+        </fieldset>
+
+        <div class="row gap-top">
+          <button id="save" type="button" disabled>Save</button>
+        </div>
+      </fieldset>
+      <div id="save-answer" class="gap-top hidden">
+        <p id="save-status" role="status"></p>
+        <div id="save-lines" class="card-lines"></div>
+        <p id="save-note" class="note">The camera gets it at the next connection: switch the camera off and
+           on.</p>
+      </div>
+    </section>
+
+    <section class="panel section">
+      <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>
         </svg>The camera<span id="pair-badge" class="pair-badge hidden"></span></h2>
       <p id="camera-note"></p>
@@ -297,39 +330,6 @@
                 which only the gpxcam card app can do.</li>
           </ul>
         </details>
-      </div>
-    </section>
-
-    <section class="panel section">
-      <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5"/>
-          <path d="M12 7.5V12l3 2"/>
-        </svg>The camera's clock</h2>
-      <label class="switch"><input id="clock" type="checkbox" class="toggle" disabled>
-        <span>The card sets the camera's clock and time zone</span></label>
-      <p id="clock-note" class="note"></p>
-      <p id="clock-answer" role="status"></p>
-      <p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again.</p>
-
-      <fieldset id="zones">
-        <legend class="visually-hidden">Time zone</legend>
-        <label for="search">Time zone: search by country, city or zone name</label>
-        <input id="search" type="search" placeholder="e.g. Poland, New York, Tokyo" autocomplete="off">
-        <p id="selected" role="status"></p>
-        <fieldset>
-          <legend class="visually-hidden">Time zones found</legend>
-          <ul id="results"></ul>
-        </fieldset>
-
-        <div class="row gap-top">
-          <button id="save" type="button" disabled>Save</button>
-        </div>
-      </fieldset>
-      <div id="save-answer" class="gap-top hidden">
-        <p id="save-status" role="status"></p>
-        <div id="save-lines" class="card-lines"></div>
-        <p id="save-note" class="note">The camera gets it at the next connection: switch the camera off and
-           on.</p>
       </div>
     </section>
 

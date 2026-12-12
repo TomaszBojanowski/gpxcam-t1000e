@@ -7,7 +7,7 @@
 const BAUD_RATE = 115200; // any rate works over USB; only the bootloader's reset rate must never be used
 const CARD_USB = { usbVendorId: 0x2886, usbProductId: 0x8057 }; // Seeed, T1000-E running gpxcam (boards/t1000-e.json)
 // The answers the card gives at once: 'v', 'status' and 'p' (src/main.cpp), 'pair', 'pair off' and 'pair
-// prepare' (src/pairing.cpp), 'log' with its last 64 lines (src/log.cpp dumpHistory()).
+// prepare' (src/pairing.cpp), 'log' with its last 256 lines (src/log.cpp dumpHistory()).
 const ANSWER_TIMEOUT_MS = 3000;
 const STATUS_PERIOD_MS = 5000; // the card's state on the page refreshes itself this often
 const PAIRING_STATUS_PERIOD_MS = 2000; // ... and this often while the card pairs

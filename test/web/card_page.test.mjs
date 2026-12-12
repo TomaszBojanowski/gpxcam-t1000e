@@ -569,9 +569,18 @@ test("each part of the page is a card with its heading and icon; the favicon is 
   const card = new RegExp(String.raw`<section class="panel section">\s*<h2><svg class="icon"[^>]*>[\s\S]*?<\/svg>` +
     String.raw`([^<]+)(?:<span id="pair-badge"[^>]*><\/span>)?<\/h2>`, "g");
   const cards = [...html.matchAll(card)];
-  assert.deepEqual(cards.map((card) => card[1]), ["The card", "The camera", "The camera's clock", "Location updates",
+  // The clock before the camera: pairing sets the camera's clock, so the time zone comes first.
+  assert.deepEqual(cards.map((card) => card[1]), ["The card", "The camera's clock", "The camera", "Location updates",
     "Sound", "Shutter on the card's button", "Diagnostics"]);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
+});
+
+// The error panel of a browser without Web Serial drops the panel's own frame; a setting's failed answer, also a
+// p.bad right in its section, keeps the section's.
+test("only the browser's error panel gives up its frame for the error's", () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(plain, /#unsupported:has\(> p\.bad\) \{ padding: 0; border: 0; background: none; box-shadow: none; \}/);
+  assert.doesNotMatch(plain, /\.panel:has\(> p\.bad\)/);
 });
 
 test("motion is short, changes only colours and the toggle's knob, and stops with reduced motion", () => {

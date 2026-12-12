@@ -223,7 +223,7 @@ input.toggle:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented label:has(input:disabled) { color: var(--disabled-text); cursor: default; }
 .segmented label:has(input:checked:disabled) { color: var(--accent-text); opacity: var(--disabled-opacity); }
-.says { min-height: 2.9em; margin: var(--s3) 0 0; } /* two lines: the page does not move between settings */
+.says { margin: var(--s3) 0 0; }
 /* In the colour of a tile that is worth a look: the card sends less often than chosen for a while, or
    cannot read what it saved */
 .slow-note { --edge: var(--warn); --edge-tint: var(--warn-tint); margin: var(--s3) 0 0; }
@@ -322,7 +322,7 @@ p.bad {
   border-left-width: 4px;
   color: var(--text);
 }
-.panel:has(> p.bad) { padding: 0; border: 0; background: none; box-shadow: none; } /* the error's frame alone */
+#unsupported:has(> p.bad) { padding: 0; border: 0; background: none; box-shadow: none; } /* the error's frame alone */
 p.bad::before {
   content: "\26A0\FE0E  Error";
   display: block;
