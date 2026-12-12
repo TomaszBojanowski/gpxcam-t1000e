@@ -3,8 +3,6 @@
 // The card page (docs/index.html), after zones.js and card.js: the card's state as tiles, the camera
 // section's pairing screens, diagnostics, and startPage(), which ties them to the page's elements.
 
-const CONNECT_TO_CHANGE_TEXT = "Connect the card to change this setting.";
-
 // ---- The card's state as tiles: [level, word, detail] ----
 
 function satellitesText(count) {
@@ -20,7 +18,9 @@ const BATTERY_VERY_LOW_PERCENT = 10;
 // away a while, the card looks for it with the GPS asleep (link_policy::gpsNeeded): no fix, but nothing to wait for.
 function cameraTile(state) {
   if (state.pair !== "idle") return ["warn", "Pairing", "See the camera section below"];
-  if (!state.paired) return ["idle", "Not paired", "Pair it below"];
+  if (!state.paired) {
+    return ["idle", "Not paired", state.storage === "damaged" ? "Repair the card first" : "Pair it below"];
+  }
   switch (state.link) {
     case "connected": return ["good", "Connected", "Sends the position"];
     case "connecting": return ["warn", "Connecting", "A few seconds"];
@@ -37,7 +37,7 @@ function gpsTile(state) {
   if (!state.gpsOn) return ["idle", "Off", "Saves power"];
   const satellites = satellitesText(state.gpsSatellites);
   if (state.gpsFix) return ["good", "Fix", satellites];
-  return ["warn", "No fix yet", `${satellites}; outdoors 1\u20133 min`];
+  return ["warn", "No fix yet", `${satellites}; outdoors up to 3 min`];
 }
 
 // On USB the battery reads higher than it is, so the percent is only about. When the charger
@@ -288,6 +288,19 @@ function cameraStepText(variant, state, { nearby = false, pauseLeftMs = null } =
 }
 
 // Screen 1: the GPS row, checked by itself from the card's state. { done, detail }
+// Prepare's time zone: pairing sets the camera's clock in the card's zone. computer: the computer's zone (the one
+// offered to save), or null.
+function zoneCheck(state, computer) {
+  if (state.timeZone === LOST_ZONE) {
+    return { done: false, title: "Time zone: lost", detail: "Choose it above: pairing needs it." };
+  }
+  const title = `Time zone: ${state.timeZone}`;
+  if (computer === null || computer.name === state.timeZone) {
+    return { done: true, title, detail: "Pairing sets the camera's clock in this zone." };
+  }
+  return { done: false, title, detail: `This computer uses ${computer.name}. To pair in it, save it above first.` };
+}
+
 function gpsCheck(state) {
   const satellites = satellitesText(state.gpsSatellites);
   if (state.gpsFix) return { done: true, detail: `${satellites} \u2013 the card knows the time.` };
@@ -419,6 +432,9 @@ function startPage() {
     pairSteps: element("pair-steps"),
     checkGps: element("check-gps"),
     checkGpsDetail: element("check-gps-detail"),
+    checkZone: element("check-zone"), // missing in a page cached before it: showPrepare() goes without
+    checkZoneTitle: element("check-zone-title"),
+    checkZoneDetail: element("check-zone-detail"),
     pairStart: element("pair-start"),
     pairKeep: element("pair-keep"),
     pairWaitNote: element("pair-wait-note"),
@@ -537,9 +553,10 @@ function startPage() {
     ui.save.disabled = locked || selected === null;
     ui.refresh.disabled = card === null || refreshing;
     ui.clock.disabled = locked || clockOn === null || zoneLost();
-    for (const choice of soundChoices.values()) choice.disabled = locked || soundSetting === null;
-    for (const choice of updatesChoices.values()) choice.disabled = locked || updatesSetting === null;
-    ui.shutter.disabled = locked || shutterSetting === null;
+    const unsaved = locked || storageDamaged(); // the card would answer that it could not write it
+    for (const choice of soundChoices.values()) choice.disabled = unsaved || soundSetting === null;
+    for (const choice of updatesChoices.values()) choice.disabled = unsaved || updatesSetting === null;
+    ui.shutter.disabled = unsaved || shutterSetting === null;
     const canPair = !locked && lastState !== null && !pairingUnderWay() && !storageDamaged() && !zoneLost();
     for (const button of [ui.pairStart, ui.pairRetry, ui.pairOlder, ui.prepareOlderStart]) button.disabled = !canPair;
     const canPairAgain = !locked && !pairingUnderWay() && !storageDamaged() && !zoneLost();
@@ -596,6 +613,12 @@ function startPage() {
     const gps = gpsCheck(lastState);
     ui.checkGps.className = gps.done ? "check-done" : "";
     ui.checkGpsDetail.textContent = gps.detail;
+    if (ui.checkZone) {
+      const zone = zoneCheck(lastState, computer);
+      ui.checkZone.className = zone.done ? "check-done" : "";
+      ui.checkZoneTitle.textContent = zone.title;
+      ui.checkZoneDetail.textContent = zone.detail;
+    }
     ui.pairKeep.classList.toggle("hidden", !lastState.paired);
     ui.pairWaitNote.textContent = `Do not start pairing on the camera yet \u2013 ${inApp ? "the app" : "this page"} ` +
       "tells you when.";
@@ -652,8 +675,10 @@ function startPage() {
   const showPairing = () => {
     const known = card !== null && lastState !== null && oldVersion === null;
     ui.cameraOld.classList.toggle("hidden", oldVersion === null);
+    const { screen, variant } = known ? pairingScreen(lastState, pairing) : { screen: null, variant: null };
+    const offersPair = screen === "prepare" || screen === "failed"; // where the lost zone's Pair is off
     ui.cameraNote.textContent = card === null ? "Connect the card to pair it with your camera." :
-      storageDamaged() ? STORAGE_PAIRING_TEXT : zoneLost() ? ZONE_LOST_PAIRING_TEXT : "";
+      storageDamaged() ? STORAGE_PAIRING_TEXT : zoneLost() && offersPair ? ZONE_LOST_PAIRING_TEXT : "";
     ui.cameraNote.classList.toggle("hidden", ui.cameraNote.textContent === "");
     ui.pairing.classList.toggle("hidden", !known);
     ui.pairBadge.classList.toggle("hidden", !known);
@@ -662,7 +687,6 @@ function startPage() {
       refreshButtons();
       return;
     }
-    const { screen, variant } = pairingScreen(lastState, pairing);
     const badge = pairingBadge(lastState);
     ui.pairBadge.textContent = badge.text;
     ui.pairBadge.className = `pair-badge ${badge.kind}`.trimEnd();
@@ -740,9 +764,12 @@ function startPage() {
   // damaged file system: the storage note says what to do).
   const showClock = () => {
     ui.clock.checked = clockOn === true || oldVersion !== null; // gpxcam 1.2 always sets it
-    ui.clockNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT :
-      clockNoteText(clockOn !== false, oldVersion, zoneLost());
+    ui.clock.indeterminate = card === null; // not known: neither on nor off
+    // Not connected: the card section says to connect it; a lost zone: its warning says what to do.
+    ui.clockNote.textContent = card === null ? "" : storageDamaged() ? STORAGE_CLOCK_TEXT : zoneLost() ? "" :
+      clockNoteText(clockOn !== false, oldVersion);
     ui.zones.disabled = storageDamaged() || (clockOn === false && !zoneLost());
+    ui.zones.classList.toggle("closed", card === null); // the zone to save, without the list
     ui.zoneLost.classList.toggle("hidden", !zoneLost() || storageDamaged());
     refreshButtons();
   };
@@ -752,7 +779,7 @@ function startPage() {
     const shown = oldVersion !== null ? "loud" : soundSetting; // gpxcam 1.2 always plays loud
     for (const [setting, choice] of soundChoices) choice.checked = setting === shown;
     ui.soundSays.textContent = soundText(shown);
-    ui.soundNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : soundNoteText(oldVersion);
+    ui.soundNote.textContent = card === null ? "" : storageDamaged() ? STORAGE_SETTING_TEXT : soundNoteText(oldVersion);
     refreshButtons();
   };
 
@@ -769,7 +796,7 @@ function startPage() {
     const shown = old !== null ? "normal" : updatesSetting; // before 1.4.0 always normal
     for (const [setting, choice] of updatesChoices) choice.checked = setting === shown;
     ui.updatesSays.textContent = updatesText(shown);
-    ui.updatesNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : updatesNoteText(old);
+    ui.updatesNote.textContent = card === null ? "" : storageDamaged() ? STORAGE_SETTING_TEXT : updatesNoteText(old);
     const slow = card !== null && lastState !== null ? updatesNowText(lastState) : null;
     ui.updatesNow.textContent = slow || "";
     ui.updatesNow.classList.toggle("hidden", slow === null);
@@ -781,7 +808,8 @@ function startPage() {
     const old = oldVersion !== null ? oldVersion
       : card !== null && lastState !== null && lastState.shutter === null ? lastState.version : null;
     ui.shutter.checked = shutterSetting === true;
-    ui.shutterNote.textContent = card === null ? CONNECT_TO_CHANGE_TEXT : shutterNoteText(old);
+    ui.shutter.indeterminate = card === null;
+    ui.shutterNote.textContent = card === null ? "" : storageDamaged() ? STORAGE_SETTING_TEXT : shutterNoteText(old);
     refreshButtons();
   };
 
@@ -790,6 +818,21 @@ function startPage() {
     showSound();
     showUpdates();
     showShutter();
+  };
+
+  // text in target, with link.phrase in it as a link to link.href.
+  const showWithLink = (target, text, link) => {
+    const at = text.indexOf(link.phrase);
+    const anchor = document.createElement("a");
+    anchor.href = link.href;
+    anchor.textContent = link.phrase;
+    target.replaceChildren(text.slice(0, at), anchor, text.slice(at + link.phrase.length));
+  };
+
+  // Under the card's state: what its gpxcam lacks of this page (no shutter before 1.8.0), or nothing.
+  const showFirmwareNote = (version, lacking) => {
+    if (lacking) showWithLink(ui.cardNote, firmwareNoteText(version), NEWEST_LINK);
+    ui.cardNote.classList.toggle("hidden", !lacking);
   };
 
   // A tile: its level as a class (the colour of the dot), the word and the detail.
@@ -807,8 +850,9 @@ function startPage() {
     element("battery-icon").setAttribute("class", `icon battery-icon ${batteryIcon(state)}`);
     showTile("zone", zoneTile(state));
     const storage = storageNoteText(state);
-    ui.storageNote.textContent = storage || "";
+    if (storage) showWithLink(ui.storageNote, storage, GUIDE_LINK);
     ui.storageNote.classList.toggle("hidden", storage === null);
+    showFirmwareNote(state.version, state.shutter === null);
     ui.stateTime.textContent = `Updated ${new Date().toLocaleTimeString()}.`;
     ui.state.classList.remove("hidden");
     ui.refreshRow.classList.remove("hidden");
@@ -870,8 +914,15 @@ function startPage() {
     }
   };
 
-  // The zone that Save would send; the computer's zone is offered first, and it may not be the card's.
+  // The zone that Save would send; the computer's zone is offered first, and it may not be the card's. Not connected:
+  // the computer's zone alone.
   const showSelected = () => {
+    if (card === null) {
+      const offset = computer ? utcOffsetText(computer.zone) : "";
+      ui.selected.textContent = computer ? `This computer's time zone: ${computer.name}${offset ? ` (${offset})` : ""}`
+        : "";
+      return;
+    }
     if (!selected) {
       ui.selected.textContent = "No time zone selected.";
       return;
@@ -935,9 +986,7 @@ function startPage() {
     if (problem) return problem;
     setStatus(ui.cardStatus, `Connected: gpxcam ${version}. Its time zone now:`, "good");
     ui.cardLines.textContent = lines.join("\n");
-    ui.cardNote.textContent = `gpxcam ${version} can only set the time zone from this page. From version 1.3.0 ` +
-      "it also shows the card's state here.";
-    ui.cardNote.classList.remove("hidden");
+    showFirmwareNote(version, true);
     oldVersion = version;
     return null;
   };
