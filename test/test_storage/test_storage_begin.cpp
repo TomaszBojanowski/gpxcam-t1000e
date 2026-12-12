@@ -58,6 +58,10 @@ void test_a_file_system_with_a_damaged_block_is_left_as_it_is()
         TEST_ASSERT_TRUE(fake_log::kept("storage: DAMAGED - the file system 0xED000-0xF4000 has a damaged block; left as "
                                         "it is"));
         TEST_ASSERT_TRUE(fake_log::kept("'storage format yes' erases it"));
+        // The one place that says how to get the time zone back (tz_store.h: it is lost meanwhile).
+        TEST_ASSERT_TRUE(fake_log::kept("storage: the card uses the defaults and leaves the camera's clock "
+                                        "alone; the pairing comes from its copy, if any;"));
+        TEST_ASSERT_TRUE(fake_log::kept("storage: then choose the time zone ('tz <zone>' or the card page)"));
     }
 }
 

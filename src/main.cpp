@@ -294,17 +294,6 @@ void setTimeZone(const char *nameOrRule)
     tz_store::logState();
 }
 
-void logClock()
-{
-    if (tz_store::lost())
-        logger::transient("clock: the time zone was lost - the camera's clock is left alone until 'tz <zone>' "
-                          "chooses one");
-    else if (tz_store::clockOn())
-        logger::transient("clock: on - the card sets the camera's clock and time zone ('tz') when it connects");
-    else
-        logger::transient("clock: off - the card leaves the camera's clock alone; set it in the camera's menu");
-}
-
 // Whether the card sets the camera's clock; it counts from the next connection.
 void setClock(bool on)
 {
@@ -323,7 +312,7 @@ void setClock(bool on)
         logger::line("clock: could not write the time zone file");
         return;
     }
-    logClock();
+    tz_store::logClock();
 }
 
 // What 'off' still plays (sound_rules.h): without it the user cannot tell when to let go.
@@ -542,7 +531,7 @@ void runCommand(char *line)
         setTimeZone(found.argument);
         break;
     case Id::Clock:
-        logClock();
+        tz_store::logClock();
         break;
     case Id::ClockOn:
         setClock(true);
@@ -747,8 +736,8 @@ void setup()
     // After the start logs: the very first start writes flash here.
     if (bleReady && pairing_store::begin())
         pairing_store::logState();
-    tz_store::begin(storage::ready());
-    tz_store::logState();
+    if (tz_store::begin(storage::ready(), pairing_store::restoredMissingFile()))
+        tz_store::logState();
     settings_store::logState();
     link_control::begin(); // starts when a camera is paired
     logHelp();

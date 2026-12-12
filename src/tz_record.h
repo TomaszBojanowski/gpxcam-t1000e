@@ -7,7 +7,9 @@
 //   4        format version, 1
 //   5        clock: 0 = the card sets the camera's clock (as up to 1.2, whose files have 0
 //            here), 1 = it does not ('clock off')
-//   6..7     0, reserved
+//   6        0 = the zone is known; anything else = the zone was lost with the file system
+//            (tz_store.h), and the zone of the record is not used
+//   7        0, reserved
 //   8..55    zone name from the tz table, NUL-terminated, zero-padded; empty for a rule
 //            given directly
 //   56..119  POSIX TZ rule (posix_tz.h), NUL-terminated, zero-padded
@@ -32,6 +34,7 @@ struct Record {
     char name[NAME_SIZE];
     char rule[RULE_SIZE];
     bool clockOff; // the card does not set the camera's clock; false in a record made by {}
+    bool zoneLost; // a stand-in for a zone lost with the file system; false in a record made by {}
 };
 
 enum class Status : uint8_t { Ok, WrongSize, WrongMagic, WrongVersion, BadChecksum, BadText, BadClockFlag };

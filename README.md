@@ -162,7 +162,7 @@ More in [docs/GUIDE.md](docs/GUIDE.md):
   default);
 - [sounds and LED](docs/GUIDE.md#sounds-and-led), and how loud the card is;
 - <a id="if-the-card-forgot-its-settings"></a>[if the card forgot its settings](docs/GUIDE.md#if-the-card-forgot-its-settings):
-  it works with the defaults, stays paired and says so on the card page;
+  it works with the defaults, leaves the camera's clock alone, stays paired and says so on the card page;
 - [known limitations](docs/GUIDE.md#known-limitations);
 - [the serial console](docs/GUIDE.md#serial-console-service).
 

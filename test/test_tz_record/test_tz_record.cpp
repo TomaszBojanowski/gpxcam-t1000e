@@ -19,6 +19,7 @@ namespace {
 
 constexpr const char *WARSAW_RULE = "CET-1CEST,M3.5.0,M10.5.0/3";
 constexpr size_t CLOCK_OFFSET = 5;
+constexpr size_t LOST_OFFSET = 6;
 constexpr size_t NAME_OFFSET = 8;
 constexpr size_t RULE_OFFSET = 56;
 constexpr size_t CRC_OFFSET = 120;
@@ -133,6 +134,31 @@ void test_clock_flag()
     assertDecodeFails(Status::BadClockFlag, data, tz_record::SIZE);
 }
 
+// Byte 6, 0 in every file before it: the zone was lost with the file system, whatever zone the record names.
+void test_lost_flag()
+{
+    Record record = fromInput("Europe/Warsaw");
+    TEST_ASSERT_FALSE(record.zoneLost);
+    record.zoneLost = true;
+    uint8_t data[tz_record::SIZE];
+    tz_record::encode(record, data);
+    TEST_ASSERT_EQUAL_UINT8(1, data[LOST_OFFSET]);
+    TEST_ASSERT_EQUAL_UINT8(0, data[CLOCK_OFFSET]);
+    Record decoded = {};
+    TEST_ASSERT_TRUE(tz_record::decode(data, sizeof(data), &decoded) == Status::Ok);
+    TEST_ASSERT_TRUE(decoded.zoneLost);
+    TEST_ASSERT_FALSE(decoded.clockOff);
+
+    data[LOST_OFFSET] = 0x80;
+    resign(data);
+    TEST_ASSERT_TRUE(tz_record::decode(data, sizeof(data), &decoded) == Status::Ok);
+    TEST_ASSERT_TRUE(decoded.zoneLost);
+    data[LOST_OFFSET] = 0;
+    resign(data);
+    TEST_ASSERT_TRUE(tz_record::decode(data, sizeof(data), &decoded) == Status::Ok);
+    TEST_ASSERT_FALSE(decoded.zoneLost);
+}
+
 void test_round_trip()
 {
     const char *const inputs[] = {"Europe/Warsaw", "Australia/Lord_Howe", "<+0545>-5:45"};
@@ -229,6 +255,7 @@ int main(int, char **)
     RUN_TEST(test_default_is_warsaw);
     RUN_TEST(test_encode_layout);
     RUN_TEST(test_clock_flag);
+    RUN_TEST(test_lost_flag);
     RUN_TEST(test_round_trip);
     RUN_TEST(test_decode_refuses);
     RUN_TEST(test_update_from_table);

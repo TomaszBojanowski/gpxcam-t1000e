@@ -91,6 +91,7 @@ void test_a_new_card_makes_its_id_and_a_copy()
     TEST_ASSERT_EQUAL_HEX8(0x40, record.uuid[6] & 0xF0); // a random UUID (RFC 4122 version 4)
     TEST_ASSERT_EQUAL_HEX8(0x80, record.uuid[8] & 0xC0);
     TEST_ASSERT_TRUE(fileHolds(record));
+    TEST_ASSERT_FALSE(pairing_store::restoredMissingFile());
     TEST_ASSERT_TRUE(pageAt(FIRST_PAGE).kind == Kind::Copy);
     TEST_ASSERT_TRUE(same(record, pageAt(FIRST_PAGE).record));
     TEST_ASSERT_TRUE(fake_log::kept("pair: new card id 11121314-1516-4718-991a-1b1c1d1e1f20 saved in /gpxcam/pairing.bin"));
@@ -138,6 +139,9 @@ void test_a_missing_or_damaged_file_comes_back_from_the_copy()
         TEST_ASSERT_TRUE(fileHolds(madeUp(true, 0xc0)));
         TEST_ASSERT_TRUE(fake_log::kept(damaged ? "pair: /gpxcam/pairing.bin " : "pairing.bin missing - restored"));
         TEST_ASSERT_TRUE(fake_log::kept(" - restored from its copy"));
+        TEST_ASSERT_EQUAL(!damaged, pairing_store::restoredMissingFile()); // a damaged file: not an erased file system
+        TEST_ASSERT_TRUE(start()); // the file is there from now on
+        TEST_ASSERT_FALSE(pairing_store::restoredMissingFile());
     }
 }
 
@@ -160,6 +164,7 @@ void test_a_damaged_file_system_uses_the_copy_read_only()
     TEST_ASSERT_FALSE(pairing_store::writable());
     TEST_ASSERT_TRUE(same(madeUp(true), pairing_store::record()));
     TEST_ASSERT_TRUE(fake_log::kept("pair: the file system is damaged - the pairing comes from its copy"));
+    TEST_ASSERT_FALSE(pairing_store::restoredMissingFile()); // nothing restored into the file system
     TEST_ASSERT_FALSE(pairing_store::saveCamera(CAMERA, pairing_record::DIALECT_OLDER));
     TEST_ASSERT_FALSE(pairing_store::forgetCamera());
     TEST_ASSERT_EQUAL(5, pageAt(FIRST_PAGE).sequence);

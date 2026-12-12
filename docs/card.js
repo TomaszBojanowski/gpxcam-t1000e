@@ -260,9 +260,10 @@ const UPDATES_ANSWERS = settingAnswers("updates", UPDATES_SETTINGS,
 const SHUTTER_ANSWERS = settingAnswers("shutter", ["on", "off"], (value) => (value === "on"
   ? "Saved. A double click of the card's button takes a photo while the camera is connected." : "Saved."));
 
-// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null.
-function clockNoteText(clockOn, version = null) {
+// What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null; zoneLost: status tz=damaged.
+function clockNoteText(clockOn, version = null, zoneLost = false) {
   if (version) return `gpxcam ${version} always sets the camera's clock. Switching it off needs version 1.3.0.`;
+  if (zoneLost) return "The card leaves the camera's clock alone until the time zone is chosen.";
   if (clockOn) return "Each time it connects, the card sets the camera's clock from its GPS, in the time zone below.";
   return "The card leaves the camera's clock alone: set the time and the time zone in the camera's menu. " +
     "Pairing still sets the clock once.";
@@ -320,20 +321,20 @@ function updatesNowText(state) {
 const STORAGE_PAIRING_TEXT = "The card cannot change the pairing while it cannot read its saved settings " +
   "(see the note above).";
 
-// 'status' tz= of a time zone the card lost with a damaged file (src/tz_store.h LOST_ZONE_TEXT): it leaves the
-// camera's clock alone, and cannot pair, until a zone is chosen.
+// 'status' tz= of a time zone the card lost with a damaged file or with the file system (src/tz_store.h
+// LOST_ZONE_TEXT): it leaves the camera's clock alone, and cannot pair, until a zone is chosen.
 const LOST_ZONE = "damaged";
 const ZONE_LOST_PAIRING_TEXT = "Choose the time zone first: the card lost it.";
 
-// When the card cannot mount its file system (src/storage.h): it works with the default settings and
-// the pairing from its copy, if it has one (src/pairing_copy.h); only the console command
+// When the card cannot mount its file system (src/storage.h): it works with the default settings, a lost time
+// zone and the pairing from its copy, if it has one (src/pairing_copy.h); only the console command
 // 'storage format yes' erases what is there. Null otherwise.
 function storageNoteText(state) {
   if (state.storage !== "damaged") return null;
   const pairing = state.paired ? "The pairing comes from its copy, so it still connects to the camera."
     : "It has no pairing and cannot connect to the camera.";
   return `The card cannot read its saved settings and works with the defaults. ${pairing} Repairing erases ` +
-    "the saved settings; the README says how.";
+    "the saved settings; the README says how. Then choose the time zone.";
 }
 
 const isPairAnswer = answerOf("pair: ");

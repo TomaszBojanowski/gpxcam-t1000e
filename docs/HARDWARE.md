@@ -433,7 +433,8 @@ Tested on the card (M2, step 1, `gps on` near a window, cold start, nothing sent
 - **File system** (`src/storage.h`): mounted before Bluefruit with the base class's `Adafruit_LittleFS::begin()`, which
   never formats (`lfs_mount()` of littlefs 1.7 only reads). An area of all 0xFF (a new card) is formatted; anything else
   that does not mount is left as it is, Bluefruit gets a 2 KB littlefs in RAM for its bond directories, the card uses the
-  default settings, and `storage format yes` erases the 7 pages and restarts. `status: storage=ok|damaged`.
+  default settings and a lost time zone ("The time zone file" below), and `storage format yes` erases the 7 pages and
+  restarts. `status: storage=ok|damaged`.
 - **A file system that mounts but is damaged (1.5.0):** littlefs writes 128-byte blocks, but the core's flash
   cache erases and programs the whole 4 KB page (`flash_cache.c`, `flash_cache_flush()`), so a reset in that moment
   (power, watchdog) can erase both halves of a directory, or blocks a file points to. `lfs_mount()` reads only the
@@ -494,7 +495,8 @@ block of the file system (`LFS_BLOCK_SIZE` in the core's `InternalFileSystem.cpp
 | 0–3 | magic `GXTZ` |
 | 4 | format version = 1 |
 | 5 | clock (1.3.0): 0 = the card sets the camera's clock (also in the files of 1.2), 1 = it does not (`clock off`) |
-| 6–7 | 0 (reserved) |
+| 6 | the zone lost with the file system: 0 = no; anything else = yes, and the zone of the record is not used |
+| 7 | 0 (reserved) |
 | 8–55 | zone name from the table, NUL-terminated, zero-padded (empty for a rule given directly) |
 | 56–119 | POSIX TZ rule, NUL-terminated, zero-padded |
 | 120–123 | CRC-32 (IEEE 802.3, as zlib) of bytes 0–119, little-endian |
@@ -505,6 +507,13 @@ block of the file system (`LFS_BLOCK_SIZE` in the core's `InternalFileSystem.cpp
   the clock on (`tz_store::lost()`, tested on the PC). A guessed zone would set the camera's clock wrong, also for
   someone abroad or with the clock off. Setting the zone that is already saved writes nothing (the first `tz`, also
   with Europe/Warsaw, writes the file).
+- **A damaged file system loses the zone too**, and nothing is written: `tz` and `clock` answer "could not write the
+  time zone file", the card page turns off the choice of a zone, and the storage lines say to repair it first.
+- **A zone that went with the file system:** if `pairing.bin` was missing and came back from its copy (after `storage
+  format yes`, or back from another firmware) and there is no `timezone.bin` either, the card writes a record with
+  byte 6 set, so the zone stays lost across restarts until `tz` saves one (tested on the PC). A new card has no copy
+  and gets Europe/Warsaw; a damaged `pairing.bin` does not count. gpxcam up to 1.9 reads this byte as reserved
+  and takes the record's zone, Europe/Warsaw.
 - **A name from the table takes the table's current rule** when the card starts; the saved rule is only the
   fallback. So a newer firmware with a newer tz database updates a saved zone by itself.
 - **Writing** as the pairing file: a temporary file, `rename`, a check read (`src/record_file.cpp` since 1.3.0,
@@ -750,10 +759,10 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   waiting_gps, searching, connecting, waiting_wifi, pausing; `pair_result` (of the last pairing since the start) none,
   paired, not_saved, not_possible, no_gps_fix, no_camera, not_in_pairing_mode (a LUMIX camera seen, but not in state
   `03`), failed, cancelled; `tz` the zone name, or the POSIX rule when it was given directly, or `damaged` (the zone
-  lost with a damaged file, "The time zone file" above); `sound` loud, quiet, off; `updates` and `updates_now` normal,
-  frequent; `shutter` on, off; `watchdog_restart` 1 after a restart by the watchdog; `storage` ok, damaged. A later
-  version may add keys; a changed meaning raises `format`. Every line fits one log line (at most 125 characters); the
-  lines are not kept in the log history, as the page asks every 5 s (every 2 s while pairing).
+  lost with a damaged file or with the file system, "The time zone file" above); `sound` loud, quiet, off; `updates` and
+  `updates_now` normal, frequent; `shutter` on, off; `watchdog_restart` 1 after a restart by the watchdog; `storage`
+  ok, damaged. A later version may add keys; a changed meaning raises `format`. Every line fits one log line (at most
+  125 characters); the lines are not kept in the log history, as the page asks every 5 s (every 2 s while pairing).
 - **The card page** sends only the commands of `test/commands.json`, one command at a time (answers are told
   apart only by their first word). The old address `/timezone/` leads to it.
 - **Size:** flash +3.0 KB over 1.2.0, about 160.6 KB in all; RAM +8 bytes.

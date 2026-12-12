@@ -776,6 +776,9 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   // A damaged time zone file (status tz=damaged): the card leaves the camera's clock alone until a zone is chosen.
   assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged" }), ["warn", "Lost", "Choose it again"]);
   assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged", clockOn: false }), ["warn", "Lost", "Choose it again"]);
+  // Lost with the file system: it cannot be chosen until the repair, which the storage note explains.
+  assert.deepEqual(tile(page.zoneTile, { timeZone: "damaged", storage: "damaged" }),
+    ["warn", "Lost", "Clock left alone"]);
 });
 
 test("a lost time zone is shown by the word the firmware gives in 'status'", () => {
@@ -791,6 +794,7 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   assert.equal(ui["zone-lost"].hidden, false);
   assert.match(html, /<p id="zone-lost" class="slow-note hidden" role="status">The time zone was lost &ndash; choose it again\.<\/p>/);
   assert.equal(ui.clock.disabled, true);
+  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
   assert.equal(ui.zones.disabled, false);
   assert.equal(ui["camera-note"].textContent, "Choose the time zone first: the card lost it.");
   answers.status = statusWith({ tz: "damaged", paired: 0, link: "off" });
@@ -801,6 +805,7 @@ test("a lost time zone is shown, and choosing one puts everything back", async (
   await ui.save.fire("click");
   await until(() => ui["zone-lost"].hidden);
   assert.equal(ui.clock.disabled, false);
+  assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");
 });
@@ -1110,6 +1115,10 @@ test("what the clock and the sound settings mean, also with gpxcam that cannot c
   assert.match(page.clockNoteText(true), /^Each time it connects, the card sets the camera's clock/);
   assert.match(page.clockNoteText(false), /set the time and the time zone in the camera's menu\. Pairing still/);
   assert.match(page.clockNoteText(true, "1.2.0"), /^gpxcam 1\.2\.0 always sets the camera's clock\./);
+  for (const clockOn of [true, false]) {
+    assert.equal(page.clockNoteText(clockOn, null, true),
+      "The card leaves the camera's clock alone until the time zone is chosen.");
+  }
   assert.match(page.soundNoteText(), /^Choosing Loud or Quiet plays two short beeps/);
   assert.match(page.soundNoteText("1.2.0"), /^gpxcam 1\.2\.0 always plays its sounds loud\./);
   assert.equal(page.soundText("loud"), "All sounds.");
@@ -1396,11 +1405,19 @@ test("the state says when the card cannot read what it saved", () => {
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged" }), /the pairing comes from its copy/i);
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged", paired: false }),
     /It has no pairing and cannot connect to the camera\./);
+  // The time zone is lost with the file system (src/tz_store.h): it is chosen after the repair; the clock note and the
+  // zone tile say that the clock is left alone meanwhile.
+  for (const timeZone of [page.LOST_ZONE, "Europe/Warsaw"]) {
+    assert.equal(page.storageNoteText({ ...STATE, storage: "damaged", timeZone }),
+      "The card cannot read its saved settings and works with the defaults. The pairing comes from its copy, so it " +
+      "still connects to the camera. Repairing erases the saved settings; the README says how. Then choose the time " +
+      "zone.");
+  }
   for (const storage of ["ok", null]) assert.equal(page.storageNoteText({ ...STATE, storage }), null);
 });
 
 test("a note on the page while the card cannot read what it saved", async () => {
-  const answers = { v: VERSION_1_4, status: statusWith({ storage: "damaged" }, STATUS_1_4) };
+  const answers = { v: VERSION_1_4, status: statusWith({ storage: "damaged", tz: "damaged" }, STATUS_1_4) };
   const ui = openPage(simulatedCard(answers));
   assert.equal(ui["storage-note"].hidden, true);
   await ui.connect.fire("click");
@@ -1409,9 +1426,16 @@ test("a note on the page while the card cannot read what it saved", async () => 
   // Pairing and forgetting would be refused: the buttons are off, and the camera note says why.
   for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, true, id);
   assert.match(ui["camera-note"].textContent, /^The card cannot change the pairing while/);
+  // It could not save a zone: the zones are off, and the storage note, not the lost zone's, says what to do.
+  assert.equal(ui.zones.disabled, true);
+  assert.equal(ui["zone-lost"].hidden, true);
+  assert.equal(ui.clock.disabled, true);
+  assert.equal(ui["clock-note"].textContent, "The card leaves the camera's clock alone until the time zone is chosen.");
   answers.status = statusWith({ storage: "ok" }, STATUS_1_4);
   await ui.refresh.fire("click");
   assert.equal(ui["storage-note"].hidden, true);
+  assert.equal(ui.zones.disabled, false);
+  assert.match(ui["clock-note"].textContent, /^Each time it connects/);
   for (const id of ["pair-again", "refused-again", "forget", "forget-yes"]) assert.equal(ui[id].disabled, false, id);
   assert.equal(ui["camera-note"].hidden, true);
   await ui.disconnect.fire("click");

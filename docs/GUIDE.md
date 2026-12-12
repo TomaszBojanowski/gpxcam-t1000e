@@ -76,7 +76,8 @@ With a [serial terminal](../README.md#with-a-serial-terminal):
 
 If the file that keeps the time zone is damaged, the card does not guess one: it leaves the
 camera's clock alone, and does not pair, until you choose a zone again. The card page says "The
-time zone was lost – choose it again"; `status` has `tz=damaged`.
+time zone was lost – choose it again"; `status` has `tz=damaged`. The zone is lost too while the card's
+file system is damaged, and after its repair: see [If the card forgot its settings](#if-the-card-forgot-its-settings).
 
 ## Leave the camera's clock alone
 
@@ -145,8 +146,8 @@ updates.
 From 1.4.0 the card never erases its stored settings by itself. If it cannot read them – its
 file system is damaged, as after the hang described in
 [docs/HARDWARE.md](HARDWARE.md#the-hang-of-2026-10-24) – it:
-- works with the default settings: sound Loud, the clock on, Europe/Warsaw, location updates
-  Normal, the shutter off;
+- works with the default settings: sound Loud, location updates Normal, the shutter off;
+- leaves the camera's clock alone: the time zone is lost (`status` has `tz=damaged`);
 - stays paired with the camera, from the copy of its pairing, and connects as usual;
 - says so: the card page shows a note, `p` shows `storage: DAMAGED`, `status` has
   `storage=damaged`;
@@ -156,7 +157,7 @@ file system is damaged, as after the hang described in
 To repair it, send `storage format yes` in a [serial terminal](../README.md#with-a-serial-terminal); the card
 page never sends it. The card erases its file system, restarts and takes the pairing back from its
 copy. The time zone, the sound, the clock, location update and shutter settings and the battery log
-are lost: set them again on the card page.
+are lost: choose the time zone first, then set the rest again on the card page.
 
 ## Known limitations
 

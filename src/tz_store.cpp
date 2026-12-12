@@ -20,7 +20,7 @@ tz_record::Record current = {};
 posix_tz::Rule currentRule = {};
 bool fileSystemReady = false;
 bool savedInFile = false; // current comes from the file (its rule maybe from a newer tz table)
-bool zoneLost = false;    // a damaged file or a rule that cannot be used: the camera's clock is left alone
+bool zoneLost = false;    // no usable zone (lost(), begin() says when): the camera's clock is left alone
 
 void useDefault()
 {
@@ -59,38 +59,59 @@ void loseZone()
                  "the card page)");
 }
 
+// The zone went with an erased or replaced file system: kept as lost in its file, so that a restart does not bring
+// the default zone back before one is chosen.
+void markLost()
+{
+    tz_record::Record marker = tz_record::defaultRecord();
+    marker.zoneLost = true;
+    if (!writeFile(marker))
+        logger::line("tz: could not write the time zone file");
+    loseZone();
+}
+
 } // namespace
 
 namespace tz_store {
 
-void begin(bool fileSystemMounted)
+bool begin(bool fileSystemMounted, bool pairingFileWasMissing)
 {
     useDefault();
     zoneLost = false;
     fileSystemReady = fileSystemMounted;
-    if (!fileSystemReady) {
-        logger::line("tz: file system not available - using %s", current.name);
-        return;
+    if (!fileSystemReady) { // its file cannot be read: the zone is lost (storage.h says how to repair it)
+        zoneLost = true;
+        logger::line("tz: the file system is damaged - the time zone is lost; the camera's clock is left alone");
+        return false;
     }
     tz_record::Record loaded;
     tz_record::Status status = tz_record::Status::Ok;
-    if (!readFile(&loaded, &status))
-        return; // never set: the default zone
+    if (!readFile(&loaded, &status)) {
+        if (!pairingFileWasMissing)
+            return true; // never set: the default zone
+        markLost();
+        return false;
+    }
     if (status != tz_record::Status::Ok) {
         logger::line("tz: %s is damaged (%s)", PATH, tz_record::statusText(status));
         loseZone();
-        return;
+        return false;
+    }
+    if (loaded.zoneLost) {
+        loseZone();
+        return false;
     }
     tz_record::updateFromTable(&loaded);
     posix_tz::Rule parsed;
     if (!posix_tz::parse(loaded.rule, &parsed)) {
         logger::line("tz: the rule in %s cannot be used", PATH);
         loseZone();
-        return;
+        return false;
     }
     current = loaded;
     currentRule = parsed;
     savedInFile = true;
+    return true;
 }
 
 const posix_tz::Rule &rule()
@@ -140,13 +161,15 @@ bool setsClock()
 
 SetResult setClock(bool on)
 {
+    if (!fileSystemReady)
+        return SetResult::NotSaved;
     if (zoneLost)
         return SetResult::ZoneLost;
     tz_record::Record wanted = current;
     wanted.clockOff = !on;
     if (savedInFile && sameRecord(wanted, current))
         return SetResult::Unchanged;
-    if (!fileSystemReady || !writeFile(wanted))
+    if (!writeFile(wanted))
         return SetResult::NotSaved;
     current = wanted;
     savedInFile = true;
@@ -155,6 +178,10 @@ SetResult setClock(bool on)
 
 void logState()
 {
+    if (zoneLost && !fileSystemReady) {
+        logger::transient("tz: lost - the file system is damaged; the camera's clock is left alone");
+        return;
+    }
     if (zoneLost) {
         logger::transient("tz: lost - the camera's clock is left alone until a zone is chosen ('tz <zone>')");
         return;
@@ -179,6 +206,20 @@ void logState()
                       camera.standardOffsetMinutes, camera.summerTime ? " + summer time" : "");
 }
 
+void logClock()
+{
+    if (zoneLost && !fileSystemReady)
+        logger::transient("clock: the time zone was lost - the file system is damaged; the camera's clock is left "
+                          "alone");
+    else if (zoneLost)
+        logger::transient("clock: the time zone was lost - the camera's clock is left alone until 'tz <zone>' "
+                          "chooses one");
+    else if (!current.clockOff)
+        logger::transient("clock: on - the card sets the camera's clock and time zone ('tz') when it connects");
+    else
+        logger::transient("clock: off - the card leaves the camera's clock alone; set it in the camera's menu");
+}
+
 #ifdef GPXCAM_TEST_COMMANDS
 void damageForTest()
 {
@@ -190,7 +231,7 @@ void damageForTest()
         return;
     }
     logger::line("tz: TEST - %s written with a wrong checksum, read again as at a start", PATH);
-    begin(true);
+    begin(true, false);
 }
 #endif
 
