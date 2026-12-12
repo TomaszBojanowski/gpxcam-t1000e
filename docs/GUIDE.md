@@ -5,14 +5,15 @@ and LED, a damaged file system, known limitations, Meshtastic, and the serial co
 
 ## The card page in detail
 
-[The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/), and the desktop app with it:
+[The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/), and the gpxcam card app with it:
 - it shows the card's state: firmware, battery, GPS, the camera link and the time zone, refreshed
   every few seconds;
 - it pairs the card with the camera, step by step, and says why if pairing fails; it can also
   forget the paired camera;
 - it sets whether the card sets the camera's clock, and the time zone;
 - it sets how loud the card is (see [Sounds and LED](#sounds-and-led));
-- it sets how often the card sends the position, Normal or Frequent (see [Normal use](#normal-use));
+- it sets how often the card sends the position: **Normal**, every 25 s and sooner after 20 m, or
+  **Frequent**, every 5 s and sooner after 5 m, at most every 2 s;
 - it sets whether a double click of the card's button takes a photo (see [The shutter on the card's
   button](#the-shutter-on-the-cards-button));
 - when something does not work, it copies the card's log, or a 30-second scan of the Bluetooth
@@ -66,7 +67,7 @@ The time zone changes only the camera's local time; the position and the GPS tim
 depend on it. The card keeps the setting through restarts and firmware updates and switches summer
 time by itself, with the rules of the tz database (IANA).
 
-With a [serial terminal](../README.md#with-a-serial-terminal):
+With a [serial terminal](#serial-console-service):
 
 | Command | What it does |
 |---|---|
@@ -154,7 +155,7 @@ file system is damaged, as after the hang described in
 - saves no changes: pairing, forgetting the camera and the settings are refused until it is
   repaired.
 
-To repair it, send `storage format yes` in a [serial terminal](../README.md#with-a-serial-terminal); the card
+To repair it, send `storage format yes` in a [serial terminal](#serial-console-service); the card
 page never sends it. The card erases its file system, restarts and takes the pairing back from its
 copy. The time zone, the sound, the clock, location update and shutter settings and the battery log
 are lost: choose the time zone first, then set the rest again on the card page.
@@ -190,9 +191,13 @@ Coming back to gpxcam (1.4.0 or newer) later:
 
 ## Serial console (service)
 
-```
-pio device monitor
-```
+Any terminal at **115200 baud** (never 1200: that rate restarts the card into its bootloader):
+- Windows: the Serial Monitor of the Arduino IDE (any line ending except "No line ending"), or PuTTY
+  (connection type Serial, the card's COM port from the Device Manager, speed 115200);
+- macOS: `screen /dev/cu.usbmodem* 115200` (leave it with Ctrl+A, then K and Y);
+- Linux: `screen /dev/ttyACM0 115200`, or `pio device monitor` in this repository.
+
+The card does not show what you type: type the command and press Enter.
 
 | Command | What it does |
 |---|---|
@@ -203,7 +208,7 @@ pio device monitor
 | `off` | power off after a 15 s countdown (refused with USB; a short press cancels) |
 | `dfu` | restart into the UF2 bootloader for flashing |
 | `pair` / `pair off` | start / cancel pairing (as click + hold); the card finds out whether the camera is a newer or an older one |
-| `pair older` | pairing for an older camera that `pair` does not recognise; it waits up to 5 minutes for the Wi-Fi step of [the desktop app](../README.md#the-desktop-app) |
+| `pair older` | pairing for an older camera that `pair` does not recognise; it waits up to 5 minutes for the Wi-Fi step of [the gpxcam card app](../README.md#the-desktop-app) |
 | `pair prepare` | switch the GPS on for 10 minutes, so that pairing finds the time ready (the card page sends it on connecting to a card that is not paired) |
 | `unpair` | forget the paired camera (the card id stays: to pair with that camera again, delete every "T1000-E" in its Bluetooth menu too) |
 | `tz` / `tz NAME` / `tz RULE` | show / set the time zone, see [Set the time zone](../README.md#set-the-time-zone) |

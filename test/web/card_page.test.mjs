@@ -1375,8 +1375,9 @@ test("the page offers every location updates setting of the firmware, each with 
   for (const setting of page.UPDATES_SETTINGS) assert.match(html, new RegExp(`id="updates-${setting}" type="radio"`));
 });
 
-// The timings in the page's words, the console's help (src/console_commands.cpp) and README.md ("What it does" and
-// "Normal use", the places in the documentation that give them) are the firmware's (src/link_policy.h).
+// The timings in the page's words, the console's help (src/console_commands.cpp), README.md ("What it does") and
+// docs/GUIDE.md (the card page), the places in the documentation that give them, are the firmware's
+// (src/link_policy.h).
 // The shutter's times in docs/GUIDE.md and docs/PROTOCOL.md are the firmware's (src/button.h, src/shutter.cpp).
 test("the shutter's times in the documentation are the firmware's", () => {
   const value = (file, name) => {
@@ -1445,9 +1446,10 @@ test("the location updates are explained with the firmware's timings", () => {
   const help = readFileSync(new URL("../../src/console_commands.cpp", import.meta.url), "utf8");
   assert.ok(help.includes(`locations every ${normal.seconds} s or every ${frequent.seconds} s`));
   const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
-  assert.ok(readme.includes(`with **Normal** location updates, every ${normal.seconds} s – earlier when it moves ` +
-    `more than ${normal.metres} m; with **Frequent** every ${frequent.seconds} s – earlier when it moves ` +
-    `more than ${frequent.metres} m, at most every ${frequent.minGapSeconds} s.`));
+  const guide = readFileSync(new URL("../../docs/GUIDE.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  assert.ok(guide.includes(`**Normal**, every ${normal.seconds} s and sooner after ${normal.metres} m, or ` +
+    `**Frequent**, every ${frequent.seconds} s and sooner after ${frequent.metres} m, at most every ` +
+    `${frequent.minGapSeconds} s;`));
   assert.ok(readme.includes(`every ${normal.seconds} s, sooner after ${normal.metres} m (Normal), or every ` +
     `${frequent.seconds} s, sooner after ${frequent.metres} m (Frequent).`));
 });
