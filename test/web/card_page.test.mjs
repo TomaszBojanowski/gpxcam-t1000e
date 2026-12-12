@@ -1405,13 +1405,14 @@ test("the state says when the card cannot read what it saved", () => {
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged" }), /the pairing comes from its copy/i);
   assert.match(page.storageNoteText({ ...STATE, storage: "damaged", paired: false }),
     /It has no pairing and cannot connect to the camera\./);
-  // The time zone is lost with the file system (src/tz_store.h): the clock is left alone, the zone chosen after the
-  // repair. A firmware that still sets the clock in the default zone (tz=Europe/Warsaw) is not said to leave it.
-  const lost = page.storageNoteText({ ...STATE, storage: "damaged", timeZone: page.LOST_ZONE });
-  assert.match(lost,
-    /^The card cannot read its saved settings: it works with the defaults and leaves the camera's clock alone\./);
-  assert.match(lost, /Repairing erases the saved settings; the README says how\. Then choose the time zone\.$/);
-  assert.doesNotMatch(page.storageNoteText({ ...STATE, storage: "damaged" }), /clock/);
+  // The time zone is lost with the file system (src/tz_store.h): it is chosen after the repair; the clock note and the
+  // zone tile say that the clock is left alone meanwhile.
+  for (const timeZone of [page.LOST_ZONE, "Europe/Warsaw"]) {
+    assert.equal(page.storageNoteText({ ...STATE, storage: "damaged", timeZone }),
+      "The card cannot read its saved settings and works with the defaults. The pairing comes from its copy, so it " +
+      "still connects to the camera. Repairing erases the saved settings; the README says how. Then choose the time " +
+      "zone.");
+  }
   for (const storage of ["ok", null]) assert.equal(page.storageNoteText({ ...STATE, storage }), null);
 });
 
