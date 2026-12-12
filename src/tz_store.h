@@ -8,10 +8,10 @@
 
 namespace tz_store {
 
-// Loads the zone; call once in setup() with storage::ready(). A missing file means the default zone, unless the pairing
-// file was missing too: the zone went with the file system and stays lost (tz_record.h, byte 6). A damaged file or file
-// system, or a rule that cannot be used, also loses the zone (logged); without the file system nothing is written.
-void begin(bool fileSystemMounted, bool pairingFileWasMissing);
+// Loads the zone; call once in setup() with storage::ready(). A missing file is the default zone, unless the pairing
+// file was missing too (the zone went with the file system: tz_record.h, byte 6). That, a damaged file or file system,
+// or a rule that cannot be used loses the zone: logged here, and false (logState() would repeat it); otherwise true.
+bool begin(bool fileSystemMounted, bool pairingFileWasMissing);
 
 // What 'status' shows as the zone while it is lost (status_text.h: tz=).
 constexpr const char *LOST_ZONE_TEXT = "damaged";

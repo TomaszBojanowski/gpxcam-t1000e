@@ -74,14 +74,14 @@ void saveCopy(uint8_t id)
     pairing_copy_record::encode(paired, 1, fake_flash::at(COPY_PAGE));
 }
 
-// A start of the card in the order of setup(): the file system, the pairing, then the zone.
-void startCard()
+// A start of the card in the order of setup(): the file system, the pairing, then the zone; begin()'s result.
+bool startCard()
 {
     fake_fs::restart();
     *fake_flash::at(storage::AREA_START) = 0x00; // data in the area: never formatted at start
     storage::begin();
     TEST_ASSERT_TRUE(pairing_store::begin());
-    tz_store::begin(storage::ready(), pairing_store::restoredMissingFile());
+    return tz_store::begin(storage::ready(), pairing_store::restoredMissingFile());
 }
 
 } // namespace
@@ -91,7 +91,7 @@ void startCard()
 void test_the_zone_is_lost_while_the_file_system_is_damaged()
 {
     saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"); // in the damaged file system: not read
-    tz_store::begin(false, false);
+    TEST_ASSERT_FALSE(tz_store::begin(false, false)); // its one line at the start is logged
     expectLostState();
     TEST_ASSERT_TRUE(fake_log::kept("tz: the file system is damaged - the time zone is lost; the camera's clock is "
                                     "left alone"));
@@ -111,7 +111,7 @@ void test_the_zone_is_lost_while_the_file_system_is_damaged()
 
 void test_the_zone_without_a_file_is_the_default()
 {
-    tz_store::begin(true, false);
+    TEST_ASSERT_TRUE(tz_store::begin(true, false)); // logState() says which zone
     expectDefault();
     TEST_ASSERT_FALSE(fake_log::kept("tz:"));
 }
@@ -169,7 +169,7 @@ void test_a_damaged_zone_file_loses_the_zone()
 {
     saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0", true);
     fake_fs::files[PATH][10] ^= 0x01;
-    tz_store::begin(true, false);
+    TEST_ASSERT_FALSE(tz_store::begin(true, false));
     expectLost();
     TEST_ASSERT_TRUE(fake_log::kept("tz: /gpxcam/timezone.bin is damaged ("));
     fake_log::clear();
@@ -182,7 +182,7 @@ void test_a_damaged_zone_file_loses_the_zone()
 void test_a_zone_whose_rule_cannot_be_used_is_lost()
 {
     saveFile("", "XYZ");
-    tz_store::begin(true, false);
+    TEST_ASSERT_FALSE(tz_store::begin(true, false));
     expectLost();
     TEST_ASSERT_TRUE(fake_log::kept("tz: the rule in /gpxcam/timezone.bin cannot be used"));
     saveFile("Europe/London", "GMT0BST,M3.5.0/1,M10.5.0"); // a good file at the next start
@@ -196,14 +196,14 @@ void test_a_zone_whose_rule_cannot_be_used_is_lost()
 void test_a_zone_erased_with_the_file_system_stays_lost()
 {
     saveCopy(0xa1);
-    startCard();
+    TEST_ASSERT_FALSE(startCard());
     expectLost();
     TEST_ASSERT_TRUE(pairing_store::record().paired);
-    startCard();
+    TEST_ASSERT_FALSE(startCard());
     expectLost();
     TEST_ASSERT_TRUE(tz_store::set("Europe/Warsaw") == SetResult::Saved); // the zone of the marker, now chosen
     TEST_ASSERT_TRUE(tz_store::setsClock());
-    startCard();
+    TEST_ASSERT_TRUE(startCard());
     TEST_ASSERT_FALSE(tz_store::lost());
     TEST_ASSERT_EQUAL_STRING("Europe/Warsaw", tz_store::zoneText());
 }
@@ -213,7 +213,7 @@ void test_a_zone_erased_with_the_file_system_is_lost_without_its_marker()
 {
     saveCopy(0xa2);
     fake_fs::failNext(Call::Rename, 1); // the pairing file goes through, the time zone file does not
-    startCard();
+    TEST_ASSERT_FALSE(startCard());
     expectLost();
     TEST_ASSERT_TRUE(fake_log::kept("tz: could not write the time zone file"));
     TEST_ASSERT_EQUAL(0, (int)fake_fs::files.count(PATH));

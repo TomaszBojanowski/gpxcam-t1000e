@@ -74,7 +74,7 @@ void markLost()
 
 namespace tz_store {
 
-void begin(bool fileSystemMounted, bool pairingFileWasMissing)
+bool begin(bool fileSystemMounted, bool pairingFileWasMissing)
 {
     useDefault();
     zoneLost = false;
@@ -82,34 +82,36 @@ void begin(bool fileSystemMounted, bool pairingFileWasMissing)
     if (!fileSystemReady) { // its file cannot be read: the zone is lost (storage.h says how to repair it)
         zoneLost = true;
         logger::line("tz: the file system is damaged - the time zone is lost; the camera's clock is left alone");
-        return;
+        return false;
     }
     tz_record::Record loaded;
     tz_record::Status status = tz_record::Status::Ok;
     if (!readFile(&loaded, &status)) {
-        if (pairingFileWasMissing)
-            markLost();
-        return; // otherwise never set: the default zone
+        if (!pairingFileWasMissing)
+            return true; // never set: the default zone
+        markLost();
+        return false;
     }
     if (status != tz_record::Status::Ok) {
         logger::line("tz: %s is damaged (%s)", PATH, tz_record::statusText(status));
         loseZone();
-        return;
+        return false;
     }
     if (loaded.zoneLost) {
         loseZone();
-        return;
+        return false;
     }
     tz_record::updateFromTable(&loaded);
     posix_tz::Rule parsed;
     if (!posix_tz::parse(loaded.rule, &parsed)) {
         logger::line("tz: the rule in %s cannot be used", PATH);
         loseZone();
-        return;
+        return false;
     }
     current = loaded;
     currentRule = parsed;
     savedInFile = true;
+    return true;
 }
 
 const posix_tz::Rule &rule()
