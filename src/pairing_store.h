@@ -17,6 +17,10 @@ bool begin();
 // False until begin() succeeded.
 bool ready();
 
+// begin() found no pairing file and brought it back from its copy: the file system was erased or replaced ('storage
+// format yes', another firmware), and the time zone went with it (tz_store.h).
+bool restoredMissingFile();
+
 // The pairing can be changed: ready and the file system works (not a pairing from the copy alone).
 bool writable();
 // The log line when a change of the pairing is refused because it is not writable(). The card page

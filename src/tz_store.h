@@ -1,6 +1,6 @@
 // Keeps the time zone (tz_record.h) in the internal file system as /gpxcam/timezone.bin.
 // Without the file the zone is tz_record::DEFAULT_NAME, and nothing is written until the
-// zone is set. Loop task only.
+// zone is set, unless the zone went with the file system (begin()). Loop task only.
 #pragma once
 
 #include "posix_tz.h"
@@ -10,9 +10,10 @@ namespace tz_store {
 
 // Loads the zone; a missing file means the default zone. A damaged file, or a rule that cannot
 // be used, loses the zone (logged): the card then leaves the camera's clock alone until a zone is
-// chosen. Call once in setup() with storage::ready(); without the file system the default zone
-// is used and nothing is written.
-void begin(bool fileSystemMounted);
+// chosen. A missing file while the pairing came back from its copy (pairing_store.h) means the zone
+// went with the file system: it is lost, and kept so in its file (tz_record.h, byte 6). Call once in
+// setup() with storage::ready(); without the file system the default zone is used and nothing is written.
+void begin(bool fileSystemMounted, bool pairingRestored);
 
 // What 'status' shows as the zone while it is lost (status_text.h: tz=).
 constexpr const char *LOST_ZONE_TEXT = "damaged";

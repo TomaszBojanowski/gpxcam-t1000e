@@ -59,11 +59,22 @@ void loseZone()
                  "the card page)");
 }
 
+// The zone went with an erased or replaced file system: kept as lost in its file, so that a restart does not bring
+// the default zone back before one is chosen.
+void markLost()
+{
+    tz_record::Record marker = tz_record::defaultRecord();
+    marker.zoneLost = true;
+    if (!writeFile(marker))
+        logger::line("tz: could not write the time zone file");
+    loseZone();
+}
+
 } // namespace
 
 namespace tz_store {
 
-void begin(bool fileSystemMounted)
+void begin(bool fileSystemMounted, bool pairingRestored)
 {
     useDefault();
     zoneLost = false;
@@ -74,10 +85,17 @@ void begin(bool fileSystemMounted)
     }
     tz_record::Record loaded;
     tz_record::Status status = tz_record::Status::Ok;
-    if (!readFile(&loaded, &status))
-        return; // never set: the default zone
+    if (!readFile(&loaded, &status)) {
+        if (pairingRestored)
+            markLost();
+        return; // otherwise never set: the default zone
+    }
     if (status != tz_record::Status::Ok) {
         logger::line("tz: %s is damaged (%s)", PATH, tz_record::statusText(status));
+        loseZone();
+        return;
+    }
+    if (loaded.zoneLost) {
         loseZone();
         return;
     }
@@ -190,7 +208,7 @@ void damageForTest()
         return;
     }
     logger::line("tz: TEST - %s written with a wrong checksum, read again as at a start", PATH);
-    begin(true);
+    begin(true, false);
 }
 #endif
 

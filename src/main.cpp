@@ -747,7 +747,7 @@ void setup()
     // After the start logs: the very first start writes flash here.
     if (bleReady && pairing_store::begin())
         pairing_store::logState();
-    tz_store::begin(storage::ready());
+    tz_store::begin(storage::ready(), pairing_store::restoredMissingFile());
     tz_store::logState();
     settings_store::logState();
     link_control::begin(); // starts when a camera is paired
