@@ -20,7 +20,7 @@ tz_record::Record current = {};
 posix_tz::Rule currentRule = {};
 bool fileSystemReady = false;
 bool savedInFile = false; // current comes from the file (its rule maybe from a newer tz table)
-bool zoneLost = false;    // a damaged file or a rule that cannot be used: the camera's clock is left alone
+bool zoneLost = false;    // no usable zone (lost(), begin() says when): the camera's clock is left alone
 
 void useDefault()
 {
@@ -74,7 +74,7 @@ void markLost()
 
 namespace tz_store {
 
-void begin(bool fileSystemMounted, bool pairingRestored)
+void begin(bool fileSystemMounted, bool pairingFileWasMissing)
 {
     useDefault();
     zoneLost = false;
@@ -87,7 +87,7 @@ void begin(bool fileSystemMounted, bool pairingRestored)
     tz_record::Record loaded;
     tz_record::Status status = tz_record::Status::Ok;
     if (!readFile(&loaded, &status)) {
-        if (pairingRestored)
+        if (pairingFileWasMissing)
             markLost();
         return; // otherwise never set: the default zone
     }
@@ -167,7 +167,7 @@ SetResult setClock(bool on)
     wanted.clockOff = !on;
     if (savedInFile && sameRecord(wanted, current))
         return SetResult::Unchanged;
-    if (!fileSystemReady || !writeFile(wanted))
+    if (!writeFile(wanted))
         return SetResult::NotSaved;
     current = wanted;
     savedInFile = true;

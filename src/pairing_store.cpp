@@ -19,7 +19,7 @@ constexpr const char *TEMP_PATH = RECORD_DIRECTORY "/pairing.tmp";
 constexpr uint32_t RANDOM_WAIT_MS = 100; // the SoftDevice fills its pool within milliseconds
 
 bool loaded = false;
-bool restoredMissing = false; // restoredMissingFile()
+bool restoredMissing = false;
 pairing_record::Record current = {};
 
 bool sameRecord(const pairing_record::Record &a, const pairing_record::Record &b)
