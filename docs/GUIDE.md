@@ -76,8 +76,8 @@ With a [serial terminal](../README.md#with-a-serial-terminal):
 
 If the file that keeps the time zone is damaged, the card does not guess one: it leaves the
 camera's clock alone, and does not pair, until you choose a zone again. The card page says "The
-time zone was lost – choose it again"; `status` has `tz=damaged`. The same happens while the card's
-whole file system is damaged, and after its repair: see [If the card forgot its settings](#if-the-card-forgot-its-settings).
+time zone was lost – choose it again"; `status` has `tz=damaged`. The zone is lost too while the card's
+file system is damaged, and after its repair: see [If the card forgot its settings](#if-the-card-forgot-its-settings).
 
 ## Leave the camera's clock alone
 
@@ -157,8 +157,7 @@ file system is damaged, as after the hang described in
 To repair it, send `storage format yes` in a [serial terminal](../README.md#with-a-serial-terminal); the card
 page never sends it. The card erases its file system, restarts and takes the pairing back from its
 copy. The time zone, the sound, the clock, location update and shutter settings and the battery log
-are lost. Choose the time zone first: until then the card leaves the camera's clock alone and does not
-pair. Then set the rest again on the card page.
+are lost: choose the time zone first, then set the rest again on the card page.
 
 ## Known limitations
 
@@ -220,7 +219,7 @@ pio device monitor
 | `diag hang` | test of the watchdog: holds the main loop; the card restarts after 30 s |
 | `diag scan` | 30 s of the Bluetooth devices near the card (stronger than −65 dBm), with the full advertisement of Panasonic devices (*Scan for cameras* on the card page) |
 | `diag clk` / `diag clk S` | how much of 1 s the 64 MHz crystal runs, now or in S seconds (kept for `log`, so it can be measured on the battery) |
-| `storage format yes` | erase the file system and restart, for a damaged one, see [If the card forgot its settings](#if-the-card-forgot-its-settings); the pairing comes back from its copy, the other settings and the battery log are lost (choose the time zone first) |
+| `storage format yes` | erase the file system and restart, for a damaged one, see [If the card forgot its settings](#if-the-card-forgot-its-settings); the pairing comes back from its copy, the other settings and the battery log are lost |
 
 **Privacy:** the log shows the camera's serial number and Bluetooth address and the card's id –
 do not publish it. GPS positions are never logged.

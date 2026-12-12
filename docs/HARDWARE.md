@@ -759,7 +759,7 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   waiting_gps, searching, connecting, waiting_wifi, pausing; `pair_result` (of the last pairing since the start) none,
   paired, not_saved, not_possible, no_gps_fix, no_camera, not_in_pairing_mode (a LUMIX camera seen, but not in state
   `03`), failed, cancelled; `tz` the zone name, or the POSIX rule when it was given directly, or `damaged` (the zone
-  lost with a damaged file or file system, "The time zone file" above); `sound` loud, quiet, off; `updates` and
+  lost with a damaged file or with the file system, "The time zone file" above); `sound` loud, quiet, off; `updates` and
   `updates_now` normal, frequent; `shutter` on, off; `watchdog_restart` 1 after a restart by the watchdog; `storage`
   ok, damaged. A later version may add keys; a changed meaning raises `format`. Every line fits one log line (at most
   125 characters); the lines are not kept in the log history, as the page asks every 5 s (every 2 s while pairing).
