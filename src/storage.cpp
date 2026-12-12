@@ -192,9 +192,11 @@ void logState()
                      (unsigned long)AREA_START, (unsigned long)(AREA_START + AREA_SIZE),
                      damagedInside ? "has a damaged block" : "does not mount",
                      state == State::NoRamStandIn ? ", BLE not started" : "");
-        logger::line("storage: the card uses the default settings; the pairing comes from its copy, if any;");
+        logger::line("storage: the card uses the defaults and leaves the camera's clock alone; the pairing "
+                     "comes from its copy, if any;");
         logger::line("storage: 'storage format yes' erases it (time zone, settings, battery log; the pairing "
-                     "comes back from its copy)");
+                     "comes back from its copy);");
+        logger::line("storage: then choose the time zone ('tz <zone>' or the card page)");
         return;
     }
 }
