@@ -18,6 +18,8 @@ constexpr size_t VERSION_OFFSET = 4;
 constexpr size_t CLOCK_OFFSET = 5;
 constexpr uint8_t CLOCK_ON = 0;
 constexpr uint8_t CLOCK_OFF = 1;
+constexpr size_t LOST_OFFSET = 6;
+constexpr uint8_t ZONE_LOST = 1;
 constexpr size_t NAME_OFFSET = 8;
 constexpr size_t RULE_OFFSET = NAME_OFFSET + NAME_SIZE; // 56
 constexpr size_t CRC_OFFSET = RULE_OFFSET + RULE_SIZE;  // 120
@@ -75,6 +77,7 @@ void encode(const Record &record, uint8_t out[SIZE])
     memcpy(out, MAGIC, sizeof(MAGIC));
     out[VERSION_OFFSET] = VERSION;
     out[CLOCK_OFFSET] = record.clockOff ? CLOCK_OFF : CLOCK_ON;
+    out[LOST_OFFSET] = record.zoneLost ? ZONE_LOST : 0;
     memcpy(&out[NAME_OFFSET], record.name, strnlen(record.name, NAME_SIZE - 1));
     memcpy(&out[RULE_OFFSET], record.rule, strnlen(record.rule, RULE_SIZE - 1));
     bytes::putU32(&out[CRC_OFFSET], crc::crc32(out, CRC_OFFSET));
@@ -100,6 +103,7 @@ Status decode(const uint8_t *data, size_t length, Record *record)
     if (!make(name, rule, &decoded))
         return Status::BadText;
     decoded.clockOff = data[CLOCK_OFFSET] == CLOCK_OFF;
+    decoded.zoneLost = data[LOST_OFFSET] != 0;
     *record = decoded;
     return Status::Ok;
 }
