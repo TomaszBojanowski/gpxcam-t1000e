@@ -66,7 +66,7 @@ enum class EventType : uint8_t {
     Notified,             // a notification or (confirmed) indication from the camera
     AttributesFound,      // a part of the camera's attributes (findAttributes); more may follow
     GattTimeout,          // no ATT response for 30 s: the link is unusable
-    SecurityRequest,      // the camera asked for encryption; not answered (as the gpxcam app)
+    SecurityRequest,      // the camera asked for encryption; not answered
 };
 
 // The longest read kept: a characteristic declaration with a 128-bit UUID (properties, value handle, UUID;
@@ -82,7 +82,7 @@ struct FoundAttribute {
 // At most this many in one AttributesFound; the next search starts after the last kept one.
 constexpr size_t MAX_ATTRIBUTES = 24;
 
-// ATT MTU of the camera link (as the gpxcam app asks for): the SoftDevice is
+// ATT MTU of the camera link (the S5II grants 57, docs/HARDWARE.md "MTU"): the SoftDevice is
 // configured for it in bluetooth::begin(), the session asks the camera for it.
 constexpr uint16_t MAX_MTU = 185;
 
@@ -205,7 +205,7 @@ constexpr uint32_t MTU_TIMEOUT_MS = 3000;
 constexpr uint32_t REQUEST_TIMEOUT_MS = 5000;
 
 // The log line for a SecurityRequest event, in any session or the link.
-constexpr const char *SECURITY_REQUEST_LINE = "camera: asked for encryption - not answered (as the gpxcam app)";
+constexpr const char *SECURITY_REQUEST_LINE = "camera: asked for encryption - not answered";
 
 // Why a session or the link ends when connected() turns false without a Disconnected event (the event
 // queue was full, lostEvents()).

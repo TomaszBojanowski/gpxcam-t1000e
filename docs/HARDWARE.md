@@ -693,8 +693,8 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   `gps on` – fix after 8 s and the sending resumes; camera switched off – the camera closes the connection (`HCI 0x13`), the card sees
   it in standby `06` and does not connect for 5 min; switched on – connection in 1.6 s.
 - **Notifications without CCCD:** in the S5II the notification characteristic (handle `0x008e`, "notify" only) has no CCCD
-  descriptor – right after its value comes the declaration of the next characteristic (`0x2803`). The gpxcam app does not write anything either
-  (`getDescriptor` returns null). The card listens for notifications without a CCCD; the camera sent one about 2 s before switching off.
+  descriptor – right after its value comes the declaration of the next characteristic (`0x2803`). The card listens
+  for notifications without a CCCD; the camera sent one about 2 s before switching off.
 - **Altitude:** the S5II does not write it to EXIF, neither with the card nor with the LUMIX Lab app (the same set of GPS tags,
   `GPSMeasureMode` 0); the card sends the altitude as the protocol says.
 - **Signals (M5, step 3):** LED – searching: two 50 ms flashes every 2 s, connected: one every 4 s, without `link`: every 1 s;

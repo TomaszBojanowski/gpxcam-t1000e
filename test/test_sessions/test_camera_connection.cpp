@@ -179,7 +179,7 @@ void test_a_gatt_timeout_ends_the_session()
     }
 }
 
-// The card does not answer a request for encryption (as the gpxcam app); the introduction goes on.
+// The card does not answer a request for encryption; the introduction goes on.
 void test_a_request_for_encryption_is_logged_and_the_session_goes_on()
 {
     for (const Dialect &dialect : DIALECTS) {

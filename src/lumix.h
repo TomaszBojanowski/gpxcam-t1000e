@@ -1,6 +1,5 @@
 // LUMIX camera protocol (docs/PROTOCOL.md), without hardware dependencies (tested on the PC):
 // the camera's advertisement and the data the card writes when it introduces itself.
-// Reference: the gpxcam app, android/.../LumixProtocol.kt.
 #pragma once
 
 #include <stddef.h>
@@ -41,7 +40,7 @@ Advert parseAdvert(const uint8_t *data, size_t length, Camera *camera);
 // "on", "pairing", "standby" or "unknown".
 const char *stateName(uint8_t state);
 
-// Writes the serial number as 10 lower-case hex digits (as the gpxcam app shows it).
+// Writes the serial number as 10 lower-case hex digits.
 // Returns its length, or 0 if it does not fit in out together with the terminator.
 size_t formatSerial(const uint8_t serial[SERIAL_LENGTH], char *out, size_t size);
 

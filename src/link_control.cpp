@@ -652,8 +652,8 @@ void settingUp()
             } else if (next != 0) {
                 findCccd(next);
             } else {
-                // The S5II: the next characteristic follows the value at once, and
-                // the gpxcam app does not write a CCCD then either. Notifications still count.
+                // The S5II: the next characteristic follows the value at once, so there is
+                // no CCCD to write (docs/HARDWARE.md). Notifications still count.
                 logger::transient("link: no CCCD on the notification characteristic (as on the S5II) - "
                                   "listening without it");
                 enterConnected();

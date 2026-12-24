@@ -25,9 +25,9 @@ longer available, so this document is the reference for the protocol.
   address: `00` → `03` and `03` → `00` – a new RPA, `00` → `06` – the public address, `06` → `00` – a new RPA
   again. In standby (`06`) the camera keeps advertising, but only for a while – about 20 minutes after
   it was switched off, seen twice on 2026-10-21/22 – and then falls silent until it is switched on.
-- Pairing the card with the S5II (M4): the camera grants an MTU of 57 (the card asks for 185, like gpxcam) and
+- Pairing the card with the S5II (M4): the camera grants an MTU of 57 (the card asks for 185, like the earlier app) and
   does not ask for encryption; from the connection to the accepted time took about 1.2 s (at 20 ms; the
-  times since 1.0.2 are under "Connection parameters"). No pairing at the Bluetooth level, like gpxcam.
+  times since 1.0.2 are under "Connection parameters"). No pairing at the Bluetooth level, like the earlier app.
 - Normal work with the S5II (M5): switching the camera off ends the connection (`HCI 0x13`). The EXIF data of a
   photo holds the position and the GPS time of the last location (the time of sending), status `A`, no
   altitude – the same with the Lumix Lab app. The notification characteristic has no CCCD, yet the camera
@@ -41,7 +41,7 @@ longer available, so this document is the reference for the protocol.
 The device that connects (the card or the phone) sets the connection parameters. The S5II never asks for
 others – neither from the card nor from the phone – it takes what it gets.
 
-- **Android 15 with the gpxcam app** (read from the phone's HCI log, 2026-10-20): it connects asking for an
+- **Android 15 with the earlier app** (read from the phone's HCI log, 2026-10-20): it connects asking for an
   interval of 30–50 ms, latency 0 and a supervision timeout of 5 s; the phone's controller takes 48.75 ms.
   Right after connecting it switches to 7.5 ms for about 2.5 s (service discovery), then back to 48.75 ms,
   and asks for 61-byte packets (data length; the camera's MTU 57 plus the 4-byte L2CAP header). The PHY
@@ -81,7 +81,7 @@ at 48.75 ms the service and characteristic discovery takes about 2.6 s of it):
 Since 1.2.0 the card writes the time twice in every connection that stays open (below, "The time zone in the
 camera"): one more write, about 0.1 s.
 
-While connected, the camera sends a notification `01` on handle 0x0046 every 30 s (also to the gpxcam app
+While connected, the camera sends a notification `01` on handle 0x0046 every 30 s (also to the earlier app
 and to Lumix Lab), and `01` on handle 0x0094 once right after connecting. The card does not need them.
 
 ## Service and characteristics
@@ -182,13 +182,13 @@ Tested on the S5II on 2026-10-22 with the card writing different time zones (pho
 - Without a fresh GPS time (pairing indoors, where the GPS lost its fix after the card started looking for the
   camera) the card writes the time of the last fix plus the time since it came, for up to 10 min, as in the older
   dialect (`camera: no fresh GPS time - the time of the fix N s ago`).
-- The phone apps (gpxcam, Lumix Lab) write the time once per connection, so after a change of the phone's time
+- The phone apps (the earlier app, Lumix Lab) write the time once per connection, so after a change of the phone's time
   zone the camera most likely shows the old one until the next connection (not checked).
 
 ## Test vectors
 
-From the gpxcam tests. The location vector has a made-up position (at sea); it was computed from the format
-above with code that reproduces the other gpxcam vectors.
+From the earlier app's tests. The location vector has a made-up position (at sea); it was computed from the format
+above with code that reproduces the earlier app's other vectors.
 
 Moment: 2026-10-13 22:30:29 UTC, time zone Europe/Warsaw (summer time).
 - time → `ea070a0d161e1d3c0001`
@@ -201,7 +201,7 @@ Moment: 2026-10-13 22:30:29 UTC, time zone Europe/Warsaw (summer time).
 
 All vectors, the location included, are checked in `test/test_lumix`; the calendar in `test/test_utc`, the time
 zone rules in `test/test_posix_tz` (Europe/Warsaw gives the camera the same bytes as the EU rule of versions up to
-1.1). The name "Zażółć gęślą jaźń aparatu" (34 bytes of UTF-8) is cut to 22 bytes, as in gpxcam.
+1.1). The name "Zażółć gęślą jaźń aparatu" (34 bytes of UTF-8) is cut to 22 bytes, as in the earlier app.
 
 Advertisement (made-up serial number `12 34 56 78 9a`, tests in `test/test_lumix`):
 - `02 01 06 09 ff 3a 00 00 12 34 56 78 9a` → camera, state `00` (on), serial number `123456789a`

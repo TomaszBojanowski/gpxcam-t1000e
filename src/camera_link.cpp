@@ -32,7 +32,7 @@ volatile bool connectionWanted = false;
 volatile uint32_t unwantedClosed = 0; // written by the BLE task
 uint32_t unwantedLogged = 0;          // loop task
 
-// The connection as Android 15 (gpxcam app) sets it up with the S5II, read from the phone's
+// The connection as an Android 15 phone sets it up with the S5II, read from the phone's
 // HCI log (docs/PROTOCOL.md): interval 48.75 ms, latency 0, supervision timeout 5 s, and
 // packets of 61 bytes (the camera's MTU 57 plus the 4-byte L2CAP header). With Bluefruit's
 // defaults (20 ms, 2 s, 27-byte packets) the camera's Bluetooth dropped or hung after hours.
