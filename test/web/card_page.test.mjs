@@ -1162,7 +1162,7 @@ test("the answers to 'clock', 'sound' and 'updates' are told apart and explained
     [page.CLOCK_ANSWERS, "off", CLOCK_OFF_SAVED, "on"],
     [page.SOUND_ANSWERS, "off", SOUND_OFF_SAVED, "quiet"],
     [page.UPDATES_ANSWERS, "frequent", updatesSaved, "normal"],
-    [page.SHUTTER_ANSWERS, "on", ["shutter: on saved\r\n", "shutter: on - a double click of the button takes a photo\r\n"],
+    [page.SHUTTER_ANSWERS, "on", ["shutter: on saved\r\n", "shutter: on - a double click on the button takes a photo\r\n"],
       "off"],
   ]) {
     const name = answers.name;

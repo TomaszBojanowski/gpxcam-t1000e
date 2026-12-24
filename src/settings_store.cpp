@@ -109,8 +109,8 @@ void logSound()
 void logShutter()
 {
     logger::transient("shutter: %s%s - %s", current.shutter ? "on" : "off", defaultMark(),
-                      current.shutter ? "a double click of the button takes a photo, while the camera is connected"
-                                      : "'shutter on' lets a double click of the button take a photo");
+                      current.shutter ? "a double click on the button takes a photo, while the camera is connected"
+                                      : "'shutter on' lets a double click on the button take a photo");
 }
 
 void logUpdates()
