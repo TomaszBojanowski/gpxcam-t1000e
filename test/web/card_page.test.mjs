@@ -934,7 +934,7 @@ test("the page sets the time zone of a card with gpxcam 1.2 and says what 1.3.0 
 });
 
 test("Web Serial is the transport only where the browser offers it to this page", async () => {
-  assert.equal(page.chooseTransport({}, { isSecureContext: true }), null); // Firefox, Safari
+  assert.equal(page.chooseTransport({}, { isSecureContext: true }), null); // Safari, Firefox before 151
   assert.equal(page.chooseTransport({ serial: {} }, { isSecureContext: false }), null); // not https
   const asked = [];
   const listeners = {};

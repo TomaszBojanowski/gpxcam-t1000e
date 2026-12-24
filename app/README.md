@@ -1,7 +1,7 @@
 # gpxcam card – the desktop app
 
-The [card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) in its own window, for computers without Chrome or Edge
-(Firefox, Safari, Linux without Chromium). It shows the card's state and sets it up the same way:
+The [card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) in its own window, for computers without Chrome, Edge
+or Firefox (151 or newer), such as a Mac with only Safari. It shows the card's state and sets it up the same way:
 pairing, the camera's clock and time zone, location updates, sound and the shutter on the card's button.
 
 - It talks to the card over USB at 115200 baud, and only to a T1000-E running gpxcam

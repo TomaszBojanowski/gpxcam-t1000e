@@ -18,7 +18,7 @@ Photos, the camera list and getting started: [gpxcam.bojanowski.me](https://gpxc
 **You need**
 - a Seeed SenseCAP Card Tracker T1000-E (sold for Meshtastic);
 - a LUMIX camera: the S5II is tested and an S5 worked for one user; for the others, see [Cameras](#cameras);
-- for pairing and settings, a computer with Chrome or Edge, or the gpxcam card app.
+- for pairing and settings, a computer with Chrome, Edge or Firefox, or the gpxcam card app.
 
 **Start here:** [install the firmware](#install-the-release-windows-macos-linux) ·
 [set the time zone](#set-the-time-zone) · [pair the card](#pairing-once) · [use it](#normal-use)
@@ -77,19 +77,20 @@ No tools needed: the card shows up as a USB drive, and you copy the firmware fil
 ## The card page
 
 [The card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) shows the card's state, pairs it with the
-camera step by step and changes its settings. It talks to the card over USB from Chrome or Edge on Windows,
-macOS or Linux; Firefox, Safari and phones cannot. What it does and sends:
+camera step by step and changes its settings. It talks to the card over USB from Chrome, Edge or Firefox (151 or
+newer) on Windows, macOS or Linux; Safari and phones cannot. What it does and sends:
 [docs/GUIDE.md](docs/GUIDE.md#the-card-page-in-detail).
 
 1. Plug the card into the computer with a USB cable. Close any serial monitor that is using it.
 2. Open [the card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/).
-3. Click **Connect** and choose **T1000-E gpxcam**.
+3. Click **Connect** and choose **T1000-E gpxcam** (Firefox lists it as **T1000-E_gpxcam**). The first time,
+   Firefox asks you to add a site permission add-on for serial ports before the list: click **Add**.
 
 ## The desktop app
 
-The gpxcam card app does what the card page does, on Linux, macOS and Windows, without Chrome or Edge. Like the
-page, it sends nothing over the internet. Older LUMIX cameras pair only in the app: they need one step over the
-camera's own Wi-Fi. How to install it, and what it looks like: [app/README.md](app/README.md#install).
+The gpxcam card app does what the card page does, on Linux, macOS and Windows, without Chrome, Edge or Firefox.
+Like the page, it sends nothing over the internet. Older LUMIX cameras pair only in the app: they need one step
+over the camera's own Wi-Fi. How to install it, and what it looks like: [app/README.md](app/README.md#install).
 
 ## Set the time zone
 
@@ -149,7 +150,7 @@ In [docs/GUIDE.md](docs/GUIDE.md):
   it works with the defaults, leaves the camera's clock alone, stays paired and says so on the card page;
 - [known limitations](docs/GUIDE.md#known-limitations);
 - <a id="with-a-serial-terminal"></a>[the serial console](docs/GUIDE.md#serial-console-service): without Chrome,
-  Edge or the app, a serial terminal does all of it, and more.
+  Edge, Firefox or the app, a serial terminal does all of it, and more.
 
 For developers:
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) – building from source, flashing safety and the tests on the PC.

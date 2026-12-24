@@ -666,7 +666,7 @@ class Card {
 // like Web Serial's SerialPort (open, setSignals, readable, writable, close), and Card uses only
 // that, whatever the transport.
 
-// Web Serial in Chrome and Edge: the browser's chooser, filtered by the card's USB id.
+// Web Serial in Chrome, Edge and Firefox: the browser's chooser, filtered by the card's USB id.
 function webSerialTransport(navigatorObject, windowObject) {
   if (!("serial" in navigatorObject) || !windowObject.isSecureContext) return null;
   return {
