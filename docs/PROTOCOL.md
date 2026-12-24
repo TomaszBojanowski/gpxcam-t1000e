@@ -1,10 +1,8 @@
 # Bluetooth LE protocol of LUMIX cameras
 
 The protocol the card uses to give a Panasonic LUMIX S5II (DC-S5M2) its position and the time.
-It was worked out and tested on the S5II with gpxcam, the author's Android app (repository
-`TomaszBojanowski/gpxcam`, `android/app/src/main/java/me/bojanowski/gpxcam/LumixProtocol.kt` and
-`PROTOKOL.md`) – that code is the reference. The gpxcam app and its repository are private, so this
-document is the public description of the protocol.
+It was worked out and tested on the S5II with gpxcam, the author's earlier Android app. That app is no
+longer available, so this document is the reference for the protocol.
 
 ## The camera's advertisement
 
