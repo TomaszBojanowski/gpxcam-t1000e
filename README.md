@@ -182,8 +182,8 @@ settings, and coming back to gpxcam later: [docs/GUIDE.md](docs/GUIDE.md#back-to
 - Pins, board file and linker script: [Meshtastic](https://github.com/meshtastic/firmware)
   (GPL-3.0), filled in from Seeed's T1000-E SDK – details in `docs/HARDWARE.md` and in the code.
 - Arduino core: Meshtastic's fork of the Adafruit nRF52 core, pinned in `platformio.ini`.
-- Protocol: worked out with my earlier Android prototype (private) that sent the phone's position to the camera;
-  this firmware does its job without the phone.
+- Protocol: worked out with my earlier Android prototype (no longer available) that sent the phone's position to
+  the camera; this firmware does its job without the phone.
 
 ## License
 
