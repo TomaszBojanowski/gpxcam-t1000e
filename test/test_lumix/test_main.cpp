@@ -2,7 +2,7 @@
 // All camera values are made up: serial number 12 34 56 78 9a. The service UUID is the one
 // the camera advertises (docs/PROTOCOL.md), the same for every camera. The vectors of the
 // byte formats come from docs/PROTOCOL.md; the other expected values were computed with a
-// Python copy of the gpxcam app's LumixProtocol.kt.
+// separate Python script, not with src/lumix.cpp.
 #include <string.h>
 #include <unity.h>
 

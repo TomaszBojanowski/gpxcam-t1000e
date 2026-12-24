@@ -1100,7 +1100,7 @@ test("zone names break after a slash, not inside a word", () => {
   assert.equal(name.children.indexOf("/") + 1, name.children.findIndex((part) => typeof part !== "string"));
 });
 
-test("the zone to save says whether the card has it already", async () => {
+test("the zone to save says whether the card has it already, and Save is off when it has", async () => {
   const port = simulatedCard(CARD_1_3); // the card has Europe/Warsaw
   const ui = openPage(port);
   // Not connected: no list, only the computer's zone (the one offered when the card is connected).
@@ -1110,8 +1110,10 @@ test("the zone to save says whether the card has it already", async () => {
   await ui.connect.fire("click");
   await chooseZone(ui, "Europe/Warsaw");
   assert.match(ui.selected.textContent, /^To save: Europe\/Warsaw, now UTC\+0[12]:00 \(already on the card\)$/);
+  assert.equal(ui.save.disabled, true);
   await chooseZone(ui, "America/New_York");
   assert.match(ui.selected.textContent, /^To save: America\/New_York, now UTC-0[45]:00$/);
+  assert.equal(ui.save.disabled, false);
   await chooseZone(ui, "Europe/Warsaw");
   await ui.disconnect.fire("click");
   assert.match(ui.selected.textContent, /^This computer's time zone: /);

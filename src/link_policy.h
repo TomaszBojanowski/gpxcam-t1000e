@@ -57,7 +57,7 @@ struct LocationTiming {
     uint32_t moveMetres;
 };
 
-// As the gpxcam app: every 25 s, after 20 m, at most every 5 s.
+// Every 25 s, as in the protocol's order (docs/PROTOCOL.md), after 20 m, at most every 5 s.
 constexpr LocationTiming NORMAL_TIMING = {25000, 5000, 20};
 // Every 5 s, after 5 m (GPS noise is 2-5 m), at most every 2 s (the GPS gives a fix every
 // second; 2 s halves the writes a car would cause).
