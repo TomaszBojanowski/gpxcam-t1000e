@@ -545,12 +545,13 @@ function startPage() {
   const pairingUnderWay = () => lastState !== null && lastState.pair !== "idle";
   const storageDamaged = () => lastState !== null && lastState.storage === "damaged"; // it refuses to pair
   const zoneLost = () => lastState !== null && lastState.timeZone === LOST_ZONE; // so does it then
+  const selectedOnCard = () => selected !== null && lastState !== null && lastState.timeZone === selected.name;
 
   const refreshButtons = () => {
     ui.connect.disabled = card !== null || busy || transport === null;
     const locked = card === null || busy; // no card, or the page waits for its answer
     ui.disconnect.disabled = locked;
-    ui.save.disabled = locked || selected === null;
+    ui.save.disabled = locked || selected === null || selectedOnCard();
     ui.refresh.disabled = card === null || refreshing;
     ui.clock.disabled = locked || clockOn === null || zoneLost();
     const unsaved = locked || storageDamaged(); // the card would answer that it could not write it
@@ -929,7 +930,7 @@ function startPage() {
     }
     const offset = utcOffsetText(selected.zone);
     const same = selected.name !== selected.zone ? ` (same as ${selected.zone})` : "";
-    const onCard = lastState !== null && lastState.timeZone === selected.name ? " (already on the card)" : "";
+    const onCard = selectedOnCard() ? " (already on the card)" : "";
     ui.selected.textContent = `To save: ${selected.name}${same}${offset ? `, now ${offset}` : ""}${onCard}`;
   };
 
