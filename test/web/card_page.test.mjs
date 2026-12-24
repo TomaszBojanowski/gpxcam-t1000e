@@ -774,7 +774,8 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   assert.deepEqual(tile(page.cameraTile, { link: "searching", gpsOn: false, gpsFix: false }),
     ["idle", "Looking for it", "Camera off or out of range"]);
   // what to do is the camera section's: switching the camera off and on, or pairing again
-  assert.deepEqual(tile(page.cameraTile, { link: "stopped" }), ["bad", "Refused the card", "See The camera below"]);
+  assert.deepEqual(tile(page.cameraTile, { link: "stopped" }),
+    ["bad", "Refused the card", "See The camera section below"]);
   assert.deepEqual(tile(page.cameraTile, { link: "off", pair: "searching" }),
     ["warn", "Pairing", "See the camera section below"]);
   assert.deepEqual(tile(page.gpsTile), ["good", "Fix", "11 satellites"]);
@@ -794,7 +795,7 @@ test("the state is shown as tiles, each state in a word, not only by the colour 
   const [level, name, detail] = tile(page.zoneTile, { timeZone: "Asia/Kolkata" });
   assert.deepEqual([level, name], ["good", "Asia/\u200bKolkata"]); // it may break after the slash
   assert.equal(detail, "Clock on \u00b7 now UTC+05:30");
-  assert.equal(tile(page.zoneTile, { timeZone: "<+0545>-5:45" })[2], "Clock on \u00b7 a rule given directly");
+  assert.equal(tile(page.zoneTile, { timeZone: "<+0545>-5:45" })[2], "Clock on \u00b7 custom rule");
   assert.deepEqual(tile(page.zoneTile, { clockOn: false }),
     ["idle", "Europe/\u200bWarsaw", "Clock off: set it on the camera"]);
   // A damaged time zone file (status tz=damaged): the card leaves the camera's clock alone until a zone is chosen.
@@ -859,7 +860,7 @@ test("before pairing, the zone the camera's clock will be set in", () => {
   assert.deepEqual(json(page.zoneCheck({ ...STATE }, null)), json(page.zoneCheck({ ...STATE }, warsaw)));
   assert.deepEqual(json(page.zoneCheck({ ...STATE, timeZone: "America/New_York" }, warsaw)),
     { done: false, title: "Time zone: America/New_York",
-      detail: "This computer uses Europe/Warsaw. To pair in it, save it above first." });
+      detail: "This computer uses Europe/Warsaw. To pair using that zone, save it above first." });
   assert.deepEqual(json(page.zoneCheck({ ...STATE, timeZone: page.LOST_ZONE }, warsaw)),
     { done: false, title: "Time zone: lost", detail: "Choose it above: pairing needs it." });
 });
@@ -873,7 +874,7 @@ test("the first fix the GPS tile promises is the README's", () => {
 
 test("a zone the card does not know is from a gpxcam older than the page", () => {
   assert.deepEqual(json(page.tzAnswerText("Europe/Warsaw", "unknown")),
-    ["The card does not know this time zone: its gpxcam is older than this page. Install the newest gpxcam.", "bad"]);
+    ["The card does not know this time zone: its gpxcam is older than this page. Install the latest gpxcam.", "bad"]);
 });
 
 test("commands go one at a time: the next after the answer to the one before", async () => {
@@ -909,7 +910,7 @@ test("the page shows the state of a card with 'status'", async () => {
   assert.equal(ui["refresh-row"].hidden, false);
   assert.equal(ui["card-note"].hidden, false); // no shutter before 1.8.0
   assert.equal(shownText(ui["card-note"]),
-    "This card has gpxcam 1.3.0. Install the newest gpxcam to use everything on this page.");
+    "This card has gpxcam 1.3.0. Install the latest gpxcam to use everything on this page.");
   assert.equal(linkIn(ui["card-note"]).href, "https://github.com/TomaszBojanowski/gpxcam-t1000e/releases/latest");
   await ui.refresh.fire("click");
   assert.deepEqual(port.written, ["v\n", "status\n", "status\n"]);
@@ -928,7 +929,7 @@ test("the page sets the time zone of a card with gpxcam 1.2 and says what 1.3.0 
   assert.equal(ui.state.hidden, true);
   assert.equal(ui["refresh-row"].hidden, true);
   assert.equal(shownText(ui["card-note"]),
-    "This card has gpxcam 1.2.0. Install the newest gpxcam to use everything on this page.");
+    "This card has gpxcam 1.2.0. Install the latest gpxcam to use everything on this page.");
   assert.equal(ui.save.disabled, false); // the computer's zone, or nothing, is selected
   await ui.disconnect.fire("click");
 });
@@ -976,7 +977,7 @@ test("the app's port reads lines from its channel and sends commands without the
 test("the app says why the card's port did not open", () => {
   assert.match(page.openProblemText("permission"), /dialout group \(sudo usermod -aG dialout \$USER\)/);
   assert.match(page.openProblemText("not-found"), /^The card is gone\./);
-  assert.match(page.openProblemText("busy"), /^Could not open the card\. Close other programs/);
+  assert.match(page.openProblemText("busy"), /^Could not open the card\. Close any other program that is using it/);
   assert.match(page.openProblemText(new DOMException("Failed to open serial port.", "NetworkError")),
     /^Could not open the card\./); // Web Serial
 });
@@ -1049,7 +1050,7 @@ test("in the app: a choice between two cards, Cancel, and no card at all", async
 });
 
 test("in the app: a port without permission or in use is explained", async () => {
-  for (const [word, text] of [["permission", /dialout/], ["busy", /Close other programs/]]) {
+  for (const [word, text] of [["permission", /dialout/], ["busy", /Close any other program that is using it/]]) {
     const ui = openPage(null, { app: simulatedApp(["/dev/ttyACM0"], {}, { openError: word }) });
     await ui.connect.fire("click");
     assert.match(ui["card-status"].textContent, text, word);
@@ -1177,10 +1178,10 @@ test("the answers to 'clock', 'sound' and 'updates' are told apart and explained
     for (const answer of ["not-saved", "none", `no-${name}`]) assert.equal(answers.text(value, answer)[1], "bad");
   }
   assert.deepEqual(json(page.SHUTTER_ANSWERS.text("on", "saved")),
-    ["Saved. A double click of the card's button takes a photo while the camera is connected.", "good"]);
+    ["Saved. A double click on the card's button takes a photo while the camera is connected.", "good"]);
   assert.deepEqual(json(page.SHUTTER_ANSWERS.text("off", "saved")), ["Saved.", "good"]);
   assert.match(page.CLOCK_ANSWERS.text("on", "saved")[0], /switch the camera off and on\.$/);
-  assert.equal(page.CLOCK_ANSWERS.text("off", "saved")[0], "Saved. It counts from the next connection.");
+  assert.equal(page.CLOCK_ANSWERS.text("off", "saved")[0], "Saved. It takes effect at the next connection.");
   assert.deepEqual(json(page.SOUND_ANSWERS.text("off", "saved")), ["Saved.", "good"]);
   assert.deepEqual(json(page.UPDATES_ANSWERS.text("frequent", "saved")),
     ["Saved. The card uses it from the next position it sends.", "good"]);
@@ -1219,7 +1220,7 @@ test("the clock switch follows the card and turns the time zone choice off with 
   ui.clock.checked = false;
   await ui.clock.fire("change");
   assert.deepEqual(port.written.slice(-2), ["clock off\n", "status\n"]);
-  assert.equal(ui["clock-answer"].textContent, "Saved. It counts from the next connection.");
+  assert.equal(ui["clock-answer"].textContent, "Saved. It takes effect at the next connection.");
   assert.equal(ui["clock-answer"].className, "good");
   assert.equal(ui.clock.checked, false);
   assert.equal(ui.zones.disabled, true);
@@ -1287,7 +1288,7 @@ test("with gpxcam before 1.8.0 the shutter switch is off and cannot be changed",
     assert.equal(ui.shutter.disabled, true);
     assert.equal(ui["shutter-note"].textContent, "Needs gpxcam 1.8.0.");
     assert.equal(shownText(ui["card-note"]),
-      `This card has gpxcam ${version}. Install the newest gpxcam to use everything on this page.`);
+      `This card has gpxcam ${version}. Install the latest gpxcam to use everything on this page.`);
     await ui.disconnect.fire("click");
   }
 });
@@ -1444,7 +1445,8 @@ test("the location updates are explained with the firmware's timings", () => {
   assert.equal(page.updatesNoteText("1.3.0"), "Needs gpxcam 1.4.0.");
   assert.match(page.updatesNoteText(), /^The camera keeps the last position it got/);
   assert.match(page.updatesNowText({ ...STATE, updates: "frequent", updatesNow: "normal" }),
-    new RegExp(`^For now every ${normal.seconds} seconds: the camera answers slowly\\.`));
+    new RegExp(`^For now every ${normal.seconds} seconds: ` +
+      "the camera answered slowly, or the last connection broke off\\."));
   const help = readFileSync(new URL("../../src/console_commands.cpp", import.meta.url), "utf8");
   assert.ok(help.includes(`locations every ${normal.seconds} s or every ${frequent.seconds} s`));
   const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
@@ -1559,7 +1561,8 @@ test("the location updates choice follows the card, with a note while the camera
   await ui.refresh.fire("click");
   assert.deepEqual(checked(), ["frequent"]); // still the choice
   assert.equal(ui["updates-now"].hidden, false);
-  assert.match(ui["updates-now"].textContent, /^For now every 25 seconds: the camera answers slowly\./);
+  assert.match(ui["updates-now"].textContent,
+    /^For now every 25 seconds: the camera answered slowly, or the last connection broke off\./);
 
   answers.status = statusWith({ updates: "frequent", updates_now: "frequent" }, STATUS_1_4); // switched off and on
   await ui.refresh.fire("click");
@@ -1853,7 +1856,7 @@ test("every way a pairing can end without a camera is explained, the tips and th
   assert.deepEqual(camera, ["no_camera", "not_in_pairing_mode", "failed"]);
   assert.deepEqual(json(page.failedText("no_camera")), { title: "The camera did not answer",
     text: "The card looked for 2 minutes and did not find a camera in pairing mode.", camera: true });
-  assert.equal(page.failedText("failed").text, "The camera did not take the card in 3 attempts.");
+  assert.equal(page.failedText("failed").text, "The camera did not accept the card in 3 attempts.");
   assert.deepEqual(json(page.failedText("cancelled")), { title: "Pairing cancelled", text: "", camera: false });
   // A camera that lists the card from an earlier pairing refuses it as other failures do: the first tip. It may list
   // it once for each kind of pairing: every entry goes.
@@ -1892,8 +1895,9 @@ test("a pairing whose attempts failed says how the last one ended, in either dia
 
 // The S5II ends every attempt of a pairing of the kind it already has a T1000-E entry for at the time write (HCI
 // 0x13): one camera so far, so the screen says "probably". Its advice replaces the tips.
-const KNOWS_THE_CARD = "In all 3 attempts the camera ended the connection as the card set its clock: it probably " +
-  "still lists T1000\u2011E from an earlier pairing. Delete every T1000\u2011E entry in its Bluetooth list, then try again.";
+const KNOWS_THE_CARD = "In all 3 attempts the camera ended the connection while the card was setting its clock: it " +
+  "probably still lists T1000\u2011E from an earlier pairing. Delete every T1000\u2011E entry in its Bluetooth menu, then " +
+  "try again.";
 
 test("a camera that ends every attempt as the card sets its clock probably still lists T1000-E", async () => {
   const atTime = firmwareReason("newer_session.cpp", "%s: the camera disconnected", "time", "13");
@@ -1958,7 +1962,7 @@ test("pairing from the page: Prepare, the camera, the connection, done, then for
   assert.match(ui["check-gps-detail"].textContent, /^11 satellites – the card knows the time/);
   assert.equal(ui["check-zone-title"].textContent, "Time zone: Europe/Warsaw"); // pairing sets the clock in it
   assert.equal(ui["pair-wait-note"].textContent,
-    "Do not start pairing on the camera yet – this page tells you when.");
+    "Do not start pairing on the camera yet – this page will tell you when.");
   assert.equal(ui["pair-keep"].hidden, true); // nothing paired to keep
   assert.equal(ui["check-list"].checked, false); // the reminders do not hold Pair back
   assert.equal(ui["pair-start"].disabled, false);
@@ -2027,7 +2031,7 @@ test("pairing from the page: Prepare, the camera, the connection, done, then for
   await ui["forget-yes"].fire("click");
   assert.deepEqual(port.written.slice(-2), ["unpair\n", "status\n"]);
   assert.deepEqual(shownScreen(ui), ["prepare"]);
-  assert.equal(ui["pair-status"].textContent, "The camera is forgotten.");
+  assert.equal(ui["pair-status"].textContent, "The card has forgotten the camera.");
   assert.equal(ui["forget-confirm"].hidden, true);
   await ui.disconnect.fire("click");
   assert.equal(ui.pairing.hidden, true);
@@ -2607,7 +2611,8 @@ test("in the app: Pair again shows Prepare, Keep the current camera goes back, a
   await ui["pair-again"].fire("click");
   assert.deepEqual(shownScreen(ui), ["prepare"]);
   assert.equal(ui["pair-keep"].hidden, false);
-  assert.equal(ui["pair-wait-note"].textContent, "Do not start pairing on the camera yet – the app tells you when.");
+  assert.equal(ui["pair-wait-note"].textContent,
+    "Do not start pairing on the camera yet – the app will tell you when.");
   await ui["pair-keep"].fire("click");
   assert.deepEqual(shownScreen(ui), ["done"]);
   await ui["pair-again"].fire("click");
@@ -2654,7 +2659,7 @@ test("in the app: after a failed Wi-Fi step, a card that stops waiting is shown 
   await tick(page.PAIRING_STATUS_PERIOD_MS + 300); // the next refresh of the state
   assert.deepEqual(shownScreen(ui), ["failed"]);
   assert.equal(ui["failed-title"].textContent, "The Wi-Fi step was not done");
-  assert.equal(ui["failed-text"].textContent, "The card no longer waits for the Wi-Fi step.");
+  assert.equal(ui["failed-text"].textContent, "The card has stopped waiting for the Wi-Fi step.");
   assert.equal(ui["pair-retry"].disabled, false);
   await ui.disconnect.fire("click");
 });

@@ -28,7 +28,7 @@ function cameraTile(state) {
       ["warn", "Waiting for GPS", "Connects once the GPS has a fix"] :
       ["idle", "Looking for it", "Camera off or out of range"];
     case "pausing": return ["warn", "Trying again", "In a few seconds"];
-    case "stopped": return ["bad", "Refused the card", "See The camera below"];
+    case "stopped": return ["bad", "Refused the card", "See The camera section below"];
     default: return ["idle", "Link off", "'link on' in a serial terminal"];
   }
 }
@@ -78,7 +78,7 @@ function zoneTile(state) {
   if (!state.clockOn) return ["idle", name, "Clock off: set it on the camera"];
   const found = findZone(state.timeZone) || legacyZone(state.timeZone);
   const offset = found ? utcOffsetText(found.zone) : "";
-  return ["good", name, offset ? `Clock on \u00b7 now ${offset}` : "Clock on \u00b7 a rule given directly"];
+  return ["good", name, offset ? `Clock on \u00b7 now ${offset}` : "Clock on \u00b7 custom rule"];
 }
 
 // 'pair older' (app only): the card prints one line for the app with the identity and device name to
@@ -99,7 +99,7 @@ function olderOutcomeText(outcome) {
       "then try the Wi-Fi step again.", "bad"];
     case "cancelled": return ["Cancelled.", ""];
     case "bad-identity":
-    case "bad-name": return ["The app cannot register the identity this card gave. Install the newest gpxcam card " +
+    case "bad-name": return ["The app cannot register the identity this card gave. Install the latest gpxcam card " +
       "app and gpxcam, then start again.", "bad"];
     default: return ["The Wi-Fi step failed. Try it again, or cancel.", "bad"];
   }
@@ -132,7 +132,8 @@ function canPairOlder(version) {
 }
 
 // While an older camera's Wi-Fi step waits for the user (app only).
-const WIFI_WAIT_TEXT = "Waiting for this computer to join\u2026 the app continues by itself (up to 5 minutes).";
+const WIFI_WAIT_TEXT = "Waiting for this computer to join the camera's Wi-Fi\u2026 the app carries on by itself " +
+  "(for up to 5 minutes).";
 
 // The screens of the camera section: prepare (1), camera (2: start pairing on the camera now), connect (3),
 // wifi (4: the older cameras' Wi-Fi step), done (5) or refused (5: the camera refused the card, link=stopped),
@@ -298,7 +299,8 @@ function zoneCheck(state, computer) {
   if (computer === null || computer.name === state.timeZone) {
     return { done: true, title, detail: "Pairing sets the camera's clock in this zone." };
   }
-  return { done: false, title, detail: `This computer uses ${computer.name}. To pair in it, save it above first.` };
+  return { done: false, title, detail: `This computer uses ${computer.name}. To pair using that zone, save it above ` +
+    "first." };
 }
 
 function gpsCheck(state) {
@@ -316,8 +318,8 @@ function failedText(result, reason = null, attempts = []) {
   switch (result) {
     case "no_camera": return { title: "The camera did not answer", text: `The card looked for ` +
       `${minutesText(PAIR_SEARCH_MS)} and did not find a camera in pairing mode.`, camera: true };
-    case "not_in_pairing_mode": return { title: "The camera did not answer", text: "The card saw the camera, " +
-      `but not in pairing mode, for ${minutesText(PAIR_SEARCH_MS)}.`, camera: true };
+    case "not_in_pairing_mode": return { title: "The camera did not answer",
+      text: `For ${minutesText(PAIR_SEARCH_MS)} the card saw the camera, but never in pairing mode.`, camera: true };
     case "failed": {
       if (reason !== null && reason.startsWith("no connection to the camera")) {
         return { title: "Pairing did not work", text: "The card could not connect to the camera: the connection " +
@@ -328,8 +330,8 @@ function failedText(result, reason = null, attempts = []) {
       if (attempts.length === PAIR_ATTEMPTS &&
           attempts.every((attempt) => /^time: the camera disconnected \(HCI 0x13\)$/.test(attempt))) {
         return { title: "Pairing did not work", text: `In all ${PAIR_ATTEMPTS} attempts the camera ended the ` +
-          "connection as the card set its clock: it probably still lists T1000\u2011E from an earlier pairing. " +
-          "Delete every T1000\u2011E entry in its Bluetooth list, then try again.", camera: false };
+          "connection while the card was setting its clock: it probably still lists T1000\u2011E from an earlier " +
+          "pairing. Delete every T1000\u2011E entry in its Bluetooth menu, then try again.", camera: false };
       }
       // The reasons of src/older_session.cpp and newer_session.cpp that say more than that the attempt failed.
       const attempt = attempts.at(-1) || "";
@@ -340,19 +342,19 @@ function failedText(result, reason = null, attempts = []) {
         ending = `the camera did not confirm the card within ${minutesText(Number(unconfirmed[1]) * 1000)}`;
       } else if (/: refused \(GATT 0x/.test(attempt)) ending = "the camera refused the card";
       else if (/no (?:ATT )?answer/.test(attempt)) ending = "the camera stopped answering";
-      const text = ending === null ? `The camera did not take the card in ${PAIR_ATTEMPTS} attempts.` :
+      const text = ending === null ? `The camera did not accept the card in ${PAIR_ATTEMPTS} attempts.` :
         `None of the ${PAIR_ATTEMPTS} attempts worked; in the last one ${ending}.`;
       return { title: "Pairing did not work", text, camera: true };
     }
     case "cancelled": return { title: "Pairing cancelled", text: "", camera: false };
     case "no_gps_fix": return { title: "No GPS time", text: "The card got no GPS time within " +
       `${minutesText(PAIR_FIX_WAIT_MS)}. Put it outdoors or by a window.`, camera: false };
-    case "not_saved": return { title: "Pairing not saved", text: "The camera took the card, but the card could " +
-      "not save the pairing.", camera: false };
+    case "not_saved": return { title: "Pairing not saved", text: "The camera accepted the card, but the card " +
+      "could not save the pairing.", camera: false };
     case "not_possible": return { title: "The card cannot pair now", text: "Its Bluetooth or its storage is not " +
       "ready.", camera: false };
-    case "wifi-given-up": return { title: "The Wi-Fi step was not done", text: "The card no longer waits for the " +
-      "Wi-Fi step.", camera: false };
+    case "wifi-given-up": return { title: "The Wi-Fi step was not done", text: "The card has stopped waiting for " +
+      "the Wi-Fi step.", camera: false };
     default: return { title: "Pairing did not work", text: `The card ended the pairing: ${result}.`, camera: false };
   }
 }
@@ -380,7 +382,7 @@ function scanResultText(lines, version) {
   if (has("diag scan: already running")) {
     return [`A scan is already running on the card. Try again in ${SCAN_RUN_MS / 1000} s.`, "bad"];
   }
-  if (!has("diag scan: done")) return ["The scan did not end in time. What came so far is below.", "bad"];
+  if (!has("diag scan: done")) return ["The scan did not end in time. What has arrived so far is shown below.", "bad"];
   return ["Scan done.", "good"];
 }
 
@@ -622,7 +624,7 @@ function startPage() {
     }
     ui.pairKeep.classList.toggle("hidden", !lastState.paired);
     ui.pairWaitNote.textContent = `Do not start pairing on the camera yet \u2013 ${inApp ? "the app" : "this page"} ` +
-      "tells you when.";
+      "will tell you when.";
     // An older camera at once, as the failed screen offers it (showFailed()).
     ui.prepareOlder.classList.toggle("hidden", !canPairOlder(lastState.version));
     ui.prepareOlderStart.classList.toggle("hidden", !inApp);
@@ -832,7 +834,7 @@ function startPage() {
 
   // Under the card's state: what its gpxcam lacks of this page (no shutter before 1.8.0), or nothing.
   const showFirmwareNote = (version, lacking) => {
-    if (lacking) showWithLink(ui.cardNote, firmwareNoteText(version), NEWEST_LINK);
+    if (lacking) showWithLink(ui.cardNote, firmwareNoteText(version), LATEST_LINK);
     ui.cardNote.classList.toggle("hidden", !lacking);
   };
 

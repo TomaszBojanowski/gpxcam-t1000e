@@ -14,7 +14,7 @@ and LED, a damaged file system, known limitations, Meshtastic, and the serial co
 - it sets how loud the card is (see [Sounds and LED](#sounds-and-led));
 - it sets how often the card sends the position: **Normal**, every 25 s and sooner after 20 m, or
   **Frequent**, every 5 s and sooner after 5 m, at most every 2 s;
-- it sets whether a double click of the card's button takes a photo (see [The shutter on the card's
+- it sets whether a double click on the card's button takes a photo (see [The shutter on the card's
   button](#the-shutter-on-the-cards-button));
 - when something does not work, it copies the card's log, or a 30-second scan of the Bluetooth
   devices next to the card, ready to paste into a message (with the camera's serial number, the
@@ -76,9 +76,10 @@ With a [serial terminal](#serial-console-service):
 | `tz <+0545>-5:45` | sets a POSIX TZ rule directly (summer-time dates in the `Mm.w.d` form, offsets within ±15 h) |
 
 If the file that keeps the time zone is damaged, the card does not guess one: it leaves the
-camera's clock alone, and does not pair, until you choose a zone again. The card page says "The
-time zone was lost – choose it again"; `status` has `tz=damaged`. The zone is lost too while the card's
-file system is damaged, and after its repair: see [If the card forgot its settings](#if-the-card-forgot-its-settings).
+camera's clock alone, and does not pair, until you choose a zone again. The card page says "The card
+lost its time zone and leaves the camera's clock alone. Choose the zone below and click Save.", and `status`
+has `tz=damaged`. The zone is lost too while the card's file system is damaged, and after its repair: see
+[If the card forgot its settings](#if-the-card-forgot-its-settings).
 
 ## Leave the camera's clock alone
 
