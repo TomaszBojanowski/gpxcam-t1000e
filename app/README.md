@@ -1,7 +1,7 @@
 # gpxcam card – the desktop app
 
-The [card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) in its own window, for computers without Chrome or Edge
-(Firefox, Safari, Linux without Chromium). It shows the card's state and sets it up the same way:
+The [card page](https://tomaszbojanowski.github.io/gpxcam-t1000e/) in its own window, for computers without Chrome, Edge
+or Firefox (151 or newer), such as a Mac with only Safari. It shows the card's state and sets it up the same way:
 pairing, the camera's clock and time zone, location updates, sound and the shutter on the card's button.
 
 - It talks to the card over USB at 115200 baud, and only to a T1000-E running gpxcam
@@ -17,7 +17,7 @@ pairing, the camera's clock and time zone, location updates, sound and the shutt
 
 *After Connect: the card's state, refreshed every few seconds.*
 
-![Pairing, Prepare: the steps Prepare, Pair on camera, Connect and Done, with Prepare current; "GPS has a fix" checked by itself, two reminders to tick (T1000-E not on the camera's Bluetooth list, no phone connected to the camera), the Pair button, "Do not start pairing on the camera yet – the app tells you when." and below it "Older camera (S5, S1, GH5, G9, G100…)?" with Pair as an older camera](../docs/images/app-pair-prepare.png)
+![Pairing, Prepare: the steps Prepare, Pair on camera, Connect and Done, with Prepare current; "GPS has a fix" and "Time zone: Europe/Warsaw" checked by themselves, two reminders to tick (T1000-E not on the camera's Bluetooth list, no phone connected to the camera), the Pair button, "Do not start pairing on the camera yet – the app will tell you when." and below it "Older camera (S5, S1, GH5, G9, G100…)?" with Pair as an older camera](../docs/images/app-pair-prepare.png)
 
 *Pairing, step by step: Prepare checks the GPS by itself and reminds of the camera's list and the
 phone.*
@@ -30,12 +30,12 @@ phone.*
 
 *The camera found: the stages of the connection, a few seconds.*
 
-![The Wi-Fi step of an older camera: the step Camera Wi-Fi current, "One more step for this camera", the instruction to join the Wi-Fi network the camera shows on its screen, and "Waiting for this computer to join… the app continues by itself (up to 5 minutes)." with Cancel](../docs/images/app-pair-wifi.png)
+![The Wi-Fi step of an older camera: the step Camera Wi-Fi current, "One more step for this camera", the instruction to join the Wi-Fi network the camera shows on its screen, and "Waiting for this computer to join the camera's Wi-Fi… the app carries on by itself (for up to 5 minutes)." with Cancel](../docs/images/app-pair-wifi.png)
 
 *An older camera: one more step over its Wi-Fi, which the app goes on with by itself (see
 [below](#pairing-an-older-camera)).*
 
-![Paired: a green panel "Paired with your camera", "From now on the card connects by itself whenever the camera is on. You can unplug it.", with Pair again and Forget the camera](../docs/images/app-pair-done.png)
+![Paired: a green panel "Paired with your camera", "From now on the card connects by itself whenever the camera is on and its GPS has a fix. You can unplug it.", with Pair again and Forget the camera](../docs/images/app-pair-done.png)
 
 *Paired.*
 
@@ -43,7 +43,7 @@ phone.*
 
 *No camera found: why, what to check, and the only place that offers pairing as with an older camera.*
 
-![The settings: the camera's clock switched on with the time zone list (Europe/Warsaw selected), location updates set to Frequent, the sound set to Quiet, and the shutter on the card's button switched on](../docs/images/app-settings.png)
+![The settings: the camera's clock switched on with the time zone list (Europe/Warsaw selected, already on the card, so Save is off), the camera paired, location updates set to Frequent, the sound set to Quiet, and the shutter on the card's button switched on](../docs/images/app-settings.png)
 
 *The camera's clock and time zone, the location updates, the sound and the shutter on the card's button.*
 
@@ -56,7 +56,7 @@ Chromium with the app's side and a card simulated with made-up values.
 
 ## Install
 
-Take the file for your computer from the newest "gpxcam card" release (tag `app-vX.Y.Z`) on the
+Take the file for your computer from the latest "gpxcam card" release (tag `app-vX.Y.Z`) on the
 [Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases) page. `SHA256SUMS` next to it
 lets you check the download (`sha256sum -c SHA256SUMS --ignore-missing` on Linux).
 
@@ -172,4 +172,4 @@ says which gpxcam it was tested with. It works with older gpxcam as far as the f
 | 1.4.0 | as 1.7.x, and not older cameras nor *Scan for cameras* |
 | 1.3.x | as 1.4.0, and not choosing how often the position is sent |
 | 1.2.x | only the time zone |
-| before 1.2.0 | nothing: install the newest gpxcam first |
+| before 1.2.0 | nothing: install the latest gpxcam first |

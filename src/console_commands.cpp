@@ -65,7 +65,7 @@ constexpr Entry ENTRIES[] = {
      "show / set how often the card sends the position:\n"
      "locations every 25 s or every 5 s (frequent: for photos on the move)"},
     {"updates ", Id::UpdatesSet, Form::Argument, "updates normal / updates frequent", SAME_ROW},
-    {"shutter", Id::Shutter, Form::Exact, nullptr, "show / set whether a double click of the button takes a photo"},
+    {"shutter", Id::Shutter, Form::Exact, nullptr, "show / set whether a double click on the button takes a photo"},
     {"shutter on", Id::AllowShutter, Form::Exact, nullptr, SAME_ROW},
     {"shutter off", Id::DenyShutter, Form::Exact, nullptr, SAME_ROW},
     {"link on", Id::LinkOn, Form::Exact, nullptr, "work with the paired camera (on after start when paired)"},

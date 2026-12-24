@@ -216,7 +216,7 @@ function tzAnswerText(name, answer) {
     case "saved": return [`Saved: ${name}.`, "good"];
     case "unchanged": return [`${name} was already set on the card.`, "good"];
     case "unknown": return ["The card does not know this time zone: its gpxcam is older than this page. Install the " +
-      "newest gpxcam.", "bad"];
+      "latest gpxcam.", "bad"];
     case "not-saved": return ["The card could not save the time zone. Try again.", "bad"];
     case "none": return [NO_ANSWER_TEXT, "bad"];
     default: return ["The card answered:", ""];
@@ -254,14 +254,14 @@ function settingAnswers(name, values, savedText) {
 
 const CLOCK_ANSWERS = settingAnswers("clock", ["on", "off"], (value) => (value === "on"
   ? "Saved. The camera gets the time at the next connection: switch the camera off and on."
-  : "Saved. It counts from the next connection."));
+  : "Saved. It takes effect at the next connection."));
 const SOUND_ANSWERS = settingAnswers("sound", SOUND_SETTINGS, () => "Saved.");
 const UPDATES_ANSWERS = settingAnswers("updates", UPDATES_SETTINGS,
   () => "Saved. The card uses it from the next position it sends.");
 const SHUTTER_ANSWERS = settingAnswers("shutter", ["on", "off"], (value) => (value === "on"
-  ? "Saved. A double click of the card's button takes a photo while the camera is connected." : "Saved."));
+  ? "Saved. A double click on the card's button takes a photo while the camera is connected." : "Saved."));
 
-// Under a setting the card's gpxcam cannot change; the card note says to install the newest (firmwareNoteText()).
+// Under a setting the card's gpxcam cannot change; the card note says to install the latest (firmwareNoteText()).
 const needsText = (version) => `Needs gpxcam ${version}.`;
 
 // What the setting means. version: gpxcam that cannot change it (before 1.3.0), or null.
@@ -291,7 +291,7 @@ function soundNoteText(version = null) {
 // What a setting means (src/link_policy.h NORMAL_TIMING, FREQUENT_TIMING); null: none shown yet.
 function updatesText(setting) {
   switch (setting) {
-    case "normal": return "Every 25 seconds, sooner when you move 20 m. Enough for photos from one place.";
+    case "normal": return "Every 25 seconds, sooner when you move 20 m. Enough for photos taken in one place.";
     case "frequent":
       return "Every 5 seconds, sooner when you move 5 m. For photos on the move: on foot, by bike, by car.";
     default: return "How often the card sends the camera its position.";
@@ -315,8 +315,8 @@ function shutterNoteText(version = null) {
 // the camera answered late, or the connection before broke off. Null otherwise.
 function updatesNowText(state) {
   if (state.updates !== "frequent" || state.updatesNow !== "normal") return null;
-  return "For now every 25 seconds: the camera answers slowly. Frequent comes back when you switch the camera " +
-    "off and on.";
+  return "For now every 25 seconds: the camera answered slowly, or the last connection broke off. Frequent comes " +
+    "back when you switch the camera off and on.";
 }
 
 // While the card cannot read its saved settings it refuses to pair or forget the camera: it could
@@ -346,12 +346,12 @@ function storageNoteText(state) {
 // The links the page puts into a note's text: the words that are the link, and where it goes.
 const GUIDE_LINK = { phrase: "the guide",
   href: "https://github.com/TomaszBojanowski/gpxcam-t1000e/blob/main/docs/GUIDE.md#if-the-card-forgot-its-settings" };
-const NEWEST_LINK = { phrase: "the newest gpxcam",
+const LATEST_LINK = { phrase: "the latest gpxcam",
   href: "https://github.com/TomaszBojanowski/gpxcam-t1000e/releases/latest" };
 
 // Under the card's state while its gpxcam lacks something the page offers (the shutter came last, in 1.8.0).
 function firmwareNoteText(version) {
-  return `This card has gpxcam ${version}. Install ${NEWEST_LINK.phrase} to use everything on this page.`;
+  return `This card has gpxcam ${version}. Install ${LATEST_LINK.phrase} to use everything on this page.`;
 }
 
 const isPairAnswer = answerOf("pair: ");
@@ -368,7 +368,7 @@ function classifyUnpairAnswer(lines) {
 
 function unpairAnswerText(answer) {
   switch (answer) {
-    case "forgotten": return ["The camera is forgotten.", "good"];
+    case "forgotten": return ["The card has forgotten the camera.", "good"];
     case "not-paired": return ["No camera was paired.", "good"];
     case "failed": return ["The card could not forget the camera. Try again.", "bad"];
     case "storage-damaged": return [STORAGE_PAIRING_TEXT, "bad"];
@@ -400,21 +400,21 @@ function noAnswerText(readError) {
   }
   if (readError) {
     return `Reading from the card failed (${readError.message}). On Linux this happens after another serial ` +
-      "program, such as a serial monitor, used the card: unplug the card, plug it in again and click Connect.";
+      "program, such as a serial monitor, has used the card: unplug the card, plug it in again and click Connect.";
   }
-  return "No answer from the card. Is it a T1000\u2011E with gpxcam? Unplug it, plug it in again and retry.";
+  return "No answer from the card. Is it a T1000\u2011E with gpxcam? Unplug it, plug it in again and try again.";
 }
 
 // What stops the page after the card's answer to 'tz' when connecting, or null if it can go on.
 function tzProblemText(version, answer) {
-  if (answer === "no-tz") return `gpxcam ${version} cannot be set up from this page. Install the newest gpxcam first.`;
-  if (answer === "none") return "No answer from the card to 'tz'. Unplug it, plug it in again and retry.";
+  if (answer === "no-tz") return `gpxcam ${version} cannot be set up from this page. Install the latest gpxcam first.`;
+  if (answer === "none") return "No answer from the card to 'tz'. Unplug it, plug it in again and try again.";
   return null;
 }
 
 // What stops the page after the card's answer to 'status' when connecting (Card.status() kind), or null.
 function statusProblemText(kind) {
-  if (kind === "none") return "No answer from the card to 'status'. Unplug it, plug it in again and retry.";
+  if (kind === "none") return "No answer from the card to 'status'. Unplug it, plug it in again and try again.";
   if (kind === "newer") return "The card's gpxcam is newer than this page. Reload the page.";
   return null;
 }
@@ -666,7 +666,7 @@ class Card {
 // like Web Serial's SerialPort (open, setSignals, readable, writable, close), and Card uses only
 // that, whatever the transport.
 
-// Web Serial in Chrome and Edge: the browser's chooser, filtered by the card's USB id.
+// Web Serial in Chrome, Edge and Firefox: the browser's chooser, filtered by the card's USB id.
 function webSerialTransport(navigatorObject, windowObject) {
   if (!("serial" in navigatorObject) || !windowObject.isSecureContext) return null;
   return {
@@ -806,8 +806,9 @@ function openProblemText(error) {
   const reason = error instanceof Error ? error.message : String(error);
   if (reason === "permission") {
     return "This computer does not let the app use the card's port. On Linux, add yourself to the dialout " +
-      "group (sudo usermod -aG dialout $USER), log out and in again.";
+      "group (sudo usermod -aG dialout $USER), then log out and back in.";
   }
   if (reason === "not-found") return "The card is gone. Plug it in again and click Connect.";
-  return "Could not open the card. Close other programs that use it (a serial monitor) and try again.";
+  return "Could not open the card. Close any other program that is using it, such as a serial monitor, and " +
+    "try again.";
 }
