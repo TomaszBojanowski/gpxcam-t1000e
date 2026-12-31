@@ -1,7 +1,7 @@
 // Unit tests for src/console_commands.cpp, run on the PC: pio test -e native
 // The console knows every command the card page and the app send (test/commands.json) and every one
-// docs/GUIDE.md documents, runs a line only as the command it spells, and its help has the rows of
-// the guide's table. Made-up values.
+// docs/GUIDE.md documents, runs a line only as the command it spells, its help has the rows of the
+// guide's table, and terminal escape sequences stay out of a typed line. Made-up values.
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -339,6 +339,38 @@ void test_an_unknown_line_comes_back_in_lower_case()
     TEST_ASSERT_EQUAL(Id::Unknown, find("diag snd").id);
 }
 
+// What of typed text reaches the line: the characters the escape filter does not skip.
+std::string unescaped(const char *typed)
+{
+    console_commands::EscapeFilter escapes;
+    std::string kept;
+    for (const char *c = typed; *c != '\0'; c++)
+        if (!escapes.skip((unsigned char)*c))
+            kept += *c;
+    return kept;
+}
+
+// Arrow keys, terminal replies and other escape sequences do not end up in the command.
+void test_escape_sequences_are_skipped()
+{
+    TEST_ASSERT_EQUAL_STRING("vv", unescaped("v\x1b[Av").c_str());        // arrow up
+    TEST_ASSERT_EQUAL_STRING("p", unescaped("\x1b[1;5Dp").c_str());       // Ctrl + arrow left
+    TEST_ASSERT_EQUAL_STRING("log", unescaped("\x1b[?1;2clog").c_str());  // a terminal's reply to ESC [ c
+    TEST_ASSERT_EQUAL_STRING("status", unescaped("\x1b" "cstatus").c_str()); // ESC and one character
+    console_commands::EscapeFilter escapes;
+    TEST_ASSERT_TRUE(escapes.skip(0x1b));
+    TEST_ASSERT_TRUE(escapes.skip('['));
+    escapes.reset(); // a line end inside a sequence
+    TEST_ASSERT_FALSE(escapes.skip('v'));
+}
+
+// F1-F4, and the arrow keys of a terminal in application mode, send ESC 'O' and one more character.
+void test_function_keys_are_skipped()
+{
+    TEST_ASSERT_EQUAL_STRING("v", unescaped("\x1bOPv").c_str());        // F1
+    TEST_ASSERT_EQUAL_STRING("p", unescaped("\x1bOS\x1bOAp").c_str());  // F4, arrow up
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
@@ -351,5 +383,7 @@ int main(int, char **)
     RUN_TEST(test_case_and_spaces);
     RUN_TEST(test_the_time_zone_keeps_its_case);
     RUN_TEST(test_an_unknown_line_comes_back_in_lower_case);
+    RUN_TEST(test_escape_sequences_are_skipped);
+    RUN_TEST(test_function_keys_are_skipped);
     return UNITY_END();
 }

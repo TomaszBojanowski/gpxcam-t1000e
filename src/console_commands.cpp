@@ -217,6 +217,43 @@ const char *text(Id id)
     return nullptr;
 }
 
+namespace {
+
+constexpr int KEY_ESCAPE = 0x1B;
+constexpr int CSI_INTRODUCER = '[';
+constexpr int SS3_INTRODUCER = 'O';
+constexpr int CSI_FINAL_FIRST = 0x40;
+constexpr int CSI_FINAL_LAST = 0x7E;
+
+} // namespace
+
+bool EscapeFilter::skip(int c)
+{
+    switch (state) {
+    case State::Started:
+        if (c == CSI_INTRODUCER)
+            state = State::ControlSequence;
+        else if (c == SS3_INTRODUCER)
+            state = State::SingleShift;
+        else
+            state = State::None;
+        return true;
+    case State::ControlSequence:
+        if (c >= CSI_FINAL_FIRST && c <= CSI_FINAL_LAST)
+            state = State::None;
+        return true;
+    case State::SingleShift:
+        state = State::None;
+        return true;
+    case State::None:
+        break;
+    }
+    if (c != KEY_ESCAPE)
+        return false;
+    state = State::Started;
+    return true;
+}
+
 void help(void (*print)(const char *line))
 {
     print("commands:");
