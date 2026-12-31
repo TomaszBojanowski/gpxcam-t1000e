@@ -800,9 +800,10 @@ Host tests: `pio test -e native_sessions` (the state machines against fakes and 
   the problem did not occur; the firmware retries the clearing for 100 ms and logs the details if it comes back.
 - **P0.05:** analog reading 2.73 V, but digital 0, also with a pull-up – contradictory, unexplained.
   To detect USB power we use the VBUS register in the nRF; P0.05 is not needed.
-- **Standby after the camera falls silent:** the camera advertises its standby only for about 20 minutes
-  (`docs/PROTOCOL.md`). Then the card no longer sees it and after 5 min switches from long standby (scan every 10 s)
-  to rare mode (every 2 s) – more scanning for the rest of the night. To be decided after the standby current is
+- **Standby after the camera falls silent:** the camera advertises its standby only for a while (one S5II: about
+  20 minutes in October, with gaps for about 3 hours in December, `docs/PROTOCOL.md`). Each time the card does not
+  see it for 5 min, it switches from long standby (scan every 10 s) to rare mode (every 2 s), and once the camera has
+  fallen silent it stays there – more scanning for the rest of the night. To be decided after the standby current is
   measured.
 - **Manual DFU (button + cable twice):** works, but neither plugging in the cable alone nor pressing the button alone
   resets the processor, so the mechanism is different. The bootloader enters DFU after a double reset on the

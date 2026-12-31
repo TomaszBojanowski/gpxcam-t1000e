@@ -23,8 +23,10 @@ longer available, so this document is the reference for the protocol.
   advertisement, never in the scan response; about 3 reports per second. From `diag scan` (30 s, 2026-12-06):
   an advertisement about every 160 ms in `00`, 1.3 s in `06` and 35 ms in `03`. Every change of state changes the
   address: `00` → `03` and `03` → `00` – a new RPA, `00` → `06` – the public address, `06` → `00` – a new RPA
-  again. In standby (`06`) the camera keeps advertising, but only for a while – about 20 minutes after
-  it was switched off, seen twice on 2026-10-21/22 – and then falls silent until it is switched on.
+  again. In standby (`06`) the camera keeps advertising, but only for a while, and then falls silent until it is
+  switched on. How long varies, and these times come from one S5II, not a rule for LUMIX cameras: on 2026-10-21/22
+  it fell silent about 20 minutes after it was switched off (seen twice); in the card's log of 2026-12-25 to 27 it
+  was seen, with gaps, for about 3 hours after each of four switch-offs.
 - Pairing the card with the S5II (M4): the camera grants an MTU of 57 (the card asks for 185, like the earlier app) and
   does not ask for encryption; from the connection to the accepted time took about 1.2 s (at 20 ms; the
   times since 1.0.2 are under "Connection parameters"). No pairing at the Bluetooth level, like the earlier app.

@@ -1,6 +1,7 @@
 """Tests of tools/app_frontend.py, on the PC: python3 -I test/tools/test_app_frontend.py"""
 import importlib.util
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
@@ -65,6 +66,13 @@ class AppVersion(unittest.TestCase):
     def test_the_apps_cargo_toml_has_an_x_y_z_version(self):
         cargo = (ROOT / "app" / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
         app_frontend.app_version(cargo)  # ValueError unless it is x.y.z
+
+    def test_the_apps_readme_links_the_release_of_this_version(self):
+        cargo = (ROOT / "app" / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
+        readme = (ROOT / "app" / "README.md").read_text(encoding="utf-8")
+        linked = re.findall(r"/releases/tag/app-v([^)\s]+)\)", readme)
+        self.assertTrue(linked, "app/README.md links no app release")
+        self.assertEqual(set(linked), {app_frontend.app_version(cargo)})
 
     def test_only_x_y_z_reaches_the_page(self):
         for version in ["1.0", "1.0.0-beta", "1.0.0<script>", ""]:

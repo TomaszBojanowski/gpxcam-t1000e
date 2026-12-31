@@ -11,6 +11,51 @@ pairing, the camera's clock and time zone, location updates, sound and the shutt
 - It sends nothing over the internet, and it has no Tauri plugins. Pairing an *older* camera is the
   one time it uses a network at all: only the camera's own Wi-Fi (see below).
 
+## Install
+
+Download the file for your computer from
+[the latest gpxcam card release](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases/tag/app-v1.6.2):
+
+| Computer | File name ends in |
+|---|---|
+| Windows 10 or 11 (64-bit) | `_x64-setup.exe` |
+| macOS (Intel or Apple processor) | `_universal.dmg` |
+| Linux: Fedora | `.x86_64.rpm` |
+| Linux: Debian, Ubuntu | `_amd64.deb` |
+
+On Windows, `_x64_en-US.msi` installs the same app, if you prefer an MSI. `SHA256SUMS` next to the
+files lets you check the download (`sha256sum -c SHA256SUMS --ignore-missing` on Linux).
+
+**Linux** – open a terminal in the folder with the downloaded file and run, on Fedora,
+`sudo dnf install ./gpxcam-card-*.x86_64.rpm`, or on Debian and Ubuntu,
+`sudo apt install ./gpxcam-card_*_amd64.deb`. The card's port belongs to the `dialout` group.
+Add yourself to it once, then log out and in again:
+
+```
+sudo usermod -aG dialout $USER
+```
+
+**macOS** (Intel or Apple processor) – open the `.dmg` and drag "gpxcam card"
+to Applications. The app is not signed by an Apple developer, so macOS stops it the first time:
+open it once, then in System Settings → Privacy & Security click "Open Anyway" next to "gpxcam card"
+and confirm. If macOS says the app is damaged, remove the download mark in Terminal and open it
+again:
+
+```
+xattr -dr com.apple.quarantine "/Applications/gpxcam card.app"
+```
+
+**Windows** 10 or 11 (64-bit) – run the `-setup.exe`. The installer is not signed, so Windows
+SmartScreen may say "Windows protected your PC": click "More info", then "Run anyway". The app uses
+Microsoft Edge WebView2, which Windows 10 and 11 usually have; if it is missing, the installer
+downloads it.
+
+Then plug in the card, open gpxcam card and click **Connect**. To update, install the newer
+file the same way.
+
+Only the Linux version is tested with a card for each release; the Windows and macOS versions are
+built the same way. If something does not work there, please open an issue on GitHub.
+
 ## What it looks like
 
 ![The card section: connected to the card, with tiles for the camera (Connected, sends the position), the GPS (Fix, 11 satellites), the battery (Charged, 100 %, 4.18 V) and the time zone (Europe/Warsaw, clock on, now UTC+02:00)](../docs/images/app-state.png)
@@ -53,38 +98,6 @@ phone.*
 
 The pictures come from `tools/screenshots.mjs` (`npm install`, then `npm run screenshots`): the card page in
 Chromium with the app's side and a card simulated with made-up values.
-
-## Install
-
-Take the file for your computer from the latest "gpxcam card" release (tag `app-vX.Y.Z`) on the
-[Releases](https://github.com/TomaszBojanowski/gpxcam-t1000e/releases) page. `SHA256SUMS` next to it
-lets you check the download (`sha256sum -c SHA256SUMS --ignore-missing` on Linux).
-
-**Linux** – Fedora: `sudo dnf install ./gpxcam-card-*.x86_64.rpm`; Debian, Ubuntu:
-`sudo apt install ./gpxcam-card_*_amd64.deb`. The card's port belongs to the `dialout` group.
-Add yourself to it once, then log out and in again:
-
-```
-sudo usermod -aG dialout $USER
-```
-
-**macOS** (Intel or Apple processor) – open the `.dmg` and drag "gpxcam card"
-to Applications. The app is not signed by an Apple developer, so macOS stops it the first time:
-open it once, then in System Settings → Privacy & Security click "Open Anyway" next to "gpxcam card"
-and confirm. If macOS says the app is damaged, remove the download mark in Terminal and open it
-again:
-
-```
-xattr -dr com.apple.quarantine "/Applications/gpxcam card.app"
-```
-
-**Windows** 10 or 11 (64-bit) – run the `.msi` (or the `-setup.exe`). The installer
-is not signed, so Windows SmartScreen may say "Windows protected your PC": click "More info", then
-"Run anyway". The app uses Microsoft Edge WebView2, which Windows 10 and 11 usually have; if it is
-missing, the installer downloads it.
-
-Only the Linux version is tried with a card for each release; the Windows and macOS versions are
-built the same way. If something does not work there, please open an issue on GitHub.
 
 ## Pairing an older camera
 
