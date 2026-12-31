@@ -244,9 +244,9 @@ about 1 s – released after 836 ms, the card starts.
 - **Search modes** (`link_policy::searchMode`), only while the card is not connected:
   - normal – scan 50 ms every 100 ms, GPS on;
   - rare – the camera not seen for 5 min: scan 100 ms every 2 s, GPS in Backup;
-  - standby – the camera's last report is `06`, the card only waits for `00`: for the first 20 min (a break between
+  - standby – the camera's last report is `06`, the card only waits for `00`: for the first 40 min (a break between
     photos) scan 100 ms every 1 s and the GPS stays on with a fix; after that scan 100 ms every 10 s, GPS in Backup.
-    Up to 1.0.2: 10 min and every 5 s.
+    Up to 1.0.2: 10 min and every 5 s; up to 1.9.1: 20 min.
 
   A report in state `00` restores normal mode at once (the GPS is switched on only in this mode). A connection attempt only at
   −85 dBm or more.
@@ -263,6 +263,10 @@ about 1 s – released after 836 ms, the card starts.
   connection takes about 0.3 s. After a longer break the GPS has to wake up from Backup first: about 18 s after
   6.5 min in Backup, 39 s after 5.5 h, 87 s after 6.5 h. The longer first stage costs, as an estimate (not
   measured), about +6–8 mA (GPS on, scan every 1 s) for up to 10 more minutes per break: about 1–1.3 mAh.
+- **A longer first standby stage (1.9.2):** 40 min instead of 20, so that a break of 20–40 min also ends with the
+  position about 10 s after the camera is switched on, without waiting for the GPS to wake up from Backup. The cost,
+  as an estimate like the one above (not measured): about +6–8 mA for up to 20 more minutes per break, about
+  2–2.7 mAh, or 0.3–0.4 % of the 700 mAh battery; breaks shorter than 20 min cost nothing more.
 - **The 64 MHz crystal after unplugging** (`diag clk 120`, then unplugging): running 0 % of the time with the radio idle,
   100 % on USB – nothing keeps it running on the battery, as in 1.3.0.
 

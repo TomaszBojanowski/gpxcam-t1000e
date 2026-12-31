@@ -665,9 +665,9 @@ void test_link_judges_a_refused_gps_mode_and_first_location_by_the_clock()
 }
 
 // Once the camera has refused the card: no GPS and no connection, only a scan for the camera's switch-off and on
-// (06, then 00), once the refused connection has closed: 100 ms every 1 s for its first 20 min, as a standby, so that
-// a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so), then every 10 s. A camera that stays on
-// meanwhile never starts it again; 'link on' does.
+// (06, then 00), once the refused connection has closed: 100 ms every 1 s for its first LONG_STANDBY_AFTER_MS, as a
+// standby, so that a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so), then every 10 s. A
+// camera that stays on meanwhile never starts it again; 'link on' does.
 void test_link_only_watches_after_a_refusal_until_link_on()
 {
     fake::camera.refuse = {fake::Request::Write, fake::TIME};

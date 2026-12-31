@@ -310,9 +310,9 @@ void refusedByCamera()
 }
 
 // Phase::Refused: a scan for the camera being switched off (06) and on (00) again, as after it was paired again or
-// when only its own state kept it from taking the card; then the link starts afresh. For its first 20 min the scan
-// is as in a standby, so that a switch-off of a minute is heard (the S5II's 06 comes every 1.3 s or so,
-// docs/PROTOCOL.md), then as in a long standby.
+// when only its own state kept it from taking the card; then the link starts afresh. For its first
+// LONG_STANDBY_AFTER_MS the scan is as in a standby, so that a switch-off of a minute is heard (the S5II's 06 comes
+// every 1.3 s or so, docs/PROTOCOL.md), then as in a long standby.
 void watchForRestart(uint32_t now)
 {
     const bool firstMinutes = now - phaseStart < link_policy::LONG_STANDBY_AFTER_MS;
