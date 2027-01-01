@@ -1,6 +1,6 @@
 // The commands of the serial console: one table of what can be typed, how a typed line is matched
-// to a command, and the help, which lists the same table. No hardware dependencies (tested on the PC:
-// test/test_console); main.cpp runs the commands.
+// to a command, the help, which lists the same table, and the escape sequences a typed line skips.
+// No hardware dependencies (tested on the PC: test/test_console); main.cpp runs the commands.
 #pragma once
 
 #include <stddef.h>
@@ -84,5 +84,20 @@ constexpr size_t HELP_LINE_MAX = 125;
 
 // The help, one line at a time.
 void help(void (*print)(const char *line));
+
+// Terminal escape sequences, which a typed line skips (main.cpp handleChar()), ECMA-48: ESC and one
+// more character; ESC '[' with parameter bytes up to one final byte 0x40..0x7E (arrow keys, replies
+// such as ESC [ c); ESC 'O' and one more character (SS3: F1-F4, arrow keys in application mode).
+class EscapeFilter {
+public:
+    // True while c belongs to an escape sequence.
+    bool skip(int c);
+    // At the end of a line, which also ends a broken sequence.
+    void reset() { state = State::None; }
+
+private:
+    enum class State : uint8_t { None, Started, ControlSequence, SingleShift };
+    State state = State::None;
+};
 
 } // namespace console_commands

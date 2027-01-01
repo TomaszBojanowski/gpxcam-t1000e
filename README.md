@@ -33,7 +33,7 @@ Photos, the camera list and getting started: [gpxcam.bojanowski.me](https://gpxc
 - Each time it connects, the card sets the camera's clock from the GPS, in the time zone you choose (Europe/Warsaw
   until you do); this can be switched off.
 - A double click on the card's button can take a photo (off by default, experimental).
-- While the camera is off, the card saves power: after 20 minutes its GPS sleeps and it looks for the camera
+- While the camera is off, the card saves power: after 40 minutes its GPS sleeps and it looks for the camera
   less often.
 - The card page and the gpxcam card app pair the card, show its state and change its settings over USB. Neither
   sends anything over the internet.

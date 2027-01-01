@@ -41,7 +41,7 @@ clicks into place. A contact that keeps making and breaking can hang the card (s
 [docs/HARDWARE.md](HARDWARE.md#the-hang-of-2026-10-24)).
 
 When the camera is switched off, the card notices it (two falling beeps) and waits:
-- for the first 20 minutes it keeps the GPS ready and looks for the camera every second, so the
+- for the first 40 minutes it keeps the GPS ready and looks for the camera every second, so the
   camera gets a position about 10 s after it is switched on again (most of that time the camera
   itself is starting up);
 - after that, and when the camera is out of sight for 5 minutes, the card saves power: it looks
