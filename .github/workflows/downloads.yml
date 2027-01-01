@@ -1,0 +1,118 @@
+# Sends the new downloads of the release files to the author's Umami, once a day, one page view for
+# each. GitHub only tells the total of each file: the totals already sent are in downloads.json on
+# the branch downloads, by the id of the file. The first run only writes them there.
+name: downloads
+
+on:
+  schedule:
+    - cron: "40 22 * * *" # leaves a late start time before midnight
+      timezone: "Europe/Warsaw"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only show what would be sent"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # the branch downloads
+
+concurrency: downloads
+
+jobs:
+  send:
+    if: github.repository == 'TomaszBojanowski/gpxcam-t1000e' # a fork has releases of its own
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Send the new downloads
+        shell: bash
+        env:
+          COUNTER: https://licznik.bojanowski.me/api/licz
+          WEBSITE: e42727ca-a1c0-4d4c-a133-dc4ca7fa04ba
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$RUNNER_TEMP/files.json known=$RUNNER_TEMP/known.json
+          new=$RUNNER_TEMP/new.jsonl sent=$RUNNER_TEMP/sent.jsonl
+
+          # Writes the totals of $known with the downloads of the file $1 added.
+          save() {
+            jq --slurpfile added "$1" 'reduce $added[].id as $id (.; .[$id] += 1)' "$known" > "$RUNNER_TEMP/totals.json"
+            blob=$(git hash-object -w "$RUNNER_TEMP/totals.json")
+            tree=$(printf '100644 blob %s\tdownloads.json\n' "$blob" | git mktree)
+            head=$(git commit-tree "$tree" ${head:+-p "$head"} -m "Update the downloads")
+            git push -q origin "$head:refs/heads/downloads"
+          }
+
+          # Sends a page view to the website $1 and prints the answer, then its status on a line.
+          # Umami counts visitors, so each download is one, with a random id. It turns away what looks
+          # like a bot. The address is one for examples: it has no country, unlike that of this server.
+          send() {
+            jq -n --arg website "$1" --arg url "$2" --arg title "$3" --arg id "$(< /proc/sys/kernel/random/uuid)" \
+              '{type: "event", payload: {$website, hostname: "github.com", $url, $title, $id, ip: "192.0.2.1"}}' |
+              curl -sS --max-time 20 -w '\n%{http_code}' --json @- "$COUNTER" \
+                -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" || true
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq '
+            [.[][].assets[]
+              | (if .name | endswith(".uf2") then ["firmware", "Firmware"]
+                 elif .name | test("\\.(rpm|deb|AppImage)$") then ["linux", "Linux"]
+                 elif .name | endswith(".dmg") then ["macos", "macOS"]
+                 elif .name | test("\\.(exe|msi)$") then ["windows", "Windows"]
+                 else empty end) as [$path, $kind]
+              | ((.name | capture("(?<v>\\d+\\.\\d+\\.\\d+(-[a-z]+\\.\\d+)?)").v) // "nieznana") as $version
+              | {id: "\(.id)", total: .download_count, url: "/pobranie-gpxcam-\($path)", title: "\($kind) \($version)"}]' > "$files"
+          if [ "$(jq length "$files")" = 0 ]; then
+            echo "::error::GitHub lists no release files"
+            exit 1
+          fi
+
+          head=$(git ls-remote origin refs/heads/downloads | cut -f1)
+          if [ -n "$head" ]; then
+            git fetch -q --depth=1 origin "$head"
+            git show "$head:downloads.json" > "$known"
+          else
+            echo "The first run: the totals of today are the start"
+            jq 'map({(.id): .total}) | add' "$files" > "$known"
+          fi
+          jq -c --slurpfile known "$known" '.[] | range(.total - ($known[0][.id] // 0)) as $_ | {id, url, title}' "$files" > "$new"
+          echo "New downloads: $(wc -l < "$new")"
+          jq -r .title "$new" | sort | uniq -c
+
+          # Nothing is saved or sent unless Umami answers. It records nothing for a website it does not know.
+          if [ -s "$new" ] || [ "$DRY_RUN" = true ]; then
+            answer=$(send "$(< /proc/sys/kernel/random/uuid)" / "")
+            if [[ $answer != *"Website not found"* ]]; then
+              echo "::error::No answer from Umami, status ${answer##*$'\n'}"
+              exit 1
+            fi
+            echo "Umami answers"
+          fi
+          if [ "$DRY_RUN" = true ] || { [ -n "$head" ] && [ ! -s "$new" ]; }; then
+            exit
+          fi
+
+          # Saved before the sending: a run that is cut off loses downloads rather than sends them twice.
+          save "$new"
+          : > "$sent"
+          while read -r download; do
+            answer=$(send "$WEBSITE" "$(jq -r .url <<< "$download")" "$(jq -r .title <<< "$download")")
+            status=${answer##*$'\n'}
+            if [[ $answer == *'"sessionId"'* ]]; then
+              echo "$download" >> "$sent"
+              continue
+            fi
+            # Without an answer (000) or after an error of the server (5xx) it may be recorded already.
+            if [[ $status == [05]* ]]; then
+              echo "$download" >> "$sent"
+            fi
+            save "$sent"
+            echo "::error::Stopped after $(wc -l < "$sent") of $(wc -l < "$new"), status $status; the rest waits for the next run"
+            exit 1
+          done < "$new"
