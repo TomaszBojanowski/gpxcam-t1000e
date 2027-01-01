@@ -53,6 +53,10 @@ Which LUMIX cameras work, and how each one pairs:
 | LUMIX S5 | *Pair* in the gpxcam card app, with a one-time step over the camera's Wi-Fi; gpxcam 1.7.0 or newer | paired and gave photos their location with gpxcam 1.7.0-beta.1, tested by one user |
 | Other cameras of the LUMIX Sync generation: S1, S1R, S1H, GH5, GH5 II, GH5S, GH6, G9, G97, G100, BS1H, BGH1 | *Pair* in the gpxcam card app, with a one-time step over the camera's Wi-Fi | not confirmed |
 
+Tried gpxcam with your camera? Fill in a
+[camera report](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/new?template=camera_report.yml), whether it
+worked or not.
+
 > [!WARNING]
 > **Older cameras (S5, S1, GH5, G9, G100… – the LUMIX Sync generation) are experimental.** Own one and can
 > spare an hour to test it? Say so in [issue #2](https://github.com/TomaszBojanowski/gpxcam-t1000e/issues/2).

@@ -1,0 +1,75 @@
+name: Camera report
+description: Does gpxcam work with your LUMIX camera? Say what worked and what did not.
+title: "Camera report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Whether it worked or not, a report helps others with the same camera.
+
+        **Please do not paste** your camera's serial number or an unmasked log, and do not attach photos that contain their location. *Copy log* under **Diagnostics** on the card page (also in the app) hides the serial number, the Bluetooth addresses and the card's identity; the output of `p` and a log from a serial terminal do not.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model
+      placeholder: LUMIX GH5
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: gpxcam version
+      description: Shown on the card page (gpxcam 1.9.2, for example), or by `v` in a serial terminal.
+      placeholder: "1.9.2"
+    validations:
+      required: true
+  - type: input
+    id: camera-firmware
+    attributes:
+      label: Camera firmware version
+      description: Shown in the camera's menu, if you can find it.
+  - type: dropdown
+    id: paired-with
+    attributes:
+      label: How you paired it
+      options:
+        - Pair on the card page
+        - Pair in the gpxcam card app
+        - Pair as an older camera, in the app
+        - The card's button
+  - type: markdown
+    attributes:
+      value: "### What works"
+  - type: dropdown
+    id: pairing
+    attributes:
+      label: Pairing
+      options: ["Yes", "No", "Not tried"]
+  - type: dropdown
+    id: position
+    attributes:
+      label: Position in photos
+      options: ["Yes", "No", "Not tried"]
+  - type: dropdown
+    id: clock
+    attributes:
+      label: Camera clock
+      description: The card set the camera's clock.
+      options: ["Yes", "No", "Not tried"]
+  - type: dropdown
+    id: shutter
+    attributes:
+      label: Shutter on the card's button
+      description: A double click on the card's button took a photo.
+      options: ["Yes", "No", "Not tried"]
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: What you did, and what did not work.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: From *Copy log*, pasted as it is.
+      render: text
